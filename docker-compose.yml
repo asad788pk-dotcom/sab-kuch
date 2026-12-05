@@ -1,6 +1,9 @@
 # Local dev: `docker compose up -d postgres redis` (then run the API with pnpm).
-# Full stack like production: `docker compose --profile full up --build`
-# (API on http://localhost:4000/v1, health at /v1/health). Put GEMINI_API_KEY in a .env file next to this one.
+# Whole system on one computer (Windows: double-click local-test\START.bat):
+#   docker compose --profile full up -d --build
+# API http://localhost:4000/v1 (health /v1/health), pharmacy panel :3001, admin panel :3002,
+# customer app :8081, rider app :8082 (the two Flutter web builds live in local-test/web/, see local-test/README).
+# Put GEMINI_API_KEY in a .env file next to this one.
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -9,6 +12,7 @@ services:
       POSTGRES_PASSWORD: sab
       POSTGRES_DB: sab_kuch
     ports: ["5432:5432"]
+    restart: unless-stopped
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sab -d sab_kuch"]
@@ -17,6 +21,7 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -35,8 +40,39 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       STORAGE_DIR: /data/storage
+      DEMO_DATA: ${DEMO_DATA:-true}
+      ADMIN_PHONE: ${ADMIN_PHONE:-}
     ports: ["4000:4000"]
+    restart: unless-stopped
     volumes: ["rxfiles:/data/storage"]
+  pharmacy:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/panel.Dockerfile
+      args: { APP: vendor-panel, NEXT_PUBLIC_API_URL: "http://localhost:4000/v1", NEXT_PUBLIC_WS_URL: "http://localhost:4000" }
+    ports: ["3001:3000"]
+    restart: unless-stopped
+  admin:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/panel.Dockerfile
+      args: { APP: admin-panel, NEXT_PUBLIC_API_URL: "http://localhost:4000/v1", NEXT_PUBLIC_WS_URL: "http://localhost:4000" }
+    ports: ["3002:3000"]
+    restart: unless-stopped
+  customer:
+    profiles: ["full"]
+    image: nginx:1.27-alpine
+    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro"]
+    ports: ["8081:80"]
+    restart: unless-stopped
+  rider:
+    profiles: ["full"]
+    image: nginx:1.27-alpine
+    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro"]
+    ports: ["8082:80"]
+    restart: unless-stopped
 volumes:
   pgdata:
   rxfiles:

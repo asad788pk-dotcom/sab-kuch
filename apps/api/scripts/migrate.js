@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Applies packages/db/migrations/*.sql then packages/db/seeds/*.sql, once each, in name order.
+// Applies packages/db/migrations/*.sql then packages/db/seeds/*.sql (and demo/*.sql when DEMO_DATA=true),
+// once each, in name order.
 // Applied files are recorded in schema_migrations, so running this on every start is safe.
 // Usage: DATABASE_URL=... node scripts/migrate.js [dbDir]   (dbDir defaults to ../../packages/db)
 const fs = require('fs');
@@ -33,7 +34,9 @@ async function connect() {
       name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     const done = new Set((await c.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
     let applied = 0;
-    for (const kind of ['migrations', 'seeds']) {
+    const kinds = ['migrations', 'seeds'];
+    if (process.env.DEMO_DATA === 'true') kinds.push('demo'); // local testing only
+    for (const kind of kinds) {
       const dir = path.join(dbDir, kind);
       if (!fs.existsSync(dir)) continue;
       for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
