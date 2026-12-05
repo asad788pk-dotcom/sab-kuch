@@ -39,6 +39,13 @@ services:
       OTP_PEPPER: ${OTP_PEPPER:-local-pepper}
       # Long login for local testing (apps don't use refresh tokens yet; live default stays 15m)
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-12h}
+      # Testers log in again and again: near-unlimited codes here (live keeps the defaults in env.ts),
+      # and the codes are shown in local-test/OTP-DEKHEIN.bat via /v1/auth/dev/otp.
+      OTP_RESEND_COOLDOWN_SEC: ${OTP_RESEND_COOLDOWN_SEC:-5}
+      OTP_MAX_PER_PHONE_HOUR: ${OTP_MAX_PER_PHONE_HOUR:-1000}
+      OTP_MAX_PER_PHONE_DAY: ${OTP_MAX_PER_PHONE_DAY:-10000}
+      OTP_MAX_PER_IP_HOUR: ${OTP_MAX_PER_IP_HOUR:-100000}
+      DEV_OTP_INBOX: "true"
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       STORAGE_DIR: /data/storage

@@ -16,9 +16,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phone = TextEditingController(text: demoMode ? '0301 4445566' : '');
   final _code = TextEditingController();
   String? _sentTo, _error;
+  int _wait = 0; // seconds until "Code dobara bhejein" works
+  int _sends = 0; // restarts the countdown on every send
   bool _busy = false;
 
   RiderAuth get _auth => RiderAuth(ref.read(apiClientProvider));
+
+  Future<void> _send() => _run(() async {
+        final sent = await _auth.requestOtp(_phone.text.trim());
+        setState(() {
+          _sentTo = sent.phone;
+          _wait = sent.resendAfterSec;
+          _sends++;
+          _code.clear();
+        });
+      });
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
@@ -28,7 +40,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await f();
     } catch (e) {
-      setState(() => _error = e is Exception && e.toString().startsWith('Exception: ') ? e.toString().substring(11) : friendlyError(e));
+      setState(() {
+        _error = e is Exception && e.toString().startsWith('Exception: ') ? e.toString().substring(11) : friendlyError(e);
+        final w = retryAfterSec(e);
+        if (w != null) {
+          _wait = w;
+          _sends++;
+        }
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -53,10 +72,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
                   const SizedBox(height: 14),
                   FilledButton(
-                    onPressed: _busy ? null : () => _run(() async {
-                      final p = await _auth.requestOtp(_phone.text.trim());
-                      setState(() => _sentTo = p);
-                    }),
+                    onPressed: _busy ? null : _send,
                     child: const Text('Code bhejein'),
                   ),
                 ] else ...[
@@ -75,6 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     }),
                     child: const Text('Login'),
                   ),
+                  ResendCodeButton(key: ValueKey(_sends), waitSec: _wait, onResend: _send),
                 ],
                 if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Colors.red))),
               ]),

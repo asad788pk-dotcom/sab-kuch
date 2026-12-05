@@ -74,7 +74,8 @@ echo    Pharmacy panel ...... http://localhost:3001
 echo    Admin panel ......... http://localhost:3002
 echo    Server ki sehat ..... http://localhost:4000/v1/health
 echo.
-echo  Login code (OTP) dekhne ke liye OTP-DEKHEIN.bat chalayein.
+echo  Login codes ki window bhi khul rahi hai: usay khula rakhein.
+start "" "%~dp0OTP-DEKHEIN.bat"
 start "" http://localhost:4000/v1/health
 start "" http://localhost:8081
 start "" http://localhost:3001

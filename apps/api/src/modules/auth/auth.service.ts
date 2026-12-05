@@ -5,6 +5,15 @@ import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthUser } from '../../common/auth/auth.types';
 
+/** 429 with a message people can act on: how long to wait, in Roman Urdu. */
+function tooMany(waitSec: number) {
+  const sec = Math.max(1, waitSec);
+  const human = sec < 90 ? `${sec} second` : sec < 5400 ? `${Math.ceil(sec / 60)} minute` : `${Math.ceil(sec / 3600)} ghante`;
+  return new HttpException(
+    { statusCode: 429, message: `Naya code ${human} baad maang sakte hain.`, retryAfterSec: sec },
+    HttpStatus.TOO_MANY_REQUESTS);
+}
+
 const hash = (s: string) => createHash('sha256').update(s + env.OTP_PEPPER).digest('hex');
 
 /** Normalise Pakistani numbers: 03001234567 / 923001234567 / +923001234567 -> +923001234567 */
@@ -20,19 +29,48 @@ export class AuthService {
   private log = new Logger(AuthService.name);
   constructor(private db: DatabaseService, private jwt: JwtService) {}
 
-  /** POST /auth/otp/request : 6-digit login OTP by SMS, 3 per 10 minutes per phone. */
-  async requestOtp(rawPhone: string) {
+  /** Codes shown on the local-test inbox page (DEV_OTP_INBOX only). Newest last. */
+  readonly devInbox: { phone: string; code: string; at: string }[] = [];
+
+  /**
+   * POST /auth/otp/request : 6-digit login code by SMS.
+   * Limits (env, live defaults): one code per phone every 60 s; 5 per phone per hour, counted since the
+   * last successful login; 15 per phone per day; 100 per network address per hour.
+   * A refusal says in plain words how long to wait (retryAfterSec + Retry-After header).
+   */
+  async requestOtp(rawPhone: string, ip?: string) {
     const phone = normalisePkPhone(rawPhone);
-    const recent = await this.db.one<{ n: number }>(
-      `SELECT count(*)::int AS n FROM otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '10 minutes'`, [phone]);
-    if ((recent?.n ?? 0) >= 3) throw new HttpException('Too many OTP requests, try later', HttpStatus.TOO_MANY_REQUESTS);
+    const s = await this.db.one<{ last_at: Date | null; hour_n: number; hour_oldest: Date | null; day_n: number; day_oldest: Date | null }>(
+      `WITH last_login AS (SELECT max(consumed_at) AS t FROM otp_codes WHERE phone = $1)
+       SELECT max(created_at) AS last_at,
+              count(*) FILTER (WHERE created_at > GREATEST(NOW() - INTERVAL '1 hour', COALESCE((SELECT t FROM last_login), '-infinity')))::int AS hour_n,
+              min(created_at) FILTER (WHERE created_at > GREATEST(NOW() - INTERVAL '1 hour', COALESCE((SELECT t FROM last_login), '-infinity'))) AS hour_oldest,
+              count(*)::int AS day_n, min(created_at) AS day_oldest
+       FROM otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [phone]);
+    const now = Date.now();
+    const since = (d: Date | null) => (d ? (now - new Date(d).getTime()) / 1000 : Infinity);
+    if (s && since(s.last_at) < env.OTP_RESEND_COOLDOWN_SEC) {
+      throw tooMany(Math.ceil(env.OTP_RESEND_COOLDOWN_SEC - since(s.last_at)));
+    }
+    if (s && s.hour_n >= env.OTP_MAX_PER_PHONE_HOUR) throw tooMany(Math.ceil(3600 - since(s.hour_oldest)));
+    if (s && s.day_n >= env.OTP_MAX_PER_PHONE_DAY) throw tooMany(Math.ceil(86400 - since(s.day_oldest)));
+    if (ip) {
+      const byIp = await this.db.one<{ n: number; oldest: Date | null }>(
+        `SELECT count(*)::int AS n, min(created_at) AS oldest FROM otp_codes
+         WHERE request_ip = $1::inet AND created_at > NOW() - INTERVAL '1 hour'`, [ip]);
+      if (byIp && byIp.n >= env.OTP_MAX_PER_IP_HOUR) throw tooMany(Math.ceil(3600 - since(byIp.oldest)));
+    }
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.db.query(
-      `INSERT INTO otp_codes (phone, code_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
-      [phone, hash(code)]);
+      `INSERT INTO otp_codes (phone, code_hash, expires_at, request_ip) VALUES ($1, $2, NOW() + INTERVAL '5 minutes', $3::inet)`,
+      [phone, hash(code), ip ?? null]);
+    if (env.DEV_OTP_INBOX) {
+      this.devInbox.push({ phone, code, at: new Date().toISOString() });
+      if (this.devInbox.length > 50) this.devInbox.shift();
+    }
     await this.sendSms(phone, `Your SAB KUCH code is ${code}. Valid for 5 minutes.`);
-    return { phone, expiresInSec: 300 };
+    return { phone, expiresInSec: 300, resendAfterSec: env.OTP_RESEND_COOLDOWN_SEC };
   }
 
   /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */

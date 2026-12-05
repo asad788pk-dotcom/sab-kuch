@@ -7,10 +7,10 @@ class RiderAuth {
   RiderAuth(this._api);
   final ApiClient _api;
 
-  Future<String> requestOtp(String phone) async {
-    if (demoMode) return '+92${phone.replaceAll(RegExp(r'\D'), '').substring(1)}';
+  Future<OtpSent> requestOtp(String phone) async {
+    if (demoMode) return OtpSent('+92${phone.replaceAll(RegExp(r'\D'), '').substring(1)}', resendAfterSec: 30);
     final r = await _api.dio.post('/auth/otp/request', data: {'phone': phone});
-    return (r.data as Map)['phone'] as String;
+    return OtpSent.fromJson(r.data as Map);
   }
 
   Future<String> verifyOtp(String phone, String code) async {

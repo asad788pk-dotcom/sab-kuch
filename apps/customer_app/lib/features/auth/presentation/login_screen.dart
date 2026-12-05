@@ -18,6 +18,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _sentTo;
   String? _error;
   bool _busy = false;
+  int _wait = 0; // seconds until "Code dobara bhejein" works
+  int _sends = 0; // restarts the countdown on every send
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
@@ -27,15 +29,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await f();
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      setState(() {
+        _error = friendlyError(e);
+        final w = retryAfterSec(e);
+        if (w != null) {
+          _wait = w;
+          _sends++;
+        }
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _send() => _run(() async {
-        final p = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
-        setState(() => _sentTo = p);
+        final sent = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
+        setState(() {
+          _sentTo = sent.phone;
+          _wait = sent.resendAfterSec;
+          _sends++;
+          _code.clear();
+        });
       });
 
   Future<void> _verify() => _run(() async {
@@ -73,6 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 8),
             FilledButton(onPressed: _busy ? null : _verify, child: const Text('Login')),
+            ResendCodeButton(key: ValueKey(_sends), waitSec: _wait, onResend: _send),
             TextButton(onPressed: _busy ? null : () => setState(() => _sentTo = null), child: const Text('Number badlein')),
           ],
           if (_error != null) Padding(

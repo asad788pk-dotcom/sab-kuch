@@ -40,7 +40,18 @@ https://railway.com/pricing before deciding.
 | `STORAGE_DIR` | `/data/storage`, plus a **volume mounted at `/data`** on the api service |
 | `SMS_PROVIDER` | `console` for the pilot: login codes appear in the api Deploy Logs |
 | `PUBLIC_API_URL` | leave empty on Railway (uses its domain); elsewhere `https://<api-domain>` |
+| `OTP_RESEND_COOLDOWN_SEC` / `OTP_MAX_PER_PHONE_HOUR` / `OTP_MAX_PER_PHONE_DAY` / `OTP_MAX_PER_IP_HOUR` | leave unset for the live defaults 60 s / 5 / 15 / 100 (see below) |
+| `DEV_OTP_INBOX` | **never set on a live server** (local testing only: shows login codes at `/v1/auth/dev/otp`) |
 | `CORS_ORIGINS` | optional: the two panel URLs, comma-separated |
+
+## Login code (OTP) policy
+
+- One code per phone every **60 s**; apps show a "Code dobara bhejein (0:45)" countdown from `resendAfterSec`.
+- **5 codes per phone per hour**, counted since that phone's last successful login (a good login resets it).
+- **15 codes per phone per 24 h** (stops SMS-cost abuse; not reset by login).
+- **100 codes per network address per hour** (high on purpose: many Pakistani mobile users share one address).
+- A wrong code can be tried 5 times; a code lasts 5 minutes.
+- Refusals are HTTP 429 with `retryAfterSec`, a `Retry-After` header and a Roman Urdu message that says how long to wait.
 
 ## Panel variables (admin and pharmacy services)
 
