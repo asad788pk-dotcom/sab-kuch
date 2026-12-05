@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+// Applies packages/db/migrations/*.sql then packages/db/seeds/*.sql, once each, in name order.
+// Applied files are recorded in schema_migrations, so running this on every start is safe.
+// Usage: DATABASE_URL=... node scripts/migrate.js [dbDir]   (dbDir defaults to ../../packages/db)
+const fs = require('fs');
+const path = require('path');
+const { Client } = require('pg');
+
+const dbDir = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', '..', 'packages', 'db'));
+const url = process.env.DATABASE_URL;
+if (!url) { console.error('[migrate] DATABASE_URL is not set'); process.exit(1); }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function connect() {
+  // A freshly created database can take a few seconds to accept connections.
+  for (let i = 1; ; i++) {
+    const c = new Client({ connectionString: url });
+    try { await c.connect(); return c; } catch (e) {
+      await c.end().catch(() => {});
+      if (i >= 15) throw e;
+      console.log(`[migrate] database not ready (${e.code || e.message}), retry ${i}/15`);
+      await sleep(2000);
+    }
+  }
+}
+
+(async () => {
+  const c = await connect();
+  try {
+    await c.query('SELECT pg_advisory_lock(727274)'); // one migrator at a time
+    await c.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    const done = new Set((await c.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
+    let applied = 0;
+    for (const kind of ['migrations', 'seeds']) {
+      const dir = path.join(dbDir, kind);
+      if (!fs.existsSync(dir)) continue;
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+        const name = `${kind}/${f}`;
+        if (done.has(name)) continue;
+        console.log(`[migrate] applying ${name}`);
+        await c.query('BEGIN');
+        try {
+          await c.query(fs.readFileSync(path.join(dir, f), 'utf8'));
+          await c.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name]);
+          await c.query('COMMIT');
+          applied++;
+        } catch (e) {
+          await c.query('ROLLBACK');
+          throw new Error(`${name} failed: ${e.message}`);
+        }
+      }
+    }
+    console.log(applied ? `[migrate] ${applied} file(s) applied` : '[migrate] database is up to date');
+  } finally {
+    await c.end();
+  }
+})().catch((e) => { console.error('[migrate]', e.message); process.exit(1); });

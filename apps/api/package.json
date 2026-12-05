@@ -7,7 +7,9 @@
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:e2e": "node test/e2e-smoke.js"
+    "test:e2e": "node test/e2e-smoke.js",
+    "migrate": "node scripts/migrate.js",
+    "start:prod": "node scripts/migrate.js && node dist/main.js"
   },
   "dependencies": {
     "@google/genai": "^1.20.0",

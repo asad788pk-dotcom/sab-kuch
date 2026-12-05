@@ -7,8 +7,7 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "db:migrate": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f packages/db/migrations/0001_init.sql",
-    "db:seed": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f packages/db/seeds/0001_base.sql"
+    "db:migrate": "pnpm --filter @sab/api migrate"
   },
   "devDependencies": {
     "turbo": "^2.1.0",

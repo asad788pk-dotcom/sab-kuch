@@ -11,6 +11,7 @@ import { ZonesController } from './modules/admin/zones.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { CartController } from './modules/cart/cart.controller';
+import { HealthController } from './modules/health/health.controller';
 import { CatalogController } from './modules/catalog/catalog.controller';
 import { DispatchProcessor, DispatchService } from './modules/dispatch/dispatch.service';
 import { OrdersController } from './modules/orders/orders.controller';
@@ -24,6 +25,7 @@ import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
 import { RidersController } from './modules/riders/riders.controller';
 import { RidersService } from './modules/riders/riders.service';
+import { FilesController } from './modules/storage/files.controller';
 import { StorageService } from './modules/storage/storage.service';
 import { StoresController } from './modules/stores/stores.controller';
 import { VerticalsController } from './modules/verticals/verticals.controller';
@@ -45,8 +47,8 @@ import { WalletController } from './modules/wallet/wallet.controller';
     BullModule.registerQueue({ name: 'ocr' }, { name: 'dispatch' }),
   ],
   controllers: [
-    AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController, ZonesController,
+    HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
+    OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

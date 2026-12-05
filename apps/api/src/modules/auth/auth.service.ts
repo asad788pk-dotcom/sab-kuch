@@ -94,6 +94,11 @@ export class AuthService {
 
   private async sendSms(phone: string, text: string) {
     // Plug a local SMS gateway here (e.g. a Pakistani SMS aggregator or WhatsApp Business API).
-    if (env.NODE_ENV !== 'production') this.log.log(`[SMS to ${phone}] ${text}`);
+    if (env.SMS_PROVIDER === 'console') {
+      // Pilot mode: the code appears in the server log so the team can read it from the host dashboard.
+      this.log.log(`[SMS to ${phone}] ${text}`);
+      return;
+    }
+    this.log.warn(`SMS_PROVIDER=${env.SMS_PROVIDER} is not wired yet; OTP for ${phone.slice(0, 6)}*** was not sent`);
   }
 }

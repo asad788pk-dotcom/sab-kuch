@@ -1,3 +1,6 @@
+# Local dev: `docker compose up -d postgres redis` (then run the API with pnpm).
+# Full stack like production: `docker compose --profile full up --build`
+# (API on http://localhost:4000/v1, health at /v1/health). Put GEMINI_API_KEY in a .env file next to this one.
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -7,8 +10,33 @@ services:
       POSTGRES_DB: sab_kuch
     ports: ["5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sab -d sab_kuch"]
+      interval: 5s
+      retries: 20
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+  api:
+    profiles: ["full"]
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://sab:sab@postgres:5432/sab_kuch
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-local-only-secret-change-me-32-chars-min}
+      OTP_PEPPER: ${OTP_PEPPER:-local-pepper}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      STORAGE_DIR: /data/storage
+    ports: ["4000:4000"]
+    volumes: ["rxfiles:/data/storage"]
 volumes:
   pgdata:
+  rxfiles:
