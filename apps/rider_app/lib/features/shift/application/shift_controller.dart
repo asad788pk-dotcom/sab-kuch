@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
+
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -9,17 +12,21 @@ import '../../../app/config.dart';
 import '../../../app/providers.dart';
 import '../../delivery/data/rider_repository.dart';
 import '../../offers/domain/models.dart';
+import 'location_uploader.dart';
 
 class ShiftState {
-  const ShiftState({this.online = false, this.busy = false, this.jobs = const [], this.offer, this.wallet, this.me, this.error});
+  const ShiftState({this.online = false, this.busy = false, this.jobs = const [], this.offer, this.wallet, this.me, this.error, this.gpsQueued = 0});
   final bool online, busy;
+
+  /// GPS points waiting to be uploaded (socket was down). 0 = customer sees the rider live.
+  final int gpsQueued;
   final List<Job> jobs;
   final Offer? offer;
   final RiderWallet? wallet;
   final LatLng? me;
   final String? error;
 
-  ShiftState copy({bool? online, bool? busy, List<Job>? jobs, Offer? offer, bool clearOffer = false, RiderWallet? wallet, LatLng? me, String? error, bool clearError = false}) =>
+  ShiftState copy({bool? online, bool? busy, List<Job>? jobs, Offer? offer, bool clearOffer = false, RiderWallet? wallet, LatLng? me, String? error, bool clearError = false, int? gpsQueued}) =>
       ShiftState(
         online: online ?? this.online,
         busy: busy ?? this.busy,
@@ -28,6 +35,7 @@ class ShiftState {
         wallet: wallet ?? this.wallet,
         me: me ?? this.me,
         error: clearError ? null : (error ?? this.error),
+        gpsQueued: gpsQueued ?? this.gpsQueued,
       );
 }
 
@@ -38,10 +46,20 @@ class ShiftController extends StateNotifier<ShiftState> {
     _subs.add(_repo.revoked().listen((id) {
       if (state.offer?.id == id) state = state.copy(clearOffer: true, error: 'Yeh order kisi aur rider ne le liya ya waqt khatam ho gaya.');
     }));
+    _uploader = LocationUploader(
+      sendLive: (p) => _repo.sendLocation(p.pos, orderId: p.orderId),
+      uploadBatch: _repo.uploadLocations,
+    );
+    _subs.add(_uploader.changes.listen((n) {
+      if (mounted && n != state.gpsQueued) state = state.copy(gpsQueued: n);
+    }));
     refresh();
   }
 
   final RiderRepository _repo;
+  late final LocationUploader _uploader;
+  Timer? _flushTimer;
+  AppLifecycleListener? _lifecycle;
 
   /// false = simulated position (demo and tests), true = phone GPS.
   final bool deviceGps;
@@ -125,17 +143,27 @@ class ShiftController extends StateNotifier<ShiftState> {
       });
       return;
     }
-    _gps = Geolocator.getPositionStream(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 15))
-        .listen((p) {
+    _gps = Geolocator.getPositionStream(locationSettings: backgroundLocationSettings()).listen((p) {
       final me = LatLng(p.latitude, p.longitude);
       state = state.copy(me: me);
-      _repo.sendLocation(me, orderId: state.jobs.firstOrNull?.id);
+      _uploader.add(GpsPoint(p.timestamp, me, orderId: state.jobs.firstOrNull?.id));
+    });
+    // Queued points (socket was down) go up every 20 s, and right away when the app comes back.
+    _flushTimer = Timer.periodic(const Duration(seconds: 20), (_) => _uploader.flush());
+    _lifecycle = AppLifecycleListener(onResume: () {
+      _uploader.flush();
+      refresh();
     });
   }
 
   void _stopGps() {
     _gps?.cancel();
+    _gps = null;
     _demoGps?.cancel();
+    _flushTimer?.cancel();
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _uploader.flush(); // last try before going offline
   }
 
   @override
@@ -144,7 +172,43 @@ class ShiftController extends StateNotifier<ShiftState> {
     for (final s in _subs) {
       s.cancel();
     }
+    _uploader.dispose();
     super.dispose();
+  }
+}
+
+/// GPS that keeps running when the rider locks the phone or switches apps.
+///
+/// Android: a foreground service with a permanent notification ("SAB KUCH Rider online hai").
+/// This only needs the normal while-in-use permission, so no Play Store background-location review.
+/// iOS: background location mode (UIBackgroundModes=location) with the blue status-bar indicator.
+LocationSettings backgroundLocationSettings() {
+  if (kIsWeb) return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 15);
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.android:
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 15,
+        intervalDuration: const Duration(seconds: 5),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'SAB KUCH Rider online hai',
+          notificationText: 'Aap ki location order ke customer ko dikhayi ja rahi hai',
+          notificationChannelName: 'Rider location',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+    case TargetPlatform.iOS:
+      return AppleSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 15,
+        activityType: ActivityType.automotiveNavigation,
+        pauseLocationUpdatesAutomatically: false,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
+      );
+    default:
+      return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 15);
   }
 }
 

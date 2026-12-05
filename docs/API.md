@@ -18,6 +18,11 @@ Validation errors return `400 { message: 'Validation failed', issues: [...] }`.
 | GET | `/cities/:cityId/verticals` | public | home-screen tiles: only verticals ON in that city |
 | GET | `/admin/cities/:cityId/verticals` | admin | all verticals with city state |
 | PATCH | `/admin/cities/:cityId/verticals/:verticalId` | admin | `{ isActive, searchRadiusM?, commissionRate?, minOrderAmount? }` (audited) |
+| GET | `/admin/cities/:cityId/zones` | admin | zones with GeoJSON boundary, area, fees, store/order counts |
+| POST | `/admin/cities/:cityId/zones` | admin | `{ name, polygon: [[lng,lat],...], baseDeliveryFee?, perKmFee? }`; rejects self-crossing/tiny shapes (audited) |
+| PATCH | `/admin/zones/:id` | admin | any of `{ name, polygon, baseDeliveryFee, perKmFee, isActive }` (audited) |
+| GET | `/admin/cities/:cityId/zones/lookup?lat=&lng=` | admin | which active zone covers a point |
+| GET | `/admin/audit?entityType=&action=&actor=&beforeId=&limit=` | admin | audit log newest first; page with `nextBeforeId` |
 
 ## Stores & catalog
 | Method | Path | Who | Notes |
@@ -61,6 +66,7 @@ Validation errors return `400 { message: 'Validation failed', issues: [...] }`.
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | POST | `/rider/online` | rider | `{ online }` (socket `rider.online` preferred) |
+| POST | `/rider/location` | rider | `{ points: [{ lat, lng, at?, orderId? }] }` (max 200) GPS queued while the socket was down; points older than 6 h dropped; newest is pushed to the order room |
 | GET | `/rider/jobs` | rider | active deliveries |
 | POST | `/rider/offers/:offerId/respond` | rider | `{ accept }` (socket `dispatch.respond` preferred) |
 | POST | `/rider/orders/:id/picked-up` | rider | |

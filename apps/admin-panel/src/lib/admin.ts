@@ -19,7 +19,21 @@ export interface RiderRow {
 export interface StoreRow {
   id: string; store_name: string; vertical: string; phone: string; address: string; license_or_reg_no: string | null;
   license_expiry: string | null; is_verified: boolean; is_open: boolean; commission_rate: number | null; rating_avg: number | null; pharmacists: number;
+  lat?: number; lng?: number;
 }
+/** [lng, lat] like GeoJSON. */
+export type LngLat = [number, number];
+export interface ZoneRow {
+  id: number; city_id: number; name: string; base_delivery_fee: number; per_km_fee: number; is_active: boolean; area_km2: number;
+  boundary: { type: 'MultiPolygon'; coordinates: LngLat[][][] }; stores: number; orders_today: number;
+}
+export interface ZoneInput { name?: string; polygon?: LngLat[]; baseDeliveryFee?: number; perKmFee?: number; isActive?: boolean }
+export interface AuditRow {
+  id: string; action: string; entity_type: string; entity_id: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null;
+  created_at: string; actor_name: string | null; actor_phone: string | null; actor_role: string | null;
+}
+export interface AuditPage { rows: AuditRow[]; nextBeforeId: string | null }
+export interface AuditFilter { entityType?: string; actor?: string; beforeId?: string }
 export interface VerticalRow {
   id: number; name: string; slug: string; is_active: boolean; city_active: boolean | null; search_radius_m: number | null;
   commission_rate: string | number | null; default_commission_rate: string | number; min_order_amount: string | number | null; launched_at: string | null;
@@ -31,7 +45,16 @@ export interface PayoutRow {
 
 const c = (cityId: number) => `/admin/cities/${cityId}`;
 
+const qs = (o: Record<string, string | undefined>) => {
+  const e = Object.entries(o).filter(([, v]) => v);
+  return e.length ? '?' + e.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&') : '';
+};
+
 export const adminApi = {
+  zones: (city: number): Promise<ZoneRow[]> => (DEMO ? demo.zones() : api(`${c(city)}/zones`)),
+  createZone: (city: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.createZone(z) : api(`${c(city)}/zones`, { method: 'POST', body: JSON.stringify(z) })),
+  updateZone: (id: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.updateZone(id, z) : api(`/admin/zones/${id}`, { method: 'PATCH', body: JSON.stringify(z) })),
+  audit: (f: AuditFilter = {}): Promise<AuditPage> => (DEMO ? demo.audit(f) : api(`/admin/audit${qs({ ...f, limit: '50' })}`)),
   overview: (city: number): Promise<Overview> => (DEMO ? demo.overview() : api(`${c(city)}/overview`)),
   orders: (city: number, status?: string): Promise<OrderRow[]> => (DEMO ? demo.orders(status) : api(`${c(city)}/orders${status ? `?status=${status}` : ''}`)),
   riders: (city: number): Promise<RiderRow[]> => (DEMO ? demo.riders() : api(`${c(city)}/riders`)),

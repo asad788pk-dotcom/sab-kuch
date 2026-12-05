@@ -25,6 +25,34 @@ export class RidersService {
     return r?.id ?? null;
   }
 
+  /**
+   * Points the phone collected while the socket was down (app in background, weak signal).
+   * Oldest first. Older-than-current points only go to the breadcrumb log; the newest one
+   * also becomes the rider's current location. Returns the active order and newest point.
+   */
+  async recordBatch(riderId: string, pts: { lat: number; lng: number; at: Date; orderId?: string }[]) {
+    if (!pts.length) return null;
+    const sorted = [...pts].sort((a, b) => a.at.getTime() - b.at.getTime());
+    const last = sorted[sorted.length - 1];
+    return this.db.tx(async (c) => {
+      const cur = await this.db.one(
+        `UPDATE riders SET current_location = ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, location_updated_at = $4
+         WHERE id = $1 AND (location_updated_at IS NULL OR location_updated_at < $4) RETURNING id`,
+        [riderId, last.lng, last.lat, last.at], c);
+      const o = await this.db.one(
+        `SELECT id FROM orders WHERE rider_id = $1 AND status IN ('rider_assigned','picked_up')
+         ORDER BY updated_at DESC LIMIT 1`, [riderId], c);
+      if (o) {
+        await this.db.query(
+          `INSERT INTO rider_location_log (rider_id, order_id, location, recorded_at)
+           SELECT $1, $2, ST_SetSRID(ST_MakePoint(p.lng, p.lat),4326)::geography, p.at
+           FROM jsonb_to_recordset($3::jsonb) AS p(lat float8, lng float8, at timestamptz)`,
+          [riderId, o.id, JSON.stringify(sorted.map((p) => ({ lat: p.lat, lng: p.lng, at: p.at.toISOString() })))], c);
+      }
+      return { orderId: (o?.id as string) ?? null, latest: cur ? last : null };
+    });
+  }
+
   async setOnline(riderId: string, online: boolean) {
     await this.db.query(`UPDATE riders SET is_online = $2 WHERE id = $1 AND is_verified`, [riderId, online]);
   }

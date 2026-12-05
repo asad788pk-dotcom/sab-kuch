@@ -43,6 +43,7 @@ class ShiftScreen extends ConsumerWidget {
                     style: const TextStyle(color: Colors.white70)),
               ),
             ),
+            if (s.online) _GpsStatus(queued: s.gpsQueued),
             if (s.wallet != null) _WalletCard(w: s.wallet!),
             const SizedBox(height: 12),
             Text('Aap ke orders', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
@@ -122,4 +123,30 @@ class _Fig extends StatelessWidget {
         Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13)),
         Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
       ]);
+}
+
+/// Tells the rider the app keeps sharing location with the screen off, and whether points are waiting for network.
+class _GpsStatus extends StatelessWidget {
+  const _GpsStatus({required this.queued});
+  final int queued;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = queued > 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+      child: Row(children: [
+        Icon(waiting ? Icons.cloud_off : Icons.my_location, size: 18, color: waiting ? SkColors.warn : SkColors.ok),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            waiting
+                ? 'Network kamzor hai: $queued location points mehfooz hain, signal aate hi bhej diye jayenge'
+                : 'Location live hai. Phone lock karein ya doosri app kholein, location chalti rahegi.',
+            style: TextStyle(color: waiting ? SkColors.warn : Colors.black54, fontSize: 13),
+          ),
+        ),
+      ]),
+    );
+  }
 }

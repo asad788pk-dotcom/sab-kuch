@@ -78,7 +78,8 @@ export class AdminController {
     const r = await this.db.query(
       `SELECT s.id, s.store_name, v.name AS vertical, s.phone, s.address, s.license_or_reg_no, s.license_expiry,
               s.is_verified, s.is_open, s.commission_rate::float AS commission_rate, s.rating_avg::float AS rating_avg,
-              (SELECT count(*) FROM store_staff st WHERE st.store_id = s.id AND st.role = 'pharmacist' AND st.is_active)::int AS pharmacists
+              (SELECT count(*) FROM store_staff st WHERE st.store_id = s.id AND st.role = 'pharmacist' AND st.is_active)::int AS pharmacists,
+              ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng
        FROM stores s JOIN verticals v ON v.id = s.vertical_id WHERE s.city_id = $1
        ORDER BY s.is_verified, s.store_name`, [cityId]);
     return r.rows;
@@ -92,6 +93,30 @@ export class AdminController {
   @Roles('admin') @Patch('riders/:id/verify')
   verifyRider(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     return this.setVerified('riders', 'rider', id, Verify.parse(body).isVerified, u);
+  }
+
+  /**
+   * Audit log, newest first, keyset-paged by id (pass the last id as beforeId).
+   * Filters: entityType (zone, store, rider, city_vertical, payout...), action prefix, actor phone/name.
+   */
+  @Roles('admin') @Get('audit')
+  async audit(
+    @Query('entityType') entityType?: string, @Query('action') action?: string, @Query('actor') actor?: string,
+    @Query('beforeId') beforeId?: string, @Query('limit') limit?: string,
+  ) {
+    const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const r = await this.db.query(
+      `SELECT a.id::text AS id, a.action, a.entity_type, a.entity_id, a.before, a.after, a.created_at,
+              u.full_name AS actor_name, u.phone AS actor_phone, u.role AS actor_role
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+       WHERE ($1::text IS NULL OR a.entity_type = $1)
+         AND ($2::text IS NULL OR a.action LIKE $2 || '%')
+         AND ($3::text IS NULL OR u.phone LIKE '%' || $3 || '%' OR u.full_name ILIKE '%' || $3 || '%')
+         AND ($4::bigint IS NULL OR a.id < $4)
+       ORDER BY a.id DESC LIMIT $5`,
+      [entityType || null, action || null, actor || null, beforeId && /^\d+$/.test(beforeId) ? beforeId : null, n]);
+    const rows = r.rows;
+    return { rows, nextBeforeId: rows.length === n ? rows[rows.length - 1].id : null };
   }
 
   private setVerified(table: 'stores' | 'riders', entity: string, id: string, isVerified: boolean, u: AuthUser) {

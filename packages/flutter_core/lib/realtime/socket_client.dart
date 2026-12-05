@@ -9,6 +9,9 @@ class SocketClient {
   /// The live socket once [connect] has run, else null.
   io.Socket? get socket => _s;
 
+  /// True while the socket is actually connected (not just created).
+  bool get connected => _s?.connected ?? false;
+
   io.Socket connect(String accessToken) {
     _s ??= io.io('$baseUrl/rt', io.OptionBuilder()
         .setTransports(['websocket'])
