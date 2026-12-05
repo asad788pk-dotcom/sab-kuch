@@ -16,11 +16,14 @@ class ZodFilter implements ExceptionFilter {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { cors: true });
+  const origins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+  const app = await NestFactory.create(AppModule, { cors: origins.length ? { origin: origins, credentials: true } : true });
+  // Behind one proxy hop (Railway etc.): take the address that proxy saw, not a client-supplied header.
+  (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', 1);
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();
-  await app.listen(env.PORT);
+  await app.listen(env.PORT, '0.0.0.0');
 
   // Hand the socket server to the typed emitter used by domain services.
   // For >1 API instance add @socket.io/redis-adapter to the gateway server here.

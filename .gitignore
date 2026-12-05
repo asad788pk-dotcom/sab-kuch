@@ -20,3 +20,5 @@ out/
 .storage/
 *.tsbuildinfo
 next-env.d.ts
+
+local-test/web/

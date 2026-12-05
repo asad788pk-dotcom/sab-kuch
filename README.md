@@ -55,12 +55,16 @@ sab-kuch/
 ## Quick start
 
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
 cp .env.example .env            # set GEMINI_API_KEY, JWT_SECRET, OTP_PEPPER
 pnpm install
-pnpm db:migrate && pnpm db:seed # Multan + 4 verticals, only Pharmacy ON
-pnpm --filter @sab/api dev      # http://localhost:4000/v1
+pnpm db:migrate                 # migrations + seeds (Multan, 4 verticals, only Pharmacy ON); safe to re-run
+pnpm --filter @sab/api dev      # http://localhost:4000/v1, health at /v1/health
 ```
+
+Whole system (API + both panels + customer/rider web apps + test data) in Docker: `docker compose --profile full up --build`.
+On Windows: double-click `local-test/START.bat` (see `local-test/PEHLE-PARHEIN.txt`; the Flutter web builds in `local-test/web/` are shipped in the local-test zip, or build them with `flutter build web --dart-define=API_BASE=http://localhost:4000` (+ `--dart-define=SIM_GPS=true` for the rider app)).
+Going live (Railway): see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## The two flows
 

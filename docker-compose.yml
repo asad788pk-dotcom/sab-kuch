@@ -1,3 +1,9 @@
+# Local dev: `docker compose up -d postgres redis` (then run the API with pnpm).
+# Whole system on one computer (Windows: double-click local-test\START.bat):
+#   docker compose --profile full up -d --build
+# API http://localhost:4000/v1 (health /v1/health), pharmacy panel :3001, admin panel :3002,
+# customer app :8081, rider app :8082 (the two Flutter web builds live in local-test/web/, see local-test/README).
+# Put GEMINI_API_KEY in a .env file next to this one.
 services:
   postgres:
     image: postgis/postgis:16-3.4
@@ -6,9 +12,76 @@ services:
       POSTGRES_PASSWORD: sab
       POSTGRES_DB: sab_kuch
     ports: ["5432:5432"]
+    restart: unless-stopped
     volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sab -d sab_kuch"]
+      interval: 5s
+      retries: 20
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+  api:
+    profiles: ["full"]
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://sab:sab@postgres:5432/sab_kuch
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-local-only-secret-change-me-32-chars-min}
+      OTP_PEPPER: ${OTP_PEPPER:-local-pepper}
+      # Long login for local testing (apps don't use refresh tokens yet; live default stays 15m)
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-12h}
+      # Testers log in again and again: near-unlimited codes here (live keeps the defaults in env.ts),
+      # and the codes are shown in local-test/OTP-DEKHEIN.bat via /v1/auth/dev/otp.
+      OTP_RESEND_COOLDOWN_SEC: ${OTP_RESEND_COOLDOWN_SEC:-5}
+      OTP_MAX_PER_PHONE_HOUR: ${OTP_MAX_PER_PHONE_HOUR:-1000}
+      OTP_MAX_PER_PHONE_DAY: ${OTP_MAX_PER_PHONE_DAY:-10000}
+      OTP_MAX_PER_IP_HOUR: ${OTP_MAX_PER_IP_HOUR:-100000}
+      DEV_OTP_INBOX: "true"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      STORAGE_DIR: /data/storage
+      DEMO_DATA: ${DEMO_DATA:-true}
+      ADMIN_PHONE: ${ADMIN_PHONE:-}
+    ports: ["4000:4000"]
+    restart: unless-stopped
+    volumes: ["rxfiles:/data/storage"]
+  pharmacy:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/panel.Dockerfile
+      args: { APP: vendor-panel, NEXT_PUBLIC_API_URL: "http://localhost:4000/v1", NEXT_PUBLIC_WS_URL: "http://localhost:4000" }
+    ports: ["3001:3000"]
+    restart: unless-stopped
+  admin:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/panel.Dockerfile
+      args: { APP: admin-panel, NEXT_PUBLIC_API_URL: "http://localhost:4000/v1", NEXT_PUBLIC_WS_URL: "http://localhost:4000" }
+    ports: ["3002:3000"]
+    restart: unless-stopped
+  customer:
+    profiles: ["full"]
+    image: nginx:1.27-alpine
+    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro"]
+    ports: ["8081:80"]
+    restart: unless-stopped
+  rider:
+    profiles: ["full"]
+    image: nginx:1.27-alpine
+    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro"]
+    ports: ["8082:80"]
+    restart: unless-stopped
 volumes:
   pgdata:
+  rxfiles:

@@ -1,4 +1,6 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { env } from '../../config/env';
 import { z } from 'zod';
 import { Public } from '../../common/auth/decorators';
 import { AuthService } from './auth.service';
@@ -11,8 +13,21 @@ export class AuthController {
   constructor(private auth: AuthService) {}
 
   @Public() @Post('otp/request')
-  request(@Body() body: unknown) {
-    return this.auth.requestOtp(RequestOtp.parse(body).phone);
+  async request(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    try {
+      return await this.auth.requestOtp(RequestOtp.parse(body).phone, req.ip?.replace(/^::ffff:/, ''));
+    } catch (e) {
+      const wait = (e as { getResponse?: () => { retryAfterSec?: number } }).getResponse?.()?.retryAfterSec;
+      if (wait) res.setHeader('Retry-After', String(wait));
+      throw e;
+    }
+  }
+
+  /** Local testing only (DEV_OTP_INBOX=true): recent login codes as JSON, newest last. */
+  @Public() @Get('dev/otp')
+  devInbox() {
+    if (!env.DEV_OTP_INBOX) throw new NotFoundException();
+    return this.auth.devInbox;
   }
 
   @Public() @Post('otp/verify')

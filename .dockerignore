@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.next
+**/out
+**/.turbo
+**/.storage
+**/.dart_tool
+**/build
+apps/customer_app
+apps/rider_app
+packages/flutter_core
+.git
+.env
+.env.*
+!.env.example
+*.zip

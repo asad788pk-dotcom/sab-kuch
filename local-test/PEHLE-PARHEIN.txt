@@ -1,0 +1,19 @@
+SAB KUCH - apne Windows computer par muft testing
+==================================================
+
+1. Docker Desktop install karein (muft): https://www.docker.com/products/docker-desktop/
+   Install ke baad computer restart karein aur Docker Desktop kholein.
+2. Is folder ke andar "local-test" folder mein START.bat par double-click karein.
+   Pehli baar Notepad khulega: apni Gemini key aur apna mobile number likh kar Save karein.
+3. Pehli baar 10-20 minute lagenge. Phir browser mein apps khud khul jayengi:
+     Customer app     http://localhost:8081
+     Rider app        http://localhost:8082
+     Pharmacy panel   http://localhost:3001
+     Admin panel      http://localhost:3002
+4. Login code (OTP) SMS par nahi aata: OTP-DEKHEIN.bat chala kar dekhein.
+
+Test numbers:  Customer 03001111111 | Pharmacist 03002222222 | Rider 03003333333
+               Dukaan (grocery) 03004444444 | Admin 03005555555 (ya aap ka apna number)
+
+Band karna: STOP.bat     Sab data mita kar shuru se: RESET-DATA.bat
+Poori guide: Claude ki bheji hui "Windows par local testing" guide dekhein.
