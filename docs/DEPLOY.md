@@ -32,8 +32,9 @@ https://railway.com/pricing before deciding.
 |---|---|
 | `DATABASE_URL` | `${{PostGIS.DATABASE_URL}}` (reference; name must match the DB service) |
 | `REDIS_URL` | `${{Redis.REDIS_URL}}` |
-| `JWT_SECRET` | random, 32+ characters (Railway can generate: `${{secret(48)}}`) |
-| `OTP_PEPPER` | random, 6+ characters (`${{secret(24)}}`) |
+| `JWT_SECRET` | random, 32+ characters, set once (changing it logs everyone out) |
+| `OTP_PEPPER` | random, 6+ characters, set once |
+| `ADMIN_PHONE` | owner's mobile (`03xxxxxxxxx`, comma-separated for more): made admin of Multan on start |
 | `GEMINI_API_KEY` | owner pastes it here (never in chat or git) |
 | `GEMINI_MODEL` | `gemini-2.5-flash` (or a newer vision model) |
 | `STORAGE_DIR` | `/data/storage`, plus a **volume mounted at `/data`** on the api service |

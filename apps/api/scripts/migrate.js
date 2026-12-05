@@ -53,6 +53,20 @@ async function connect() {
       }
     }
     console.log(applied ? `[migrate] ${applied} file(s) applied` : '[migrate] database is up to date');
+
+    // ADMIN_PHONE=03001234567 (comma-separated for several): make these numbers admins of Multan, so the
+    // owner can log in to the admin panel without touching the database. Re-running is harmless.
+    for (const raw of (process.env.ADMIN_PHONE || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+      const d = raw.replace(/[^\d]/g, '');
+      const phone = /^03\d{9}$/.test(d) ? '+92' + d.slice(1) : /^923\d{9}$/.test(d) ? '+' + d : null;
+      if (!phone) { console.warn(`[migrate] ADMIN_PHONE "${raw}" is not a Pakistani mobile number, skipped`); continue; }
+      await c.query(
+        `INSERT INTO users (phone, full_name, role, city_id)
+         VALUES ($1, 'Admin', 'admin', (SELECT id FROM cities WHERE slug = 'multan'))
+         ON CONFLICT (phone) DO UPDATE SET role = CASE WHEN users.role = 'super_admin' THEN users.role ELSE 'admin' END,
+           city_id = COALESCE(users.city_id, EXCLUDED.city_id)`, [phone]);
+      console.log(`[migrate] admin access set for ${phone.slice(0, 6)}*****`);
+    }
   } finally {
     await c.end();
   }
