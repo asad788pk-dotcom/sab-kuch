@@ -4,6 +4,7 @@ import 'package:flutter_core/flutter_core.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../offers/domain/models.dart';
+import '../../shift/application/location_uploader.dart';
 
 abstract class RiderRepository {
   Future<void> setOnline(bool online);
@@ -19,7 +20,11 @@ abstract class RiderRepository {
   /// Offers withdrawn (taken by someone else, or expired).
   Stream<String> revoked();
 
-  void sendLocation(LatLng p, {String? orderId});
+  /// Live GPS over the socket. Returns false when the socket is not connected.
+  bool sendLocation(LatLng p, {String? orderId});
+
+  /// Points collected while the socket was down (background, weak signal). Throws on network error.
+  Future<void> uploadLocations(List<GpsPoint> points);
 }
 
 class ApiRiderRepository implements RiderRepository {
@@ -73,7 +78,16 @@ class ApiRiderRepository implements RiderRepository {
   Stream<String> revoked() => _on('dispatch.offer_revoked', (m) => m['offerId'] as String);
 
   @override
-  void sendLocation(LatLng p, {String? orderId}) => _socket?.sendRiderLocation(p.latitude, p.longitude, orderId: orderId);
+  bool sendLocation(LatLng p, {String? orderId}) {
+    final s = _socket;
+    if (s == null || !s.connected) return false;
+    s.sendRiderLocation(p.latitude, p.longitude, orderId: orderId);
+    return true;
+  }
+
+  @override
+  Future<void> uploadLocations(List<GpsPoint> points) =>
+      _api.dio.post('/rider/location', data: {'points': [for (final p in points) p.toJson()]});
 }
 
 /// Demo mode: an offer arrives a few seconds after going online; OTP is 4817.
@@ -149,5 +163,8 @@ class FakeRiderRepository implements RiderRepository {
   Stream<String> revoked() => const Stream.empty();
 
   @override
-  void sendLocation(LatLng p, {String? orderId}) {}
+  bool sendLocation(LatLng p, {String? orderId}) => true;
+
+  @override
+  Future<void> uploadLocations(List<GpsPoint> points) async {}
 }
