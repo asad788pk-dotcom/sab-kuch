@@ -1,0 +1,320 @@
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import {
+  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,
+} from '@nestjs/common';
+import type { Job, Queue } from 'bullmq';
+import type { PaymentMethod, PrescriptionExtraction, VerifiedLine } from '@sab/shared';
+import { DatabaseService } from '../../database/database.service';
+import { OrdersService } from '../orders/orders.service';
+import { quoteDelivery, round2 } from '../orders/pricing';
+import { RealtimeService } from '../realtime/realtime.service';
+import { StorageService } from '../storage/storage.service';
+import { GeminiOcrService } from './gemini-ocr.service';
+
+/**
+ * FLOW 1 - AI prescription flow
+ *
+ *  customer upload ──> [uploaded] ──queue──> Gemini OCR ──> [ocr_done | ocr_failed]
+ *        ──> broadcast to open pharmacies within city radius (3 km) ──> [broadcasted]
+ *        ──> pharmacist reviews AI draft line by line + prices ──> quotation sent ──> [quoted]
+ *        ──> customer picks one quotation + COD/online ──> order created ──> [accepted]
+ *
+ * OCR failure never blocks the flow: the request is still broadcast with the images,
+ * and the pharmacist reads it manually.
+ */
+@Injectable()
+export class PrescriptionsService {
+  private log = new Logger(PrescriptionsService.name);
+
+  constructor(
+    private db: DatabaseService,
+    private storage: StorageService,
+    private rt: RealtimeService,
+    private orders: OrdersService,
+    private ocr: GeminiOcrService,
+    @InjectQueue('ocr') private ocrQueue: Queue,
+  ) {}
+
+  async create(customerId: string, files: { buffer: Buffer; mimetype: string }[],
+               inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string }) {
+    if (!files.length || files.length > 5) throw new BadRequestException('Upload 1 to 5 images');
+    for (const f of files) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException('JPG/PNG/WebP only');
+      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Max 8 MB per image');
+    }
+    const city = await this.db.one(
+      `SELECT c.id, cv.search_radius_m FROM cities c
+       JOIN verticals v ON v.slug = 'pharmacy' AND v.is_active
+       JOIN city_verticals cv ON cv.city_id = c.id AND cv.vertical_id = v.id AND cv.is_active
+       WHERE c.is_active AND (c.boundary IS NULL OR ST_Covers(c.boundary, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography))
+       ORDER BY c.center <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT 1`, [inp.lng, inp.lat]);
+    if (!city) throw new BadRequestException('Medicine delivery is not available in your area yet');
+
+    const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
+    const req = await this.db.one(
+      `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
+          image_urls, customer_note, broadcast_radius_m)
+       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9) RETURNING id, status, expires_at`,
+      [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m]);
+    await this.ocrQueue.add('extract', { requestId: req.id }, {
+      attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true,
+    });
+    return req;
+  }
+
+  /** Worker: run Gemini, persist, then broadcast (also on failure, after the last retry). */
+  async runOcr(requestId: string, isLastAttempt: boolean) {
+    const r = await this.db.one(`SELECT * FROM prescription_requests WHERE id = $1`, [requestId]);
+    if (!r || !['uploaded', 'ocr_processing'].includes(r.status)) return;
+    await this.setStatus(r, 'ocr_processing');
+    try {
+      const { model, extraction } = await this.ocr.extract(r.image_urls);
+      await this.db.query(
+        `UPDATE prescription_requests SET ai_model=$2, ai_extracted_data=$3, ai_overall_confidence=$4, ai_flags=$5,
+           status='ocr_done', updated_at=NOW() WHERE id=$1`,
+        [requestId, model, extraction, extraction.overall_confidence, extraction.flags]);
+      this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_done', extraction });
+
+      if (!extraction.is_prescription) {
+        // Ask the customer to retake the photo instead of spamming pharmacies.
+        await this.db.query(`UPDATE prescription_requests SET status='ocr_failed', ai_error='not_a_prescription' WHERE id=$1`, [requestId]);
+        this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_failed', extraction });
+        return;
+      }
+      await this.broadcast(requestId, extraction);
+    } catch (e: any) {
+      this.log.error(`OCR failed for ${requestId}: ${e.message}`);
+      if (!isLastAttempt) throw e; // let BullMQ retry
+      await this.db.query(
+        `UPDATE prescription_requests SET status='ocr_failed', ai_error=$2, updated_at=NOW() WHERE id=$1`, [requestId, String(e.message).slice(0, 500)]);
+      await this.broadcast(requestId, null); // pharmacists read the image manually
+    }
+  }
+
+  private async setStatus(r: { id: string; customer_id: string }, status: 'ocr_processing') {
+    await this.db.query(`UPDATE prescription_requests SET status = $2, updated_at = NOW() WHERE id = $1`, [r.id, status]);
+    this.rt.toUser(r.customer_id, 'rx.status', { requestId: r.id, status });
+  }
+
+  /** Send to open, verified pharmacies within radius; widen once to 5 km if none. */
+  async broadcast(requestId: string, extraction: PrescriptionExtraction | null) {
+    const r = await this.db.one(
+      `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat
+       FROM prescription_requests r WHERE id = $1`, [requestId]);
+    let radius = r.broadcast_radius_m;
+    let stores = await this.nearbyPharmacies(r.lng, r.lat, radius);
+    if (!stores.length) { radius = Math.max(radius, 5000); stores = await this.nearbyPharmacies(r.lng, r.lat, radius); }
+
+    if (!stores.length) {
+      await this.db.query(`UPDATE prescription_requests SET status='expired', updated_at=NOW() WHERE id=$1`, [requestId]);
+      this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'expired' });
+      return;
+    }
+    for (const s of stores) {
+      await this.db.query(
+        `INSERT INTO prescription_broadcasts (request_id, store_id, distance_m) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [requestId, s.store_id, s.distance_m]);
+    }
+    await this.db.query(
+      `UPDATE prescription_requests SET status='broadcasted', broadcast_radius_m=$2, broadcast_count=$3, updated_at=NOW() WHERE id=$1`,
+      [requestId, radius, stores.length]);
+
+    const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
+    for (const s of stores) {
+      this.rt.toStore(s.store_id, 'rx.new_request', {
+        requestId, distanceM: s.distance_m, imageUrls, extraction, expiresAt: new Date(r.expires_at).toISOString(),
+      });
+    }
+    this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'broadcasted' });
+  }
+
+  private async nearbyPharmacies(lng: number, lat: number, radius: number) {
+    const q = await this.db.query<{ store_id: string; distance_m: number }>(
+      `SELECT n.store_id, n.distance_m FROM verticals v, LATERAL stores_near($1,$2,v.id,$3) n WHERE v.slug='pharmacy' LIMIT 25`,
+      [lng, lat, radius]);
+    return q.rows;
+  }
+
+  // ------------------------------------------------------------------
+  // Pharmacist side
+  // ------------------------------------------------------------------
+  /** Request detail for the pharmacist: images + AI draft + catalog suggestions per AI line. */
+  async pharmacistView(storeId: string, requestId: string) {
+    const b = await this.db.one(`SELECT * FROM prescription_broadcasts WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]);
+    if (!b) throw new ForbiddenException();
+    const r = await this.db.one(
+      `SELECT id, status, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at FROM prescription_requests WHERE id=$1`, [requestId]);
+    const extraction: PrescriptionExtraction | null = r.ai_extracted_data;
+    const suggestions: Record<number, unknown[]> = {};
+    for (const m of extraction?.medicines ?? []) {
+      const q = [m.brand_name ?? m.generic_name ?? m.raw_text, m.strength].filter(Boolean).join(' ');
+      const s = await this.db.query(
+        `SELECT v.id AS variant_id, p.name, v.label, COALESCE(v.discount_price, v.price) AS price, v.stock_quantity,
+                similarity(p.search_text, lower($2)) AS score
+         FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_available
+         WHERE p.store_id = $1 AND p.vertical_id = (SELECT id FROM verticals WHERE slug='pharmacy')
+           AND p.search_text % lower($2)
+         ORDER BY score DESC LIMIT 5`, [storeId, q]);
+      suggestions[m.line_index] = s.rows;
+    }
+    const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
+    return { ...r, image_urls: imageUrls, distance_m: b.distance_m, suggestions };
+  }
+
+  /**
+   * Pharmacist submits the verified quotation (human-in-the-loop gate).
+   * Rules: every AI line must be explicitly confirmed/edited/rejected; catalog prices come from the DB;
+   * controlled drugs cannot be quoted for delivery.
+   */
+  async submitQuotation(storeId: string, pharmacistUserId: string, requestId: string,
+                        lines: VerifiedLine[], opts: { deliveryMode: 'store_rider' | 'platform_rider'; etaMinutes?: number; note?: string }) {
+    const out = await this.db.tx(async (c) => {
+      const r = await this.db.one(
+        `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat
+         FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
+         WHERE r.id = $1 FOR UPDATE OF r`, [requestId, storeId], c);
+      if (!r) throw new NotFoundException();
+      if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
+        throw new ConflictException('Request is closed');
+      }
+
+      const aiLines: number[] = (r.ai_extracted_data?.medicines ?? []).map((m: any) => m.line_index);
+      const answered = new Set(lines.filter((l) => l.ai_line_index !== null).map((l) => l.ai_line_index));
+      const missing = aiLines.filter((i) => !answered.has(i));
+      if (missing.length) throw new BadRequestException({ code: 'UNREVIEWED_LINES', lines: missing });
+
+      const billable = lines.filter((l) => l.action !== 'rejected');
+      if (!billable.length) throw new BadRequestException('Nothing to quote');
+
+      let subtotal = 0;
+      const priced: (VerifiedLine & { unit_price: number; line_total: number })[] = [];
+      for (const l of billable) {
+        let unitPrice = l.unit_price;
+        if (l.variant_id) {
+          const v = await this.db.one(
+            `SELECT COALESCE(v.discount_price, v.price) AS price, mp.is_controlled
+             FROM product_variants v JOIN products p ON p.id = v.product_id
+             LEFT JOIN master_products mp ON mp.id = p.master_product_id
+             WHERE v.id = $1 AND p.store_id = $2`, [l.variant_id, storeId], c);
+          if (!v) throw new BadRequestException(`Variant ${l.variant_id} is not in your catalog`);
+          if (v.is_controlled) throw new BadRequestException(`${l.medicine_name} is a controlled drug and cannot be delivered`);
+          unitPrice = Number(v.price);
+        }
+        if (!(unitPrice >= 0) || l.quantity < 1) throw new BadRequestException(`Invalid price/qty for ${l.medicine_name}`);
+        const lineTotal = round2(unitPrice * l.quantity);
+        if (l.is_available !== false) subtotal += lineTotal;
+        priced.push({ ...l, unit_price: unitPrice, line_total: lineTotal });
+      }
+      subtotal = round2(subtotal);
+      const d = await quoteDelivery(this.db, storeId, r.lng, r.lat, opts.deliveryMode, c);
+
+      const verified = { lines, reviewed_at: new Date().toISOString(), pharmacist_user_id: pharmacistUserId };
+      const q = await this.db.one(
+        `INSERT INTO quotations (request_id, store_id, pharmacist_user_id, status, verified_extraction, subtotal, delivery_fee,
+            total_amount, delivery_mode, eta_minutes, pharmacist_note, sent_at)
+         VALUES ($1,$2,$3,'sent',$4,$5,$6,$7,$8,$9,$10,NOW())
+         ON CONFLICT (request_id, store_id) DO UPDATE SET
+           pharmacist_user_id=EXCLUDED.pharmacist_user_id, status='sent', verified_extraction=EXCLUDED.verified_extraction,
+           subtotal=EXCLUDED.subtotal, delivery_fee=EXCLUDED.delivery_fee, total_amount=EXCLUDED.total_amount,
+           delivery_mode=EXCLUDED.delivery_mode, eta_minutes=EXCLUDED.eta_minutes, pharmacist_note=EXCLUDED.pharmacist_note,
+           sent_at=NOW(), valid_until=NOW() + INTERVAL '30 minutes'
+         RETURNING id, total_amount, valid_until`,
+        [requestId, storeId, pharmacistUserId, verified, subtotal, d.deliveryFee, round2(subtotal + d.deliveryFee),
+         opts.deliveryMode, opts.etaMinutes ?? null, opts.note ?? null], c);
+
+      await this.db.query(`DELETE FROM quotation_items WHERE quotation_id = $1`, [q.id], c);
+      for (const l of priced) {
+        await this.db.query(
+          `INSERT INTO quotation_items (quotation_id, ai_line_index, variant_id, medicine_name, strength, dosage_form, quantity,
+              unit_label, unit_price, line_total, is_substitute, is_available, note)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+          [q.id, l.ai_line_index, l.variant_id ?? null, l.medicine_name, l.strength ?? null, l.dosage_form ?? null, l.quantity,
+           l.unit_label, l.unit_price, l.line_total, !!l.is_substitute, l.is_available !== false, l.note ?? null], c);
+      }
+      // Correction log: AI accuracy dashboard + prompt tuning data
+      const aiByIndex = new Map((r.ai_extracted_data?.medicines ?? []).map((m: any) => [m.line_index, m]));
+      for (const l of lines) {
+        await this.db.query(
+          `INSERT INTO ocr_corrections (request_id, quotation_id, pharmacist_user_id, ai_line_index, action, ai_value, corrected_value)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [requestId, q.id, pharmacistUserId, l.ai_line_index, l.action,
+           l.ai_line_index !== null ? aiByIndex.get(l.ai_line_index) ?? null : null,
+           { medicine_name: l.medicine_name, strength: l.strength, dosage_form: l.dosage_form, quantity: l.quantity }], c);
+      }
+      await this.db.query(`UPDATE prescription_requests SET status='quoted', updated_at=NOW() WHERE id=$1`, [requestId], c);
+      const b = await this.db.one(
+        `SELECT b.distance_m, s.store_name FROM prescription_broadcasts b JOIN stores s ON s.id=b.store_id
+         WHERE b.request_id=$1 AND b.store_id=$2`, [requestId, storeId], c);
+      return { q, r, b };
+    });
+
+    this.rt.toUser(out.r.customer_id, 'rx.quotation_received', {
+      requestId, quotationId: out.q.id, storeId, storeName: out.b.store_name, distanceM: out.b.distance_m,
+      total: Number(out.q.total_amount), etaMinutes: opts.etaMinutes ?? null, validUntil: new Date(out.q.valid_until).toISOString(),
+    });
+    return { quotationId: out.q.id, total: Number(out.q.total_amount) };
+  }
+
+  async decline(storeId: string, requestId: string, reason: string) {
+    await this.db.query(
+      `UPDATE prescription_broadcasts SET declined_at = NOW(), decline_reason = $3 WHERE request_id=$1 AND store_id=$2`,
+      [requestId, storeId, reason]);
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------------
+  // Customer side
+  // ------------------------------------------------------------------
+  async customerView(customerId: string, requestId: string) {
+    const r = await this.db.one(
+      `SELECT id, status, ai_extracted_data, ai_flags, created_at, expires_at FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
+      [requestId, customerId]);
+    if (!r) throw new NotFoundException();
+    const q = await this.db.query(
+      `SELECT q.id, q.store_id, s.store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
+              q.eta_minutes, q.pharmacist_note, q.valid_until, q.status,
+              (SELECT json_agg(qi ORDER BY qi.ai_line_index NULLS LAST) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS items
+       FROM quotations q JOIN stores s ON s.id=q.store_id
+       JOIN prescription_broadcasts b ON b.request_id=q.request_id AND b.store_id=q.store_id
+       WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId]);
+    return { ...r, quotations: q.rows };
+  }
+
+  /** Customer accepts one quotation: others are closed, order is created atomically. */
+  async acceptQuotation(customerId: string, quotationId: string, paymentMethod: PaymentMethod) {
+    const res = await this.db.tx(async (c) => {
+      const q = await this.db.one(
+        `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
+         WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
+      if (!q || q.customer_id !== customerId) throw new NotFoundException();
+      if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Quotation expired');
+      if (q.r_status !== 'quoted') throw new ConflictException('Request already closed');
+
+      await this.db.query(`UPDATE quotations SET status='accepted' WHERE id=$1`, [quotationId], c);
+      const others = await this.db.query(
+        `UPDATE quotations SET status='rejected' WHERE request_id=$1 AND id<>$2 AND status='sent' RETURNING store_id`,
+        [q.request_id, quotationId], c);
+      await this.db.query(
+        `UPDATE prescription_requests SET status='accepted', accepted_quotation_id=$2, updated_at=NOW() WHERE id=$1`,
+        [q.request_id, quotationId], c);
+      const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod);
+      const notQuoted = await this.db.query(
+        `SELECT store_id FROM prescription_broadcasts WHERE request_id=$1 AND store_id<>$2`, [q.request_id, q.store_id], c);
+      return { order, q, closedStores: notQuoted.rows.map((x) => x.store_id) };
+    });
+
+    this.rt.toStore(res.q.store_id, 'rx.quotation_accepted', { quotationId, orderId: res.order.id });
+    for (const s of res.closedStores) this.rt.toStore(s, 'rx.request_closed', { requestId: res.q.request_id, reason: 'accepted_elsewhere' });
+    this.orders.afterPlaced(res.order);
+    return { orderId: res.order.id, orderNumber: res.order.order_number, status: res.order.status };
+  }
+}
+
+@Processor('ocr', { concurrency: 4 })
+export class OcrProcessor extends WorkerHost {
+  constructor(private rx: PrescriptionsService) { super(); }
+  async process(job: Job<{ requestId: string }>) {
+    const last = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    await this.rx.runOcr(job.data.requestId, last);
+  }
+}

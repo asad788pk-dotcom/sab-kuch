@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_core/flutter_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/providers.dart';
+import '../../offers/domain/models.dart';
+import '../../offers/presentation/offer_card.dart';
+import '../application/shift_controller.dart';
+
+/// Rider home: online switch, incoming offer, active jobs, wallet.
+class ShiftScreen extends ConsumerWidget {
+  const ShiftScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(shiftProvider);
+    final c = ref.read(shiftProvider.notifier);
+    final t = Theme.of(context).textTheme;
+    ref.listen(shiftProvider.select((x) => x.error), (_, e) {
+      if (e != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e)));
+    });
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('SAB KUCH Rider'),
+        actions: [IconButton(tooltip: 'Logout', icon: const Icon(Icons.logout), onPressed: () => ref.read(sessionProvider.notifier).signOut())],
+      ),
+      body: Stack(children: [
+        RefreshIndicator(
+          onRefresh: c.refresh,
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            Card(
+              color: s.online ? SkColors.ok : SkColors.plum,
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                value: s.online,
+                onChanged: s.busy ? null : c.setOnline,
+                activeThumbColor: Colors.white,
+                title: Text(s.online ? 'Aap online hain' : 'Aap offline hain',
+                    style: t.titleLarge!.copyWith(color: Colors.white, fontWeight: FontWeight.w900)),
+                subtitle: Text(s.online ? 'Qareeb ke orders aap ko milenge' : 'Kaam shuru karne ke liye on karein',
+                    style: const TextStyle(color: Colors.white70)),
+              ),
+            ),
+            if (s.wallet != null) _WalletCard(w: s.wallet!),
+            const SizedBox(height: 12),
+            Text('Aap ke orders', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+            if (s.jobs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Column(children: [
+                  Icon(s.online ? Icons.radar : Icons.bedtime_outlined, size: 48, color: Colors.black26),
+                  const SizedBox(height: 8),
+                  Text(s.online ? 'Naye order ka intezar…' : 'Online ho kar orders lein', style: const TextStyle(color: Colors.black54)),
+                ]),
+              ),
+            for (final j in s.jobs)
+              Card(
+                child: ListTile(
+                  onTap: () => context.push('/job/${j.id}'),
+                  leading: CircleAvatar(
+                    backgroundColor: j.pickedUp ? SkColors.brand : SkColors.plum,
+                    child: Icon(j.pickedUp ? Icons.home : Icons.local_pharmacy, color: Colors.white),
+                  ),
+                  title: Text('#${j.number} · ${j.pickedUp ? 'Customer ke paas jayein' : 'Pharmacy se uthayein'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(j.pickedUp ? j.address : '${j.storeName}, ${j.storeAddress}'),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ),
+          ]),
+        ),
+        if (s.offer != null)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.black54,
+              child: SafeArea(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: OfferCard(offer: s.offer!, onAccept: () => c.respond(true), onDecline: () => c.respond(false), onExpired: c.offerExpired),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _WalletCard extends StatelessWidget {
+  const _WalletCard({required this.w});
+  final RiderWallet w;
+  @override
+  Widget build(BuildContext context) {
+    final used = w.codLimit <= 0 ? 0.0 : (w.cashInHand / w.codLimit).clamp(0.0, 1.0);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: _Fig(label: 'Aap ki kamai', value: rupees(w.earned))),
+            Expanded(child: _Fig(label: 'Jeb mein cash (COD)', value: rupees(w.cashInHand))),
+          ]),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: LinearProgressIndicator(value: used, minHeight: 8, color: used > .8 ? SkColors.brand : SkColors.ok, backgroundColor: SkColors.line),
+          ),
+          const SizedBox(height: 4),
+          Text('Cash ki hadd ${rupees(w.codLimit)}. Hadd poori ho to office mein jama karwayein.', style: const TextStyle(fontSize: 13, color: Colors.black54)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Fig extends StatelessWidget {
+  const _Fig({required this.label, required this.value});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+        Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+      ]);
+}

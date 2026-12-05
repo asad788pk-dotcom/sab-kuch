@@ -1,0 +1,74 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { assertStoreAccess } from '../../common/auth/auth.guard';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { DatabaseService } from '../../database/database.service';
+import { LedgerService } from './ledger.service';
+import { PayoutsService } from './payouts.service';
+
+@Controller()
+export class WalletController {
+  constructor(private db: DatabaseService, private ledger: LedgerService, private payouts: PayoutsService) {}
+
+  /** Vendor: balance + statement */
+  @Roles('vendor') @Get('stores/:storeId/wallet')
+  async storeWallet(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser, @Query('page') page = '1') {
+    assertStoreAccess(u, storeId);
+    return this.statement('store', storeId, Number(page));
+  }
+
+  /** Rider: earnings + COD cash in hand */
+  @Roles('rider') @Get('rider/wallet')
+  async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
+    const r = await this.db.one(`SELECT cash_in_hand, cod_limit FROM riders WHERE id = $1`, [u.riderId]);
+    return { ...r, ...(await this.statement('rider', u.riderId!, Number(page))) };
+  }
+
+  /** Rider: "I deposited Rs X at the office / via Raast" (admin verifies) */
+  @Roles('rider') @Post('rider/cod-deposits')
+  async createDeposit(@CurrentUser() u: AuthUser, @Body() b: { amount: number; method: string; referenceNo?: string; proofUrl?: string }) {
+    return this.db.one(
+      `INSERT INTO cod_deposits (rider_id, amount, method, reference_no, proof_url) VALUES ($1,$2,$3,$4,$5) RETURNING id, status`,
+      [u.riderId, b.amount, b.method, b.referenceNo ?? null, b.proofUrl ?? null]);
+  }
+
+  // ---------------- Admin ----------------
+  @Roles('admin') @Get('admin/cod/riders')
+  async codBoard() {
+    const r = await this.db.query(
+      `SELECT r.id, u.full_name, u.phone, r.cash_in_hand, r.cod_limit,
+              (SELECT MIN(collected_at) FROM cod_collections cc WHERE cc.rider_id = r.id AND cc.deposit_id IS NULL) AS oldest_unsettled
+       FROM riders r JOIN users u ON u.id = r.user_id WHERE r.cash_in_hand > 0 ORDER BY r.cash_in_hand DESC`);
+    return r.rows;
+  }
+
+  @Roles('admin') @Post('admin/cod-deposits/:id/verify')
+  verifyDeposit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.ledger.verifyCodDeposit(id, u.sub);
+  }
+
+  @Roles('admin') @Get('admin/payouts')
+  sheet(@Query('periodStart') periodStart: string) {
+    return this.payouts.sheet(periodStart);
+  }
+
+  @Roles('admin') @Post('admin/payouts/:id/approve')
+  approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.payouts.approve(id, u.sub);
+  }
+
+  @Roles('admin') @Post('admin/payouts/:id/paid')
+  paid(@Param('id', ParseUUIDPipe) id: string, @Body() b: { transferRef: string }, @CurrentUser() u: AuthUser) {
+    return this.payouts.markPaid(id, u.sub, b.transferRef);
+  }
+
+  private async statement(ownerType: 'store' | 'rider', ownerId: string, page: number) {
+    const w = await this.db.one(`SELECT id, balance FROM wallets WHERE owner_type = $1 AND owner_id = $2`, [ownerType, ownerId]);
+    if (!w) return { balance: 0, entries: [] };
+    const e = await this.db.query(
+      `SELECT e.amount, e.entry_type, e.created_at, j.journal_type, o.order_number
+       FROM ledger_entries e JOIN ledger_journals j ON j.id = e.journal_id LEFT JOIN orders o ON o.id = j.order_id
+       WHERE e.wallet_id = $1 ORDER BY e.id DESC LIMIT 50 OFFSET $2`, [w.id, (page - 1) * 50]);
+    return { balance: Number(w.balance), entries: e.rows };
+  }
+}

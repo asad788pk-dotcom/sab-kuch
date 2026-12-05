@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #e8461e;
+  --color-plum: #241a3a;
+  --color-ok: #0f8a5f;
+  --color-okbg: #e3f7ee;
+  --color-warn: #b07a00;
+  --color-warnbg: #fff6dc;
+  --color-line: #e7e2ee;
+  --color-screen: #f7f5fa;
+  --font-sans: Inter, system-ui, sans-serif;
+}
+
+body { background: var(--color-screen); color: #1b1430; overflow-x: clip; }
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }

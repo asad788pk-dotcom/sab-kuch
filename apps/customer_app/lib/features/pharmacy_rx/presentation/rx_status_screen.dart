@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_core/flutter_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/providers.dart';
+import '../domain/models.dart';
+
+/// Live status of one prescription: AI reading -> pharmacies -> quotations.
+/// Refreshes every 4 seconds until the request is closed.
+/// (The server also pushes rx.status / rx.quotation_received on the socket;
+/// wiring that in will make updates instant, polling is the safe fallback.)
+class RxStatusScreen extends ConsumerStatefulWidget {
+  const RxStatusScreen({super.key, required this.requestId});
+  final String requestId;
+  @override
+  ConsumerState<RxStatusScreen> createState() => _RxStatusScreenState();
+}
+
+class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
+  RxRequest? _rx;
+  String? _error;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rx = await ref.read(rxRepositoryProvider).get(widget.requestId);
+      if (!mounted) return;
+      setState(() {
+        _rx = rx;
+        _error = null;
+      });
+      if (rx.status.isFinal) _timer?.cancel();
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rx = _rx;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Aap ka nuskha')),
+      body: rx == null
+          ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                _Timeline(status: rx.status, quotes: rx.quotations.length),
+                if (rx.status == RxStatus.ocrFailed)
+                  const _Banner(
+                    color: SkColors.warn,
+                    text: 'AI nuskha saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
+                  ),
+                if (rx.status == RxStatus.expired)
+                  const _Banner(color: Colors.black54, text: 'Waqt khatam ho gaya, kisi pharmacy ne jawab nahi diya. Dobara bhejein.'),
+                if (rx.quotations.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('Pharmacies ki qeematein (${rx.quotations.length})', style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+                  for (final (i, q) in rx.quotations.indexed)
+                    _QuoteCard(q: q, cheapest: i == 0 && rx.quotations.length > 1, enabled: rx.status == RxStatus.quoted),
+                ],
+                if (rx.extraction != null) ...[
+                  const SizedBox(height: 16),
+                  Text('AI ne yeh dawaiyan parhi', style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+                  if (rx.extraction!.doctorName != null) Text(rx.extraction!.doctorName!, style: const TextStyle(color: Colors.black54)),
+                  for (final m in rx.extraction!.medicines) _MedicineTile(m: m),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Pharmacist har dawai khud check kar ke tasdeeq karega.', style: TextStyle(color: Colors.black54)),
+                  ),
+                ],
+              ]),
+            ),
+    );
+  }
+}
+
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.status, required this.quotes});
+  final RxStatus status;
+  final int quotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = switch (status) {
+      RxStatus.uploaded || RxStatus.ocrProcessing => 1,
+      RxStatus.ocrDone || RxStatus.ocrFailed => 2,
+      RxStatus.broadcasted => 3,
+      _ => 4,
+    };
+    const labels = ['Photo mil gayi', 'AI nuskha parh raha hai', 'Qareeb ki pharmacies ko bheja', 'Qeematein aa gayin'];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(children: [
+          for (var i = 0; i < labels.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Icon(
+                  i < stage ? Icons.check_circle : (i == stage ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                  color: i < stage ? SkColors.ok : (i == stage ? SkColors.brand : Colors.black26),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(i == 3 && quotes > 0 ? '$quotes pharmacy ne qeemat bheji' : labels[i],
+                    style: TextStyle(color: i <= stage ? Colors.black87 : Colors.black38))),
+                if (i == stage && !status.isFinal) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _MedicineTile extends StatelessWidget {
+  const _MedicineTile({required this.m});
+  final ExtractedMedicine m;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = m.confidence < 0.8;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(m.title, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Text('${(m.confidence * 100).round()}%', style: const TextStyle(color: Colors.black54)),
+          ]),
+          if (m.howToTake.isNotEmpty) Text(m.howToTake, style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: LinearProgressIndicator(
+              value: m.confidence,
+              minHeight: 6,
+              color: low ? SkColors.warn : SkColors.ok,
+              backgroundColor: SkColors.line,
+            ),
+          ),
+          if (low) const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Thora dhundla hai, pharmacist khaas tor par dekhega', style: TextStyle(color: SkColors.warn, fontSize: 13)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _QuoteCard extends StatelessWidget {
+  const _QuoteCard({required this.q, required this.cheapest, required this.enabled});
+  final Quotation q;
+  final bool cheapest, enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: cheapest ? SkColors.ok : SkColors.line, width: cheapest ? 2 : 1),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: enabled ? () => context.push('/quote', extra: q) : null,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(q.storeName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+              Text(rupees(q.total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ]),
+            const SizedBox(height: 4),
+            Text([
+              '${(q.distanceM / 1000).toStringAsFixed(1)} km',
+              if (q.etaMinutes != null) '${q.etaMinutes} min',
+              if (q.rating != null) '★ ${q.rating!.toStringAsFixed(1)}',
+            ].join(' · '), style: const TextStyle(color: Colors.black54)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, children: [
+              if (cheapest) const Chip(label: Text('Sab se sasta'), backgroundColor: SkColors.okBg),
+              if (q.hasSubstitute) const Chip(label: Text('Mutabadil dawai')),
+              if (q.missing > 0) Chip(label: Text('${q.missing} dawai nahi')),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.color, required this.text});
+  final Color color;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Card(
+        color: color.withValues(alpha: .1),
+        child: Padding(padding: const EdgeInsets.all(14), child: Text(text, style: TextStyle(color: color))),
+      );
+}

@@ -1,0 +1,153 @@
+import 'dart:async';
+
+import 'package:flutter_core/flutter_core.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../offers/domain/models.dart';
+
+abstract class RiderRepository {
+  Future<void> setOnline(bool online);
+  Future<List<Job>> jobs();
+  Future<void> respond(String offerId, bool accept);
+  Future<void> pickedUp(String orderId);
+  Future<void> deliver(String orderId, String otp);
+  Future<RiderWallet> wallet();
+
+  /// New job offers pushed by the server.
+  Stream<Offer> offers();
+
+  /// Offers withdrawn (taken by someone else, or expired).
+  Stream<String> revoked();
+
+  void sendLocation(LatLng p, {String? orderId});
+}
+
+class ApiRiderRepository implements RiderRepository {
+  ApiRiderRepository(this._api, this._socket);
+  final ApiClient _api;
+  final SocketClient? _socket;
+
+  @override
+  Future<void> setOnline(bool online) async {
+    await _api.dio.post('/rider/online', data: {'online': online});
+    _socket?.socket?.emit('rider.online', {'online': online});
+  }
+
+  @override
+  Future<List<Job>> jobs() async {
+    final r = await _api.dio.get('/rider/jobs');
+    return [for (final j in r.data as List) Job.fromJson(Map<String, dynamic>.from(j as Map))];
+  }
+
+  @override
+  Future<void> respond(String offerId, bool accept) => _api.dio.post('/rider/offers/$offerId/respond', data: {'accept': accept});
+
+  @override
+  Future<void> pickedUp(String orderId) => _api.dio.post('/rider/orders/$orderId/picked-up');
+
+  @override
+  Future<void> deliver(String orderId, String otp) => _api.dio.post('/rider/orders/$orderId/deliver', data: {'otp': otp});
+
+  @override
+  Future<RiderWallet> wallet() async {
+    final r = await _api.dio.get('/rider/wallet');
+    return RiderWallet.fromJson(Map<String, dynamic>.from(r.data as Map));
+  }
+
+  Stream<T> _on<T>(String event, T Function(Map<String, dynamic>) map) {
+    final s = _socket?.socket;
+    if (s == null) return const Stream.empty();
+    late final StreamController<T> c;
+    void h(dynamic p) {
+      if (p is Map) c.add(map(Map<String, dynamic>.from(p)));
+    }
+
+    c = StreamController<T>.broadcast(onListen: () => s.on(event, h), onCancel: () => s.off(event, h));
+    return c.stream;
+  }
+
+  @override
+  Stream<Offer> offers() => _on('dispatch.offer', Offer.fromJson);
+
+  @override
+  Stream<String> revoked() => _on('dispatch.offer_revoked', (m) => m['offerId'] as String);
+
+  @override
+  void sendLocation(LatLng p, {String? orderId}) => _socket?.sendRiderLocation(p.latitude, p.longitude, orderId: orderId);
+}
+
+/// Demo mode: an offer arrives a few seconds after going online; OTP is 4817.
+class FakeRiderRepository implements RiderRepository {
+  static const _store = LatLng(30.2052, 71.4645);
+  static const _drop = LatLng(30.1931, 71.4870);
+  final _offers = StreamController<Offer>.broadcast();
+  Timer? _next;
+  bool _online = false;
+  var _n = 0;
+  final _jobs = <String, Map<String, dynamic>>{};
+  double _cash = 1340, _earned = 480;
+
+  @override
+  Future<void> setOnline(bool online) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    _online = online;
+    _next?.cancel();
+    if (online && _jobs.isEmpty) _scheduleOffer(const Duration(seconds: 4));
+  }
+
+  void _scheduleOffer(Duration after) {
+    _next = Timer(after, () {
+      if (!_online) return;
+      _n++;
+      _offers.add(Offer.fromJson({
+        'offerId': 'offer-$_n', 'orderId': 'order-$_n', 'storeName': 'Ali Medical Store',
+        'storeLat': _store.latitude, 'storeLng': _store.longitude, 'dropLat': _drop.latitude, 'dropLng': _drop.longitude,
+        'distanceToStoreM': 900, 'codAmount': 1266, 'riderFee': 112, 'ttlSec': 30,
+      }));
+    });
+  }
+
+  @override
+  Future<List<Job>> jobs() async => [for (final j in _jobs.values) Job.fromJson(j)];
+
+  @override
+  Future<void> respond(String offerId, bool accept) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final n = offerId.split('-').last;
+    if (!accept) return _scheduleOffer(const Duration(seconds: 8));
+    _jobs['order-$n'] = {
+      'id': 'order-$n', 'order_number': 'SK-229$n', 'status': 'rider_assigned', 'payment_method': 'COD', 'total_amount': 1266,
+      'rider_fee': 112, 'delivery_address': 'House 12, Street 4, Gulgasht Colony, Multan', 'drop_lat': _drop.latitude, 'drop_lng': _drop.longitude,
+      'store_name': 'Ali Medical Store', 'store_address': 'Nishtar Road, Multan', 'store_phone': '0300 1112233',
+      'store_lat': _store.latitude, 'store_lng': _store.longitude,
+    };
+  }
+
+  @override
+  Future<void> pickedUp(String orderId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    _jobs[orderId]!['status'] = 'picked_up';
+  }
+
+  @override
+  Future<void> deliver(String orderId, String otp) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (otp != '4817') throw Exception('Ghalat OTP. Customer se dobara poochein.');
+    final j = _jobs.remove(orderId)!;
+    _cash += (j['total_amount'] as num).toDouble();
+    _earned += (j['rider_fee'] as num).toDouble();
+    if (_online) _scheduleOffer(const Duration(seconds: 10));
+  }
+
+  @override
+  Future<RiderWallet> wallet() async => RiderWallet.fromJson({'cash_in_hand': _cash, 'cod_limit': 10000, 'balance': _earned - _cash});
+
+  @override
+  Stream<Offer> offers() => _offers.stream;
+
+  @override
+  Stream<String> revoked() => const Stream.empty();
+
+  @override
+  void sendLocation(LatLng p, {String? orderId}) {}
+}

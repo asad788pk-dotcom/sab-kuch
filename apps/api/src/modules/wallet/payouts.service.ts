@@ -1,0 +1,72 @@
+import { Injectable } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { DatabaseService } from '../../database/database.service';
+import { LedgerService } from './ledger.service';
+
+/**
+ * Weekly vendor / rider payout sheets.
+ * Draft every Monday 06:00 PKT for the previous Mon-Sun; admin reviews, approves, and marks paid with the
+ * bank/Raast transfer reference. Marking paid posts the ledger journal (wallet -> platform_bank).
+ */
+@Injectable()
+export class PayoutsService {
+  constructor(private db: DatabaseService, private ledger: LedgerService) {}
+
+  @Cron('0 6 * * 1', { timeZone: 'Asia/Karachi' })
+  async generateWeeklyDrafts() {
+    await this.db.query(
+      `WITH period AS (
+         SELECT (date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '7 days')::date AS ps,
+                (date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '1 day')::date  AS pe)
+       INSERT INTO payouts (wallet_id, payout_account_id, period_start, period_end, gross_sales, commission, cod_held, net_amount)
+       SELECT w.id, pa.id, p.ps, p.pe,
+              COALESCE(SUM(o.subtotal) FILTER (WHERE o.store_id = w.owner_id), 0),
+              COALESCE(SUM(o.commission_amount) FILTER (WHERE o.store_id = w.owner_id), 0),
+              COALESCE(SUM(o.total_amount) FILTER (WHERE o.store_id = w.owner_id AND o.payment_method = 'COD'
+                                                   AND o.delivery_mode <> 'platform_rider'), 0),
+              w.balance                                     -- net = what we owe them right now
+       FROM wallets w CROSS JOIN period p
+       LEFT JOIN payout_accounts pa ON pa.wallet_id = w.id AND pa.is_default
+       LEFT JOIN orders o ON o.store_id = w.owner_id AND o.status = 'delivered'
+            AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN p.ps AND p.pe
+       WHERE w.owner_type IN ('store', 'rider') AND w.balance > 0
+       GROUP BY w.id, pa.id, p.ps, p.pe
+       ON CONFLICT (wallet_id, period_start, period_end) DO NOTHING`);
+  }
+
+  /** Payout sheet for the admin panel (export to CSV/Excel on the frontend). */
+  async sheet(periodStart: string) {
+    const r = await this.db.query(
+      `SELECT p.*, w.owner_type, COALESCE(s.store_name, u.full_name) AS payee, pa.method, pa.account_title, pa.account_number
+       FROM payouts p JOIN wallets w ON w.id = p.wallet_id
+       LEFT JOIN stores s ON w.owner_type = 'store' AND s.id = w.owner_id
+       LEFT JOIN riders r ON w.owner_type = 'rider' AND r.id = w.owner_id
+       LEFT JOIN users u ON u.id = r.user_id
+       LEFT JOIN payout_accounts pa ON pa.id = p.payout_account_id
+       WHERE p.period_start = $1 ORDER BY w.owner_type, payee`, [periodStart]);
+    return r.rows;
+  }
+
+  async approve(payoutId: string, adminUserId: string) {
+    await this.db.query(`UPDATE payouts SET status = 'approved', approved_by = $2 WHERE id = $1 AND status = 'draft'`, [payoutId, adminUserId]);
+    return { ok: true };
+  }
+
+  async markPaid(payoutId: string, adminUserId: string, transferRef: string) {
+    return this.db.tx(async (c) => {
+      const p = await this.db.one(`SELECT * FROM payouts WHERE id = $1 AND status IN ('approved','processing') FOR UPDATE`, [payoutId], c);
+      if (!p) return { ok: false };
+      const journalId = await this.ledger.post(c, {
+        type: 'payout', key: `payout:${p.id}`, createdBy: adminUserId,
+        entries: [
+          { walletId: p.wallet_id, amount: -Number(p.net_amount), entryType: 'payout' },
+          { walletId: await this.ledger.systemWallet(c, 'platform_bank'), amount: Number(p.net_amount), entryType: 'payout' },
+        ],
+      });
+      await this.db.query(
+        `UPDATE payouts SET status = 'paid', paid_at = NOW(), transfer_ref = $2, journal_id = $3 WHERE id = $1`,
+        [payoutId, transferRef, journalId], c);
+      return { ok: true };
+    });
+  }
+}

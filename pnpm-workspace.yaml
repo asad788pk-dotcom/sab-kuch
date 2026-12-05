@@ -1,0 +1,7 @@
+packages:
+  - "apps/api"
+  - "apps/vendor-panel"
+  - "apps/admin-panel"
+  - "packages/*"
+# Flutter apps (apps/customer_app, apps/rider_app) and packages/flutter_core are
+# managed by Flutter/melos, not pnpm. See melos.yaml.

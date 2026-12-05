@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_core/flutter_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/config.dart';
+import '../../../app/providers.dart';
+
+/// Phone number -> 6-digit SMS code -> logged in.
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _phone = TextEditingController(text: demoMode ? '0300 1234567' : '');
+  final _code = TextEditingController();
+  String? _sentTo;
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await f();
+    } catch (e) {
+      setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _send() => _run(() async {
+        final p = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
+        setState(() => _sentTo = p);
+      });
+
+  Future<void> _verify() => _run(() async {
+        final token = await ref.read(authRepositoryProvider).verifyOtp(_sentTo!, _code.text.trim());
+        await ref.read(sessionProvider.notifier).signIn(token, _sentTo!);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(24), children: [
+          const SizedBox(height: 32),
+          Text('SAB KUCH', style: t.displaySmall!.copyWith(fontWeight: FontWeight.w900, color: SkColors.brand)),
+          const SizedBox(height: 6),
+          Text('Dawai ghar par, Multan mein', style: t.titleMedium),
+          const SizedBox(height: 32),
+          if (_sentTo == null) ...[
+            TextField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Mobile number', hintText: '03xx xxxxxxx'),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _busy ? null : _send, child: const Text('Code bhejein')),
+          ] else ...[
+            Text('$_sentTo par 6 hindson ka code bheja gaya hai.', style: t.bodyLarge),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: InputDecoration(labelText: 'SMS code', helperText: demoMode ? 'Demo: koi bhi 6 hindsay likhein' : null),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: _busy ? null : _verify, child: const Text('Login')),
+            TextButton(onPressed: _busy ? null : () => setState(() => _sentTo = null), child: const Text('Number badlein')),
+          ],
+          if (_error != null) Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        ]),
+      ),
+    );
+  }
+}

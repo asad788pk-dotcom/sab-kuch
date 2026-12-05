@@ -1,0 +1,266 @@
+import {
+  BadRequestException, ConflictException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { ORDER_TRANSITIONS, type OrderStatus, type PaymentMethod, type DeliveryMode } from '@sab/shared';
+import { DatabaseService } from '../../database/database.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { LedgerService } from '../wallet/ledger.service';
+import { DispatchService } from '../dispatch/dispatch.service';
+import { quoteDelivery, resolveCommissionRate, round2 } from './pricing';
+
+export interface CheckoutInput {
+  storeId: string;
+  addressText: string;
+  lat: number;
+  lng: number;
+  paymentMethod: PaymentMethod;
+  deliveryMode?: DeliveryMode;
+  note?: string;
+}
+
+interface LineIn {
+  variantId: string | null;
+  productName: string;
+  variantLabel: string;
+  unitType: string;
+  unitValue: number;
+  quantity: number;
+  unitPrice: number;
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private db: DatabaseService,
+    private rt: RealtimeService,
+    private ledger: LedgerService,
+    @Inject(forwardRef(() => DispatchService)) private dispatch: DispatchService,
+  ) {}
+
+  // ------------------------------------------------------------------
+  // FLOW 2: direct cart checkout, stock deducted atomically
+  // ------------------------------------------------------------------
+  async checkoutCart(customerId: string, inp: CheckoutInput) {
+    const result = await this.db.tx(async (c) => {
+      const store = await this.assertStoreCanSell(inp.storeId, c);
+      const items = await this.db.query(
+        `SELECT ci.variant_id, ci.quantity, p.name, p.is_rx_only, v.label, v.unit_type, v.unit_value,
+                COALESCE(v.discount_price, v.price) AS unit_price, v.max_per_order
+         FROM carts ca JOIN cart_items ci ON ci.cart_id = ca.id
+         JOIN product_variants v ON v.id = ci.variant_id JOIN products p ON p.id = v.product_id
+         WHERE ca.customer_id = $1 AND ca.store_id = $2 AND v.is_available AND p.is_available`,
+        [customerId, inp.storeId], c);
+      if (!items.rowCount) throw new BadRequestException('Cart is empty');
+      if (items.rows.some((i) => i.is_rx_only)) throw new BadRequestException('Cart has prescription-only items');
+
+      const lines: LineIn[] = items.rows.map((i) => {
+        if (i.max_per_order && i.quantity > i.max_per_order) throw new BadRequestException(`Max ${i.max_per_order} of ${i.name}`);
+        return {
+          variantId: i.variant_id, productName: i.name, variantLabel: i.label, unitType: i.unit_type,
+          unitValue: Number(i.unit_value), quantity: i.quantity, unitPrice: Number(i.unit_price),
+        };
+      });
+
+      const order = await this.insertOrder(c, {
+        customerId, store, flow: 'direct_cart', lines, inp,
+        deliveryMode: inp.deliveryMode ?? (store.has_own_riders ? 'store_rider' : 'platform_rider'),
+      });
+      await this.db.query(`DELETE FROM carts WHERE customer_id = $1 AND store_id = $2`, [customerId, inp.storeId], c);
+      return order;
+    });
+    this.afterPlaced(result);
+    return result;
+  }
+
+  // ------------------------------------------------------------------
+  // FLOW 1: accepted pharmacist quotation -> order (called inside the accept tx)
+  // ------------------------------------------------------------------
+  async createFromQuotation(c: PoolClient, customerId: string, quotationId: string, paymentMethod: PaymentMethod) {
+    const q = await this.db.one(
+      `SELECT q.*, r.delivery_address, ST_X(r.delivery_location::geometry) AS lng, ST_Y(r.delivery_location::geometry) AS lat,
+              r.id AS request_id
+       FROM quotations q JOIN prescription_requests r ON r.id = q.request_id WHERE q.id = $1`, [quotationId], c);
+    const store = await this.assertStoreCanSell(q.store_id, c);
+    const qi = await this.db.query(
+      `SELECT qi.*, v.unit_type, v.unit_value FROM quotation_items qi
+       LEFT JOIN product_variants v ON v.id = qi.variant_id
+       WHERE qi.quotation_id = $1 AND qi.is_available`, [quotationId], c);
+    const lines: LineIn[] = qi.rows.map((i) => ({
+      variantId: i.variant_id, productName: [i.medicine_name, i.strength].filter(Boolean).join(' '),
+      variantLabel: i.unit_label, unitType: i.unit_type ?? 'pack', unitValue: Number(i.unit_value ?? 1),
+      quantity: i.quantity, unitPrice: Number(i.unit_price),
+    }));
+    const order = await this.insertOrder(c, {
+      customerId, store, flow: 'prescription_quote', lines, quotationId, requestId: q.request_id,
+      deliveryMode: q.delivery_mode,
+      quotedDeliveryFee: Number(q.delivery_fee),
+      inp: { storeId: q.store_id, addressText: q.delivery_address, lat: q.lat, lng: q.lng, paymentMethod },
+    });
+    return order;
+  }
+
+  /** Shared insert: freezes prices + commission, deducts stock, writes items + history. */
+  private async insertOrder(c: PoolClient, a: {
+    customerId: string; store: any; flow: 'direct_cart' | 'prescription_quote'; lines: LineIn[];
+    inp: CheckoutInput; deliveryMode: DeliveryMode; quotationId?: string; requestId?: string; quotedDeliveryFee?: number;
+  }) {
+    // 1. Stock: conditional decrement, fails if anyone else bought the last unit first.
+    for (const l of a.lines) {
+      if (!l.variantId) continue;
+      const ok = await this.db.one(
+        `UPDATE product_variants SET stock_quantity = stock_quantity - $2, updated_at = NOW()
+         WHERE id = $1 AND (NOT track_stock OR stock_quantity >= $2) RETURNING stock_quantity`,
+        [l.variantId, l.quantity], c);
+      if (!ok) throw new ConflictException({ code: 'OUT_OF_STOCK', variantId: l.variantId, name: l.productName });
+    }
+
+    // 2. Money
+    const subtotal = round2(a.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
+    if (subtotal < Number(a.store.min_order_amount ?? 0)) throw new BadRequestException(`Minimum order is Rs ${a.store.min_order_amount}`);
+    const d = await quoteDelivery(this.db, a.store.id, a.inp.lng, a.inp.lat, a.deliveryMode, c);
+    const deliveryFee = a.quotedDeliveryFee ?? d.deliveryFee;
+    const rate = await resolveCommissionRate(this.db, a.store.id, c);
+    const commission = round2((subtotal * rate) / 100);
+    const total = round2(subtotal + deliveryFee);
+    const status: OrderStatus = a.inp.paymentMethod === 'COD' ? 'placed' : 'pending_payment';
+
+    // 3. Order
+    const order = await this.db.one(
+      `INSERT INTO orders (order_number, customer_id, store_id, vertical_id, city_id, zone_id, order_flow,
+          prescription_request_id, quotation_id, delivery_address, delivery_location, delivery_distance_m, delivery_mode,
+          status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note)
+       VALUES (next_order_number($1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
+          ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+       RETURNING id, order_number, status, total_amount, delivery_otp`,
+      [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
+       a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
+       status, subtotal, deliveryFee, total, rate, commission, d.riderFee, a.inp.paymentMethod, a.inp.note ?? null], c);
+
+    for (const l of a.lines) {
+      await this.db.query(
+        `INSERT INTO order_items (order_id, variant_id, product_name, variant_label, unit_type, unit_value, quantity, unit_price, line_total)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [order.id, l.variantId, l.productName, l.variantLabel, l.unitType, l.unitValue, l.quantity, l.unitPrice,
+         round2(l.unitPrice * l.quantity)], c);
+      if (l.variantId) {
+        await this.db.query(
+          `INSERT INTO inventory_movements (variant_id, delta, reason, order_id) VALUES ($1, $2, 'sale', $3)`,
+          [l.variantId, -l.quantity, order.id], c);
+      }
+    }
+    await this.db.query(
+      `INSERT INTO order_status_history (order_id, to_status, actor_user_id) VALUES ($1, $2, $3)`,
+      [order.id, status, a.customerId], c);
+    return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow };
+  }
+
+  /** Call after COMMIT: notify the store (only once the order is actually payable). */
+  afterPlaced(o: { id: string; order_number: string; status: string; total_amount: string; storeId: string; flow: string }) {
+    if (o.status !== 'placed') return;
+    this.rt.toStore(o.storeId, 'order.new',
+      { orderId: o.id, orderNumber: o.order_number, flow: o.flow, total: Number(o.total_amount) });
+  }
+
+  // ------------------------------------------------------------------
+  // Status machine
+  // ------------------------------------------------------------------
+  async transition(orderId: string, to: OrderStatus, actorUserId: string | null, note?: string, c?: PoolClient) {
+    const run = async (tx: PoolClient) => {
+      const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], tx);
+      if (!o) throw new NotFoundException();
+      if (!ORDER_TRANSITIONS[o.status as OrderStatus].includes(to)) {
+        throw new ConflictException(`Cannot move order from ${o.status} to ${to}`);
+      }
+      const ts: Partial<Record<OrderStatus, string>> = { accepted: 'accepted_at', picked_up: 'picked_up_at', delivered: 'delivered_at' };
+      await this.db.query(
+        `UPDATE orders SET status = $2::order_status, updated_at = NOW() ${ts[to] ? `, ${ts[to]} = NOW()` : ''},
+           cancel_reason = CASE WHEN $2::text IN ('cancelled','rejected') THEN $3 ELSE cancel_reason END
+         WHERE id = $1`, [orderId, to, note ?? null], tx);
+      await this.db.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, actor_user_id, note) VALUES ($1,$2,$3,$4,$5)`,
+        [orderId, o.status, to, actorUserId, note ?? null], tx);
+      if (to === 'cancelled' || to === 'rejected') await this.restock(orderId, tx);
+      return o;
+    };
+    const o = c ? await run(c) : await this.db.tx(run);
+    this.rt.toOrder(orderId, 'order.status', { orderId, status: to, at: new Date().toISOString(), note });
+    this.rt.toUser(o.customer_id, 'order.status', { orderId, status: to, at: new Date().toISOString(), note });
+    return { ok: true };
+  }
+
+  private async restock(orderId: string, c: PoolClient) {
+    const items = await this.db.query(`SELECT variant_id, quantity FROM order_items WHERE order_id = $1 AND variant_id IS NOT NULL`, [orderId], c);
+    for (const i of items.rows) {
+      await this.db.query(`UPDATE product_variants SET stock_quantity = stock_quantity + $2 WHERE id = $1`, [i.variant_id, i.quantity], c);
+      await this.db.query(
+        `INSERT INTO inventory_movements (variant_id, delta, reason, order_id) VALUES ($1,$2,'cancel_restock',$3)`,
+        [i.variant_id, i.quantity, orderId], c);
+    }
+  }
+
+  /** Vendor marks the order packed: kick off delivery based on the chosen mode. */
+  async markReady(orderId: string, actorUserId: string) {
+    await this.transition(orderId, 'ready_for_pickup', actorUserId);
+    const o = await this.db.one(`SELECT delivery_mode FROM orders WHERE id = $1`, [orderId]);
+    if (o.delivery_mode === 'platform_rider') await this.dispatch.requestPlatformRider(orderId);
+  }
+
+  // ------------------------------------------------------------------
+  // Delivery confirmation with the customer's 4-digit OTP
+  // ------------------------------------------------------------------
+  async confirmDelivery(riderUserId: string, orderId: string, otp: string) {
+    if (!/^\d{4}$/.test(otp)) throw new BadRequestException('OTP must be 4 digits');
+    const out = await this.db.tx(async (c) => {
+      const o = await this.db.one(
+        `SELECT o.*, r.user_id AS rider_user_id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id
+         WHERE o.id = $1 FOR UPDATE OF o`, [orderId], c);
+      if (!o) throw new NotFoundException();
+      if (o.rider_user_id !== riderUserId) throw new ForbiddenException('Not your delivery');
+      if (o.status !== 'picked_up') throw new ConflictException(`Order is ${o.status}`);
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('OTP locked: contact support');
+      if (o.delivery_otp !== otp) {
+        await this.db.query(`UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1`, [orderId], c);
+        throw new BadRequestException('Wrong OTP');
+      }
+      await this.transition(orderId, 'delivered', riderUserId, undefined, c);
+      if (o.payment_method === 'COD') {
+        await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [orderId], c);
+      }
+      await this.ledger.settleOrder(orderId, c);       // commission, store share, rider earning, COD liability
+      if (o.rider_id) await this.db.query(`UPDATE riders SET is_busy = FALSE WHERE id = $1`, [o.rider_id], c);
+      return o;
+    });
+    return { ok: true, orderId: out.id };
+  }
+
+  /** For store_rider orders the store confirms with the OTP itself (vendor panel). */
+  async confirmDeliveryByStore(actorUserId: string, orderId: string, otp: string) {
+    return this.db.tx(async (c) => {
+      const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
+      if (o.delivery_mode === 'platform_rider') throw new ForbiddenException('Platform rider must confirm');
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('OTP locked');
+      if (o.delivery_otp !== otp) {
+        await this.db.query(`UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1`, [orderId], c);
+        throw new BadRequestException('Wrong OTP');
+      }
+      if (o.status === 'ready_for_pickup') await this.transition(orderId, 'picked_up', actorUserId, undefined, c);
+      await this.transition(orderId, 'delivered', actorUserId, undefined, c);
+      if (o.payment_method === 'COD') await this.db.query(`UPDATE orders SET payment_status='paid' WHERE id=$1`, [orderId], c);
+      await this.ledger.settleOrder(orderId, c);
+      return { ok: true };
+    });
+  }
+
+  private async assertStoreCanSell(storeId: string, c: PoolClient) {
+    const s = await this.db.one(
+      `SELECT s.*, ci.slug AS city_slug, cv.min_order_amount
+       FROM stores s JOIN cities ci ON ci.id = s.city_id
+       JOIN verticals v ON v.id = s.vertical_id AND v.is_active
+       JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
+       WHERE s.id = $1 AND s.is_verified`, [storeId], c);
+    if (!s) throw new BadRequestException('This store/vertical is not available in your city yet');
+    if (!s.is_open) throw new BadRequestException('Store is closed right now');
+    return s;
+  }
+}

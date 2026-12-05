@@ -1,0 +1,58 @@
+/**
+ * Socket.IO contract (namespace "/rt"). Server -> client events are pushed into rooms:
+ *   user:{userId}      every logged-in client joins its own room
+ *   store:{storeId}    vendor panel / pharmacist screens of that store
+ *   rider:{riderId}    rider app
+ *   order:{orderId}    customer + store + rider while the order is live (tracking)
+ *   admin:city:{cityId} admin live ops board
+ */
+import type { OrderStatus, RxRequestStatus } from './enums';
+import type { PrescriptionExtraction } from './prescription';
+
+export const WS_NAMESPACE = '/rt';
+
+export interface ServerToClientEvents {
+  // ---- Prescription flow ----
+  'rx.status': (p: { requestId: string; status: RxRequestStatus; extraction?: PrescriptionExtraction }) => void;
+  'rx.new_request': (p: {                       // -> store:{id}  (pharmacies within 3 km)
+    requestId: string; distanceM: number; imageUrls: string[];
+    extraction: PrescriptionExtraction | null; expiresAt: string;
+  }) => void;
+  'rx.request_closed': (p: { requestId: string; reason: 'accepted_elsewhere' | 'expired' | 'cancelled' }) => void;
+  'rx.quotation_received': (p: {                // -> user:{customerId}
+    requestId: string; quotationId: string; storeId: string; storeName: string;
+    distanceM: number; total: number; etaMinutes: number | null; validUntil: string;
+  }) => void;
+  'rx.quotation_accepted': (p: { quotationId: string; orderId: string }) => void; // -> store
+
+  // ---- Orders (both flows) ----
+  'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number }) => void; // -> store
+  'order.status': (p: { orderId: string; status: OrderStatus; at: string; note?: string }) => void; // -> order room
+  'order.rider_location': (p: { orderId: string; lat: number; lng: number; heading?: number; at: string }) => void;
+  'order.eta': (p: { orderId: string; etaMinutes: number }) => void;
+
+  // ---- Dispatch ----
+  'dispatch.offer': (p: {                       // -> rider:{id}; rider has `ttlSec` to accept
+    offerId: string; orderId: string; storeName: string; storeLat: number; storeLng: number;
+    dropLat: number; dropLng: number; distanceToStoreM: number; codAmount: number; riderFee: number; ttlSec: number;
+  }) => void;
+  'dispatch.offer_revoked': (p: { offerId: string; reason: 'taken' | 'expired' | 'cancelled' }) => void;
+  'dispatch.no_rider': (p: { orderId: string }) => void;  // -> store: fall back to own rider / retry
+
+  // ---- Inventory / catalog ----
+  'stock.updated': (p: { variantId: string; stock: number; isAvailable: boolean }) => void;
+  'store.status': (p: { storeId: string; isOpen: boolean }) => void;
+
+  // ---- Wallet ----
+  'wallet.updated': (p: { walletId: string; balance: number }) => void;
+  'rider.cod_limit_reached': (p: { cashInHand: number; limit: number }) => void;
+}
+
+export interface ClientToServerEvents {
+  'rider.location': (p: { lat: number; lng: number; heading?: number; speed?: number; orderId?: string }) => void;
+  'rider.online': (p: { online: boolean }) => void;
+  'dispatch.respond': (p: { offerId: string; accept: boolean }, ack: (r: { ok: boolean; error?: string }) => void) => void;
+  'order.subscribe': (p: { orderId: string }, ack: (r: { ok: boolean }) => void) => void;
+  'order.unsubscribe': (p: { orderId: string }) => void;
+  'rx.seen': (p: { requestId: string }) => void; // pharmacist opened the request
+}

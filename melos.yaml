@@ -1,0 +1,8 @@
+name: sab_kuch_mobile
+packages:
+  - apps/customer_app
+  - apps/rider_app
+  - packages/flutter_core
+scripts:
+  analyze: melos exec -- flutter analyze
+  test: melos exec -- flutter test

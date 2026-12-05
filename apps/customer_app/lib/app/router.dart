@@ -1,0 +1,49 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/auth/presentation/login_screen.dart';
+import '../features/home/presentation/home_screen.dart';
+import '../features/addresses/domain/picked_address.dart';
+import '../features/addresses/presentation/address_picker_screen.dart';
+import '../features/orders/presentation/my_orders_screen.dart';
+import '../features/orders/presentation/order_tracking_screen.dart';
+import '../features/pharmacy_rx/domain/models.dart';
+import '../features/pharmacy_rx/presentation/quotation_screen.dart';
+import '../features/pharmacy_rx/presentation/rx_status_screen.dart';
+import '../features/pharmacy_rx/presentation/rx_upload_screen.dart';
+import 'providers.dart';
+
+/// Rebuilds redirects whenever the session changes (login/logout).
+class _SessionListenable extends ChangeNotifier {
+  _SessionListenable(Ref ref) {
+    ref.listen(sessionProvider, (_, __) => notifyListeners());
+  }
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _SessionListenable(ref);
+  return GoRouter(
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final loggedIn = ref.read(sessionProvider) != null;
+      final atLogin = state.matchedLocation == '/login';
+      if (!loggedIn && !atLogin) return '/login';
+      if (loggedIn && atLogin) return '/';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
+      GoRoute(path: '/rx/new', builder: (_, __) => const RxUploadScreen()),
+      GoRoute(path: '/rx/:id', builder: (_, s) => RxStatusScreen(requestId: s.pathParameters['id']!)),
+      GoRoute(path: '/quote', builder: (_, s) => QuotationScreen(quote: s.extra! as Quotation)),
+      GoRoute(path: '/orders', builder: (_, __) => const MyOrdersScreen()),
+      GoRoute(
+        path: '/order/:id',
+        builder: (_, s) => OrderTrackingScreen(orderId: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1'),
+      ),
+      GoRoute(path: '/address', builder: (_, s) => AddressPickerScreen(initial: s.extra as PickedAddress?)),
+    ],
+  );
+});

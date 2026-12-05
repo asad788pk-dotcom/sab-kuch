@@ -1,0 +1,30 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_core/flutter_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'app/config.dart';
+import 'app/providers.dart';
+import 'app/router.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  SkMap.demoTiles = demoMode;
+  final container = ProviderContainer();
+  await container.read(sessionProvider.notifier).restore();
+  runApp(UncontrolledProviderScope(container: container, child: const RiderApp()));
+}
+
+class RiderApp extends ConsumerWidget {
+  const RiderApp({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+        title: 'SAB KUCH Rider',
+        theme: skTheme(),
+        routerConfig: ref.watch(routerProvider),
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => ColoredBox(
+          color: const Color(0xFFE7E2EE),
+          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child)),
+        ),
+      );
+}

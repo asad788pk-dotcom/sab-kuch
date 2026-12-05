@@ -1,0 +1,114 @@
+import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { assertStoreAccess } from '../../common/auth/auth.guard';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { DatabaseService } from '../../database/database.service';
+import { OrdersService } from './orders.service';
+
+const Checkout = z.object({
+  storeId: z.string().uuid(),
+  addressText: z.string().min(5),
+  lat: z.number().min(23).max(38),   // Pakistan bounding box
+  lng: z.number().min(60).max(78),
+  paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']),
+  deliveryMode: z.enum(['store_rider', 'platform_rider', 'self_pickup']).optional(),
+  note: z.string().max(300).optional(),
+});
+
+@Controller('orders')
+export class OrdersController {
+  constructor(private orders: OrdersService, private db: DatabaseService) {}
+
+  /** Flow 2 checkout from the cart of one store. */
+  @Roles('customer') @Post('checkout')
+  checkout(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    return this.orders.checkoutCart(u.sub, Checkout.parse(body));
+  }
+
+  /** Customer order list; the delivery OTP is only ever returned to the customer. */
+  @Roles('customer') @Get('mine')
+  async mine(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
+    const r = await this.db.query(
+      `SELECT o.id, o.order_number, o.status, o.total_amount, o.payment_method, o.order_flow, o.created_at,
+              CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
+              s.store_name
+       FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.customer_id = $1
+       ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (Number(page) - 1) * 20]);
+    return r.rows;
+  }
+
+  @Get(':id')
+  async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    // Coordinates and names are flattened so apps can draw the tracking map without parsing PostGIS.
+    const o = await this.db.one(
+      `SELECT o.*, r.user_id AS rider_user_id,
+              ST_Y(o.delivery_location::geometry) AS drop_lat, ST_X(o.delivery_location::geometry) AS drop_lng,
+              s.store_name, s.phone AS store_phone,
+              ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
+              ru.full_name AS rider_name, ru.phone AS rider_phone, r.vehicle_type AS rider_vehicle,
+              ST_Y(r.current_location::geometry) AS rider_lat, ST_X(r.current_location::geometry) AS rider_lng
+       FROM orders o JOIN stores s ON s.id = o.store_id
+       LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
+       WHERE o.id = $1`, [id]);
+    const isCustomer = o?.customer_id === u.sub;
+    const allowed = o && (isCustomer || o.rider_user_id === u.sub || u.storeIds?.includes(o.store_id) || u.role.includes('admin'));
+    if (!allowed) throw new ForbiddenException();
+    if (!isCustomer) delete o.delivery_otp;   // never leak OTP to store/rider
+    delete o.delivery_location;                 // raw PostGIS; drop_lat/drop_lng above are the readable form
+    const items = await this.db.query(`SELECT * FROM order_items WHERE order_id = $1`, [id]);
+    return { ...o, items: items.rows };
+  }
+
+  @Roles('customer') @Post(':id/cancel')
+  async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
+    const o = await this.db.one(`SELECT customer_id, status FROM orders WHERE id = $1`, [id]);
+    if (o?.customer_id !== u.sub) throw new ForbiddenException();
+    if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException('Store already accepted; contact support');
+    return this.orders.transition(id, 'cancelled', u.sub, b.reason);
+  }
+
+  // ---------------- Vendor panel ----------------
+  @Roles('vendor') @Get('store/:storeId')
+  async storeOrders(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status: string | undefined, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    const r = await this.db.query(
+      `SELECT id, order_number, status, order_flow, total_amount, payment_method, delivery_mode, created_at
+       FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
+       ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
+    return r.rows;
+  }
+
+  @Roles('vendor') @Post(':id/accept')
+  async accept(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    await this.assertOrderStore(id, u);
+    return this.orders.transition(id, 'accepted', u.sub);
+  }
+
+  @Roles('vendor') @Post(':id/reject')
+  async reject(@Param('id', ParseUUIDPipe) id: string, @Body() b: { reason: string }, @CurrentUser() u: AuthUser) {
+    await this.assertOrderStore(id, u);
+    return this.orders.transition(id, 'rejected', u.sub, b.reason);
+  }
+
+  /** Packed. platform_rider => PostGIS rider matching starts; store_rider => vendor assigns own rider. */
+  @Roles('vendor') @Post(':id/ready')
+  async ready(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    await this.assertOrderStore(id, u);
+    await this.orders.markReady(id, u.sub);
+    return { ok: true };
+  }
+
+  /** Store delivered with its own rider: store enters the customer's OTP. */
+  @Roles('vendor') @Post(':id/deliver')
+  async deliverOwn(@Param('id', ParseUUIDPipe) id: string, @Body() b: { otp: string }, @CurrentUser() u: AuthUser) {
+    await this.assertOrderStore(id, u);
+    return this.orders.confirmDeliveryByStore(u.sub, id, b.otp);
+  }
+
+  private async assertOrderStore(orderId: string, u: AuthUser) {
+    const o = await this.db.one(`SELECT store_id FROM orders WHERE id = $1`, [orderId]);
+    if (!o) throw new ForbiddenException();
+    assertStoreAccess(u, o.store_id);
+  }
+}

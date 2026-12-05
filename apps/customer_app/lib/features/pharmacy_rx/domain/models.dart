@@ -1,0 +1,157 @@
+/// Shapes returned by GET /v1/prescriptions/:id (see prescriptions.service.ts customerView).
+/// Postgres NUMERIC arrives as a string, so every number goes through [_num].
+double _num(Object? v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
+int? _int(Object? v) => v == null ? null : (v is num ? v.toInt() : int.tryParse('$v'));
+
+enum RxStatus {
+  uploaded, ocrProcessing, ocrDone, ocrFailed, broadcasted, quoted, accepted, expired, cancelled;
+
+  static RxStatus parse(String s) => switch (s) {
+        'uploaded' => uploaded,
+        'ocr_processing' => ocrProcessing,
+        'ocr_done' => ocrDone,
+        'ocr_failed' => ocrFailed,
+        'broadcasted' => broadcasted,
+        'quoted' => quoted,
+        'accepted' => accepted,
+        'expired' => expired,
+        _ => cancelled,
+      };
+
+  bool get isFinal => this == accepted || this == expired || this == cancelled;
+}
+
+class ExtractedMedicine {
+  ExtractedMedicine({
+    required this.rawText,
+    this.brandName,
+    this.genericName,
+    this.strength,
+    this.dose,
+    this.frequency,
+    this.durationDays,
+    required this.confidence,
+    required this.controlledSuspected,
+  });
+
+  factory ExtractedMedicine.fromJson(Map<String, dynamic> j) => ExtractedMedicine(
+        rawText: j['raw_text'] as String? ?? '',
+        brandName: j['brand_name'] as String?,
+        genericName: j['generic_name'] as String?,
+        strength: j['strength'] as String?,
+        dose: j['dose'] as String?,
+        frequency: j['frequency'] as String?,
+        durationDays: _int(j['duration_days']),
+        confidence: _num(j['confidence']),
+        controlledSuspected: j['is_controlled_suspected'] == true,
+      );
+
+  final String rawText;
+  final String? brandName, genericName, strength, dose, frequency;
+  final int? durationDays;
+  final double confidence; // 0..1
+  final bool controlledSuspected;
+
+  String get title => [brandName ?? genericName ?? rawText, if (strength != null) strength].join(' ');
+  String get howToTake => [
+        if (dose != null) dose,
+        if (frequency != null) frequency,
+        if (durationDays != null) '$durationDays din',
+      ].join(' · ');
+}
+
+class Extraction {
+  Extraction({required this.isPrescription, this.doctorName, required this.legibility, required this.medicines});
+
+  factory Extraction.fromJson(Map<String, dynamic> j) => Extraction(
+        isPrescription: j['is_prescription'] == true,
+        doctorName: j['doctor_name'] as String?,
+        legibility: j['legibility'] as String? ?? 'partial',
+        medicines: [
+          for (final m in (j['medicines'] as List? ?? const [])) ExtractedMedicine.fromJson(Map<String, dynamic>.from(m as Map)),
+        ],
+      );
+
+  final bool isPrescription;
+  final String? doctorName;
+  final String legibility;
+  final List<ExtractedMedicine> medicines;
+}
+
+class QuotationItem {
+  QuotationItem.fromJson(Map<String, dynamic> j)
+      : name = [j['medicine_name'], if (j['strength'] != null) j['strength']].join(' '),
+        quantity = _int(j['quantity']) ?? 1,
+        unitLabel = j['unit_label'] as String? ?? '',
+        unitPrice = _num(j['unit_price']),
+        lineTotal = _num(j['line_total']),
+        isSubstitute = j['is_substitute'] == true,
+        isAvailable = j['is_available'] != false,
+        note = j['note'] as String?;
+
+  final String name, unitLabel;
+  final int quantity;
+  final double unitPrice, lineTotal;
+  final bool isSubstitute, isAvailable;
+  final String? note;
+}
+
+class Quotation {
+  Quotation.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        storeName = j['store_name'] as String? ?? 'Pharmacy',
+        rating = j['rating_avg'] == null ? null : _num(j['rating_avg']),
+        distanceM = _num(j['distance_m']),
+        subtotal = _num(j['subtotal']),
+        deliveryFee = _num(j['delivery_fee']),
+        total = _num(j['total_amount']),
+        etaMinutes = _int(j['eta_minutes']),
+        note = j['pharmacist_note'] as String?,
+        validUntil = DateTime.tryParse('${j['valid_until']}')?.toLocal(),
+        items = [for (final i in (j['items'] as List? ?? const [])) QuotationItem.fromJson(Map<String, dynamic>.from(i as Map))];
+
+  final String id, storeName;
+  final double? rating;
+  final double distanceM, subtotal, deliveryFee, total;
+  final int? etaMinutes;
+  final String? note;
+  final DateTime? validUntil;
+  final List<QuotationItem> items;
+
+  bool get hasSubstitute => items.any((i) => i.isSubstitute);
+  int get missing => items.where((i) => !i.isAvailable).length;
+}
+
+class RxRequest {
+  RxRequest.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        status = RxStatus.parse(j['status'] as String),
+        extraction = j['ai_extracted_data'] is Map ? Extraction.fromJson(Map<String, dynamic>.from(j['ai_extracted_data'] as Map)) : null,
+        expiresAt = DateTime.tryParse('${j['expires_at']}')?.toLocal(),
+        quotations = [for (final q in (j['quotations'] as List? ?? const [])) Quotation.fromJson(Map<String, dynamic>.from(q as Map))];
+
+  final String id;
+  final RxStatus status;
+  final Extraction? extraction;
+  final DateTime? expiresAt;
+  final List<Quotation> quotations;
+}
+
+enum PaymentMethod {
+  cod('COD', 'Ghar par cash'),
+  jazzcash('JAZZCASH', 'JazzCash'),
+  easypaisa('EASYPAISA', 'Easypaisa');
+
+  const PaymentMethod(this.api, this.label);
+  final String api, label;
+}
+
+String rupees(num v) {
+  final s = v.round().toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return 'Rs $b';
+}

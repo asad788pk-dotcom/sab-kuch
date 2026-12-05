@@ -1,0 +1,60 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_core/flutter_core.dart';
+
+import '../domain/models.dart';
+
+/// One picked photo, already read into memory (works on mobile and web).
+class RxPhoto {
+  RxPhoto(this.name, this.bytes, this.mimeType);
+  final String name;
+  final Uint8List bytes;
+  final String mimeType;
+}
+
+abstract class RxRepository {
+  /// POST /prescriptions (multipart). Returns the new request id.
+  Future<String> upload(List<RxPhoto> photos,
+      {required double lat, required double lng, required String addressText, String? note});
+
+  /// GET /prescriptions/:id with AI result and any pharmacy quotations.
+  Future<RxRequest> get(String id);
+
+  /// POST /quotations/:id/accept. Returns the new order's id.
+  Future<String> accept(String quotationId, PaymentMethod method);
+}
+
+class ApiRxRepository implements RxRepository {
+  ApiRxRepository(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<String> upload(List<RxPhoto> photos,
+      {required double lat, required double lng, required String addressText, String? note}) async {
+    final form = FormData.fromMap({
+      'lat': '$lat',
+      'lng': '$lng',
+      'addressText': addressText,
+      if (note != null && note.isNotEmpty) 'note': note,
+      'images': [
+        for (final p in photos)
+          MultipartFile.fromBytes(p.bytes, filename: p.name, contentType: DioMediaType.parse(p.mimeType)),
+      ],
+    });
+    final r = await _api.dio.post('/prescriptions', data: form);
+    return (r.data as Map)['id'] as String;
+  }
+
+  @override
+  Future<RxRequest> get(String id) async {
+    final r = await _api.dio.get('/prescriptions/$id');
+    return RxRequest.fromJson(Map<String, dynamic>.from(r.data as Map));
+  }
+
+  @override
+  Future<String> accept(String quotationId, PaymentMethod method) async {
+    final r = await _api.dio.post('/quotations/$quotationId/accept', data: {'paymentMethod': method.api});
+    return (r.data as Map)['orderId'] as String;
+  }
+}

@@ -1,0 +1,103 @@
+import {
+  Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { z } from 'zod';
+import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guard';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { DatabaseService } from '../../database/database.service';
+import { PrescriptionsService } from './prescriptions.service';
+
+const CreateRx = z.object({
+  lat: z.coerce.number().min(23).max(38),
+  lng: z.coerce.number().min(60).max(78),
+  addressText: z.string().min(5),
+  addressId: z.string().uuid().optional(),
+  note: z.string().max(300).optional(),
+});
+
+const VerifiedLineSchema = z.object({
+  ai_line_index: z.number().int().nullable(),
+  action: z.enum(['confirmed', 'edited', 'rejected', 'added']),
+  medicine_name: z.string().min(2).max(200),
+  strength: z.string().max(50).nullable().optional(),
+  dosage_form: z.string().max(50).nullable().optional(),
+  variant_id: z.string().uuid().nullable().optional(),
+  quantity: z.number().int().min(1).max(500),
+  unit_label: z.string().max(60),
+  unit_price: z.number().nonnegative(),
+  is_substitute: z.boolean().optional(),
+  is_available: z.boolean().optional(),
+  note: z.string().max(200).optional(),
+}).refine((l) => (l.action === 'added') === (l.ai_line_index === null), 'added lines have no ai_line_index');
+
+const SubmitQuote = z.object({
+  lines: z.array(VerifiedLineSchema).min(1).max(40),
+  deliveryMode: z.enum(['store_rider', 'platform_rider']),
+  etaMinutes: z.number().int().min(5).max(240).optional(),
+  note: z.string().max(300).optional(),
+});
+
+@Controller()
+export class PrescriptionsController {
+  constructor(private rx: PrescriptionsService, private db: DatabaseService) {}
+
+  // ---------------- Customer ----------------
+  /** multipart/form-data: images[] (1-5) + lat, lng, addressText, note */
+  @Roles('customer') @Post('prescriptions')
+  @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 8 * 1024 * 1024 } }))
+  create(@UploadedFiles() files: Express.Multer.File[], @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    return this.rx.create(u.sub, files ?? [], CreateRx.parse(body));
+  }
+
+  @Roles('customer') @Get('prescriptions/:id')
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.rx.customerView(u.sub, id);
+  }
+
+  @Roles('customer') @Post('quotations/:id/accept')
+  accept(@Param('id', ParseUUIDPipe) id: string, @Body() b: unknown, @CurrentUser() u: AuthUser) {
+    const { paymentMethod } = z.object({ paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']) }).parse(b);
+    return this.rx.acceptQuotation(u.sub, id, paymentMethod);
+  }
+
+  // ---------------- Pharmacy (vendor panel) ----------------
+  /** Inbox: live prescription requests broadcast to this pharmacy. */
+  @Roles('vendor') @Get('pharmacy/:storeId/rx-requests')
+  async inbox(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status = 'open', @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    const r = await this.db.query(
+      `SELECT r.id, r.status, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
+              q.id AS my_quotation_id, q.status AS my_quotation_status,
+              jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS ai_line_count
+       FROM prescription_broadcasts b JOIN prescription_requests r ON r.id = b.request_id
+       LEFT JOIN quotations q ON q.request_id = r.id AND q.store_id = b.store_id
+       WHERE b.store_id = $1 AND b.declined_at IS NULL
+         AND ($2 <> 'open' OR (r.status IN ('broadcasted','quoted','ocr_failed') AND r.expires_at > NOW()))
+       ORDER BY r.created_at DESC LIMIT 50`, [storeId, status]);
+    return r.rows;
+  }
+
+  @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id')
+  view(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return this.rx.pharmacistView(storeId, id);
+  }
+
+  /** Human-in-the-loop gate: only a registered pharmacist of the store can submit. */
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/quotation')
+  quote(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
+        @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    assertPharmacist(u, storeId);
+    const b = SubmitQuote.parse(body);
+    return this.rx.submitQuotation(storeId, u.sub, id, b.lines, b);
+  }
+
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/decline')
+  decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
+          @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return this.rx.decline(storeId, id, b.reason ?? 'not_available');
+  }
+}

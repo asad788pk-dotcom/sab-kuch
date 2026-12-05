@@ -1,0 +1,126 @@
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import { ConflictException, forwardRef, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Job, Queue } from 'bullmq';
+import { DatabaseService } from '../../database/database.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { OrdersService } from '../orders/orders.service';
+
+const OFFER_TTL_SEC = 30;
+const RADIUS_STEPS_M = [3000, 5000, 8000]; // widen the search if nobody accepts
+const MAX_ATTEMPTS = 8;
+
+/**
+ * Hybrid delivery.
+ *  - store_rider:    vendor picks one of its own riders (assignStoreRider)
+ *  - platform_rider: sequential offers to the nearest free platform rider (PostGIS riders_near),
+ *                    30 s to accept, then the next rider; radius widens 3 -> 5 -> 8 km.
+ *                    If nobody accepts, the store is told (dispatch.no_rider) and can use its own rider.
+ */
+@Injectable()
+export class DispatchService {
+  private log = new Logger(DispatchService.name);
+
+  constructor(
+    private db: DatabaseService,
+    private rt: RealtimeService,
+    @InjectQueue('dispatch') private queue: Queue,
+    @Inject(forwardRef(() => OrdersService)) private orders: OrdersService,
+  ) {}
+
+  async requestPlatformRider(orderId: string) {
+    const o = await this.db.one(
+      `SELECT o.id, o.status, o.store_id, o.payment_method, o.total_amount, o.rider_fee,
+              ST_X(s.location::geometry) AS s_lng, ST_Y(s.location::geometry) AS s_lat, s.store_name,
+              ST_X(o.delivery_location::geometry) AS d_lng, ST_Y(o.delivery_location::geometry) AS d_lat,
+              (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts
+       FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = $1`, [orderId]);
+    if (!o || o.status !== 'ready_for_pickup') return;
+    if (o.attempts >= MAX_ATTEMPTS) return this.noRider(o);
+
+    const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
+    let rider: { rider_id: string; distance_m: number } | null = null;
+    for (const radius of RADIUS_STEPS_M) {
+      rider = await this.db.one(
+        `SELECT n.rider_id, n.distance_m FROM riders_near($1, $2, $3, $4, 10) n
+         WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id)
+         LIMIT 1`, [o.s_lng, o.s_lat, radius, cod, orderId]);
+      if (rider) break;
+    }
+    if (!rider) return this.noRider(o);
+
+    const offer = await this.db.one(
+      `INSERT INTO dispatch_offers (order_id, rider_id, distance_to_store_m, attempt_no, expires_at)
+       VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5)) RETURNING id`,
+      [orderId, rider.rider_id, rider.distance_m, o.attempts + 1, OFFER_TTL_SEC]);
+
+    this.rt.toRider(rider.rider_id, 'dispatch.offer', {
+      offerId: offer.id, orderId, storeName: o.store_name, storeLat: o.s_lat, storeLng: o.s_lng,
+      dropLat: o.d_lat, dropLng: o.d_lng, distanceToStoreM: rider.distance_m, codAmount: cod,
+      riderFee: Number(o.rider_fee), ttlSec: OFFER_TTL_SEC,
+    });
+    // + FCM push with the same payload so a backgrounded rider app still rings.
+    await this.queue.add('offer-timeout', { offerId: offer.id, orderId }, { delay: OFFER_TTL_SEC * 1000, jobId: `ot-${offer.id}` });
+  }
+
+  async respondToOffer(riderId: string, offerId: string, accept: boolean) {
+    const result = await this.db.tx(async (c) => {
+      const off = await this.db.one(
+        `SELECT d.*, o.status AS order_status FROM dispatch_offers d JOIN orders o ON o.id = d.order_id
+         WHERE d.id = $1 AND d.rider_id = $2 FOR UPDATE OF d, o`, [offerId, riderId], c);
+      if (!off) throw new NotFoundException('Offer not found');
+      if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException('Offer expired');
+
+      if (!accept) {
+        await this.db.query(`UPDATE dispatch_offers SET status='declined', responded_at=NOW() WHERE id=$1`, [offerId], c);
+        return { orderId: off.order_id, accepted: false };
+      }
+      if (off.order_status !== 'ready_for_pickup') throw new ConflictException('Order no longer available');
+      await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
+      await this.db.query(`UPDATE orders SET rider_id = $2 WHERE id = $1`, [off.order_id, riderId], c);
+      await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
+      const rider = await this.db.one(`SELECT user_id FROM riders WHERE id = $1`, [riderId], c);
+      await this.orders.transition(off.order_id, 'rider_assigned', rider.user_id, undefined, c);
+      return { orderId: off.order_id, accepted: true };
+    });
+    await this.queue.remove(`ot-${offerId}`).catch(() => undefined);
+    if (!result.accepted) await this.requestPlatformRider(result.orderId);
+    return result;
+  }
+
+  /** Called by the BullMQ worker when an offer's 30 s run out. */
+  async expireOffer(offerId: string, orderId: string) {
+    const r = await this.db.one(
+      `UPDATE dispatch_offers SET status = 'expired' WHERE id = $1 AND status = 'offered' RETURNING rider_id`, [offerId]);
+    if (!r) return; // already answered
+    this.rt.toRider(r.rider_id, 'dispatch.offer_revoked', { offerId, reason: 'expired' });
+    await this.requestPlatformRider(orderId);
+  }
+
+  /** Vendor assigns one of its own riders (or any rider, for has_own_riders = false fallbacks). */
+  async assignStoreRider(orderId: string, riderId: string, actorUserId: string) {
+    return this.db.tx(async (c) => {
+      const ok = await this.db.one(
+        `SELECT 1 FROM orders o JOIN riders r ON r.id = $2
+         WHERE o.id = $1 AND r.rider_type = 'store' AND r.store_id = o.store_id`, [orderId, riderId], c);
+      if (!ok) throw new ConflictException('Rider does not belong to this store');
+      await this.db.query(`UPDATE orders SET rider_id = $2, delivery_mode = 'store_rider', rider_fee = 0 WHERE id = $1`, [orderId, riderId], c);
+      await this.db.query(`UPDATE dispatch_offers SET status = 'cancelled' WHERE order_id = $1 AND status = 'offered'`, [orderId], c);
+      await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
+      await this.orders.transition(orderId, 'rider_assigned', actorUserId, 'store rider', c);
+      return { ok: true };
+    });
+  }
+
+  private noRider(o: { id: string; store_id: string }) {
+    this.log.warn(`No platform rider for order ${o.id}`);
+    this.rt.toStore(o.store_id, 'dispatch.no_rider', { orderId: o.id });
+  }
+}
+
+@Processor('dispatch')
+export class DispatchProcessor extends WorkerHost {
+  constructor(private dispatch: DispatchService) { super(); }
+  async process(job: Job<{ offerId: string; orderId: string }>) {
+    if (job.name === 'offer-timeout') await this.dispatch.expireOffer(job.data.offerId, job.data.orderId);
+  }
+}
