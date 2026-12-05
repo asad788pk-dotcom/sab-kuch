@@ -37,6 +37,8 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-local-only-secret-change-me-32-chars-min}
       OTP_PEPPER: ${OTP_PEPPER:-local-pepper}
+      # Long login for local testing (apps don't use refresh tokens yet; live default stays 15m)
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-12h}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       STORAGE_DIR: /data/storage
