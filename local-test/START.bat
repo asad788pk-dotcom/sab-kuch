@@ -21,13 +21,35 @@ if not exist ".env" (
 )
 echo  Server aur apps tayyar ho rahi hain. Pehli baar 10 se 20 minute lag sakte hain...
 echo.
-docker compose --profile full up -d --build
-if errorlevel 1 (
-  echo.
-  echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
-  pause
-  exit /b 1
+rem One part at a time, each tried up to 3 times, so a slow or shaky internet doesn't stop everything.
+for %%S in (api pharmacy admin) do (
+  call :build %%S
+  if errorlevel 1 goto failed
 )
+docker compose --profile full up -d
+if errorlevel 1 goto failed
+goto started
+
+:build
+set /a n=0
+:build_again
+set /a n+=1
+echo  [%1] tayyar ho raha hai (koshish %n% / 3)...
+docker compose --profile full build %1
+if not errorlevel 1 exit /b 0
+if %n% geq 3 exit /b 1
+echo  [%1] internet ka masla lagta hai, 20 second baad dobara koshish...
+timeout /t 20 /nobreak >nul
+goto build_again
+
+:failed
+echo.
+echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
+echo  (Aksar internet ki wajah se hota hai: START.bat dobara chalayein, jo ban chuka hai woh dobara nahi banega.)
+pause
+exit /b 1
+
+:started
 echo.
 echo  Server ke jagne ka intezar...
 set /a tries=0
