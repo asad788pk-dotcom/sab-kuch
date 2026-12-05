@@ -91,10 +91,30 @@ export class GeminiOcrService {
 
   constructor(private storage: StorageService, private db: DatabaseService) {}
 
+  /** Models tried in order: the configured one, then current stable fallbacks (a new key may not reach older models). */
+  private models = [...new Set([env.GEMINI_MODEL, ...env.GEMINI_FALLBACK_MODELS.split(',').map((m) => m.trim()).filter(Boolean)])];
+
   async extract(imageKeys: string[]): Promise<{ model: string; extraction: PrescriptionExtraction }> {
+    if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set');
     const images = await Promise.all(imageKeys.map((k) => this.storage.get(k)));
+    let lastErr: unknown;
+    for (const model of this.models) {
+      try {
+        return await this.extractWith(model, images);
+      } catch (e: any) {
+        lastErr = e;
+        // Only move to the next model when this model is unknown / not open to this key.
+        const msg = String(e?.message ?? e);
+        if (!/\b(404|403)\b|NOT_FOUND|PERMISSION_DENIED|not found|not supported|no longer available/i.test(msg)) throw e;
+        this.log.warn(`Gemini model ${model} not usable (${msg.slice(0, 120)}); trying next`);
+      }
+    }
+    throw lastErr;
+  }
+
+  private async extractWith(model: string, images: { data: Buffer; mimeType: string }[]) {
     const res = await this.ai.models.generateContent({
-      model: env.GEMINI_MODEL,
+      model,
       contents: [{
         role: 'user',
         parts: [
@@ -111,7 +131,7 @@ export class GeminiOcrService {
     });
 
     const parsed = Output.parse(JSON.parse(res.text ?? '{}'));
-    return { model: env.GEMINI_MODEL, extraction: await this.normalise(parsed) };
+    return { model, extraction: await this.normalise(parsed) };
   }
 
   /** Clamp, flag, and cross-check each line against the master medicine DB (controlled list). */

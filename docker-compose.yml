@@ -47,7 +47,7 @@ services:
       OTP_MAX_PER_IP_HOUR: ${OTP_MAX_PER_IP_HOUR:-100000}
       DEV_OTP_INBOX: "true"
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       STORAGE_DIR: /data/storage
       DEMO_DATA: ${DEMO_DATA:-true}
       ADMIN_PHONE: ${ADMIN_PHONE:-}

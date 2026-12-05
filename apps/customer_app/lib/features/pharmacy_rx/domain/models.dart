@@ -128,11 +128,17 @@ class RxRequest {
         status = RxStatus.parse(j['status'] as String),
         extraction = j['ai_extracted_data'] is Map ? Extraction.fromJson(Map<String, dynamic>.from(j['ai_extracted_data'] as Map)) : null,
         expiresAt = DateTime.tryParse('${j['expires_at']}')?.toLocal(),
+        aiError = j['ai_error'] as String?,
+        sentToPharmacies = (j['broadcast_count'] as num?)?.toInt() ?? 0,
         quotations = [for (final q in (j['quotations'] as List? ?? const [])) Quotation.fromJson(Map<String, dynamic>.from(q as Map))];
 
   final String id;
   final RxStatus status;
   final Extraction? extraction;
+  final String? aiError;
+  /** How many pharmacies got this request (0 + expired = none nearby). */
+  final int sentToPharmacies;
+  bool get notAPrescription => aiError == 'not_a_prescription';
   final DateTime? expiresAt;
   final List<Quotation> quotations;
 }

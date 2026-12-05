@@ -76,10 +76,12 @@ export class PrescriptionsService {
       this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_done', extraction });
 
       if (!extraction.is_prescription) {
-        // Ask the customer to retake the photo instead of spamming pharmacies.
-        await this.db.query(`UPDATE prescription_requests SET status='ocr_failed', ai_error='not_a_prescription' WHERE id=$1`, [requestId]);
+        // AI can be wrong on handwritten slips: the pharmacist decides, with a clear warning on the card.
+        if (!extraction.flags.includes('not_a_prescription')) extraction.flags.push('not_a_prescription');
+        await this.db.query(
+          `UPDATE prescription_requests SET status='ocr_failed', ai_error='not_a_prescription', ai_flags=$2 WHERE id=$1`,
+          [requestId, extraction.flags]);
         this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_failed', extraction });
-        return;
       }
       await this.broadcast(requestId, extraction);
     } catch (e: any) {
@@ -267,7 +269,8 @@ export class PrescriptionsService {
   // ------------------------------------------------------------------
   async customerView(customerId: string, requestId: string) {
     const r = await this.db.one(
-      `SELECT id, status, ai_extracted_data, ai_flags, created_at, expires_at FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
+      `SELECT id, status, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at
+       FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
       [requestId, customerId]);
     if (!r) throw new NotFoundException();
     const q = await this.db.query(

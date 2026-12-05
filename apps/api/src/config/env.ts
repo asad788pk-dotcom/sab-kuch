@@ -9,7 +9,9 @@ const Env = z.object({
   JWT_ACCESS_TTL: z.string().default('15m'),
   OTP_PEPPER: z.string().min(6),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+  /** Tried in order if GEMINI_MODEL is unknown or closed to this key. */
+  GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite'),
   OCR_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.6),
   /** Where prescription images are kept. On a host, point this at a persistent volume (e.g. /data/storage). */
   STORAGE_DIR: z.string().default(''),

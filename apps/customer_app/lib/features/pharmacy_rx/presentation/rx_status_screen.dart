@@ -62,12 +62,19 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
                 _Timeline(status: rx.status, quotes: rx.quotations.length),
-                if (rx.status == RxStatus.ocrFailed)
+                if (rx.notAPrescription && rx.status != RxStatus.expired)
+                  const _Banner(
+                    color: SkColors.warn,
+                    text: 'AI ko yeh photo nuskha nahi lagi. Pharmacist phir bhi dekhega; behtar hai saaf photo dobara lagayein.',
+                  )
+                else if (rx.status == RxStatus.ocrFailed)
                   const _Banner(
                     color: SkColors.warn,
                     text: 'AI nuskha saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
                   ),
-                if (rx.status == RxStatus.expired)
+                if (rx.status == RxStatus.expired && rx.sentToPharmacies == 0)
+                  const _Banner(color: Colors.black54, text: 'Aap ke pate ke qareeb (5 km) abhi koi khuli pharmacy nahi mili. Pata check karein ya thori der baad dobara bhejein.')
+                else if (rx.status == RxStatus.expired)
                   const _Banner(color: Colors.black54, text: 'Waqt khatam ho gaya, kisi pharmacy ne jawab nahi diya. Dobara bhejein.'),
                 if (rx.quotations.isNotEmpty) ...[
                   const SizedBox(height: 16),

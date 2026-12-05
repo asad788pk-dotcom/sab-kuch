@@ -22,7 +22,9 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
-    if (roles?.length && !roles.includes(req.user.role) && req.user.role !== 'super_admin') {
+    // Admins may also use the customer app (e.g. the owner testing with their own number).
+    const adminAsCustomer = req.user.role === 'admin' && roles?.includes('customer');
+    if (roles?.length && !roles.includes(req.user.role) && req.user.role !== 'super_admin' && !adminAsCustomer) {
       throw new ForbiddenException();
     }
     return true;

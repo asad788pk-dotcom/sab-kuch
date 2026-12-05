@@ -36,7 +36,7 @@ https://railway.com/pricing before deciding.
 | `OTP_PEPPER` | random, 6+ characters, set once |
 | `ADMIN_PHONE` | owner's mobile (`03xxxxxxxxx`, comma-separated for more): made admin of Multan on start |
 | `GEMINI_API_KEY` | owner pastes it here (never in chat or git) |
-| `GEMINI_MODEL` | `gemini-2.5-flash` (or a newer vision model) |
+| `GEMINI_MODEL` | `gemini-3.8-flash` (falls back through `GEMINI_FALLBACK_MODELS` if not open to the key) |
 | `STORAGE_DIR` | `/data/storage`, plus a **volume mounted at `/data`** on the api service |
 | `SMS_PROVIDER` | `console` for the pilot: login codes appear in the api Deploy Logs |
 | `PUBLIC_API_URL` | leave empty on Railway (uses its domain); elsewhere `https://<api-domain>` |
