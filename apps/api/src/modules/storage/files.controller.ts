@@ -12,7 +12,7 @@ export class FilesController {
   @Get('*')
   async get(@Req() req: Request, @Query('exp') exp: string, @Query('sig') sig: string, @Res() res: Response) {
     const key = decodeURIComponent(req.path.replace(/^\/v1\/files\//, ''));
-    if (!this.storage.verify(key, Number(exp), sig ?? '')) throw new ForbiddenException('Link expired or invalid');
+    if (!this.storage.verify(key, Number(exp), sig ?? '')) throw new ForbiddenException('Link purana ho gaya.');
     let file;
     try { file = await this.storage.get(key); } catch { throw new NotFoundException(); }
     res.setHeader('content-type', file.mimeType);

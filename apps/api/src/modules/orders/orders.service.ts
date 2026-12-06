@@ -51,7 +51,7 @@ export class OrdersService {
          JOIN product_variants v ON v.id = ci.variant_id JOIN products p ON p.id = v.product_id
          WHERE ca.customer_id = $1 AND ca.store_id = $2 AND v.is_available AND p.is_available`,
         [customerId, inp.storeId], c);
-      if (!items.rowCount) throw new BadRequestException('Cart is empty');
+      if (!items.rowCount) throw new BadRequestException('Cart khaali hai.');
       if (items.rows.some((i) => i.is_rx_only)) throw new BadRequestException('Cart has prescription-only items');
 
       const lines: LineIn[] = items.rows.map((i) => {
@@ -210,19 +210,16 @@ export class OrdersService {
   // Delivery confirmation with the customer's 4-digit OTP
   // ------------------------------------------------------------------
   async confirmDelivery(riderUserId: string, orderId: string, otp: string) {
-    if (!/^\d{4}$/.test(otp)) throw new BadRequestException('OTP must be 4 digits');
+    if (!/^\d{4}$/.test(otp)) throw new BadRequestException('Code 4 hindson ka hota hai.');
     const out = await this.db.tx(async (c) => {
       const o = await this.db.one(
         `SELECT o.*, r.user_id AS rider_user_id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id
          WHERE o.id = $1 FOR UPDATE OF o`, [orderId], c);
       if (!o) throw new NotFoundException();
-      if (o.rider_user_id !== riderUserId) throw new ForbiddenException('Not your delivery');
+      if (o.rider_user_id !== riderUserId) throw new ForbiddenException('Yeh order aap ka nahi.');
       if (o.status !== 'picked_up') throw new ConflictException(`Order is ${o.status}`);
-      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('OTP locked: contact support');
-      if (o.delivery_otp !== otp) {
-        await this.db.query(`UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1`, [orderId], c);
-        throw new BadRequestException('Wrong OTP');
-      }
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('Bohat dafa ghalat code. Support se rabta karein.');
+      if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
       await this.transition(orderId, 'delivered', riderUserId, undefined, c);
       if (o.payment_method === 'COD') {
         await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [orderId], c);
@@ -231,25 +228,35 @@ export class OrdersService {
       if (o.rider_id) await this.db.query(`UPDATE riders SET is_busy = FALSE WHERE id = $1`, [o.rider_id], c);
       return o;
     });
+    if (!out) await this.wrongDeliveryOtp(orderId);
     return { ok: true, orderId: out.id };
+  }
+
+  /** A wrong delivery code is counted for real (5 wrong = locked), then reported. */
+  private async wrongDeliveryOtp(orderId: string): Promise<never> {
+    const r = await this.db.one(
+      `UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1 RETURNING delivery_otp_attempts`, [orderId]);
+    const left = Math.max(0, 5 - Number(r?.delivery_otp_attempts ?? 5));
+    throw new BadRequestException(left > 0
+      ? `Code ghalat hai. Dobara check kar ke likhein (${left} koshish baqi).`
+      : 'Bohat dafa ghalat code. Support se rabta karein.');
   }
 
   /** For store_rider orders the store confirms with the OTP itself (vendor panel). */
   async confirmDeliveryByStore(actorUserId: string, orderId: string, otp: string) {
-    return this.db.tx(async (c) => {
+    const res = await this.db.tx(async (c) => {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (o.delivery_mode === 'platform_rider') throw new ForbiddenException('Platform rider must confirm');
-      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('OTP locked');
-      if (o.delivery_otp !== otp) {
-        await this.db.query(`UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1`, [orderId], c);
-        throw new BadRequestException('Wrong OTP');
-      }
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('Bohat dafa ghalat code. Support se rabta karein.');
+      if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
       if (o.status === 'ready_for_pickup') await this.transition(orderId, 'picked_up', actorUserId, undefined, c);
       await this.transition(orderId, 'delivered', actorUserId, undefined, c);
       if (o.payment_method === 'COD') await this.db.query(`UPDATE orders SET payment_status='paid' WHERE id=$1`, [orderId], c);
       await this.ledger.settleOrder(orderId, c);
       return { ok: true };
     });
+    if (!res) await this.wrongDeliveryOtp(orderId);
+    return res;
   }
 
   private async assertStoreCanSell(storeId: string, c: PoolClient) {
@@ -259,8 +266,8 @@ export class OrdersService {
        JOIN verticals v ON v.id = s.vertical_id AND v.is_active
        JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
        WHERE s.id = $1 AND s.is_verified`, [storeId], c);
-    if (!s) throw new BadRequestException('This store/vertical is not available in your city yet');
-    if (!s.is_open) throw new BadRequestException('Store is closed right now');
+    if (!s) throw new BadRequestException('Yeh service abhi aap ke shehar mein nahi.');
+    if (!s.is_open) throw new BadRequestException('Dukaan abhi band hai.');
     return s;
   }
 }

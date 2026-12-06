@@ -1,8 +1,9 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
-import { num, rupees, rxApi, type CatalogSuggestion, type RxDetail } from '@/lib/rx';
+import { num, rupees, rxApi, rxName, type CatalogSuggestion, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
+import { fileUrl } from '@/lib/api';
 
 type Decision = 'pending' | 'confirmed' | 'edited' | 'rejected' | 'added';
 
@@ -115,13 +116,13 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       {/* Left: the customer's photo, as large as possible */}
       <div className="xl:sticky xl:top-6 xl:self-start">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-2xl font-extrabold tracking-tight">{rx.id}</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">{rxName(rx.id)}</h2>
           <span className={`font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} minute baqi · {km.toFixed(1)} km</span>
         </div>
         <div className="relative overflow-auto rounded-2xl border border-line bg-white" style={{ maxHeight: '70vh' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={rx.image_urls[img]}
+            src={fileUrl(rx.image_urls[img])}
             alt={`Nuskha photo ${img + 1}`}
             onClick={() => setZoom((z) => !z)}
             className={`block cursor-zoom-in transition-transform ${zoom ? 'max-w-none' : 'w-full'}`}
@@ -150,7 +151,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
 
         <ol className="space-y-3">
           {lines.map((l, i) => (
-            <LineCard key={l.key} n={i + 1} l={l} sugg={l.ai ? rx.suggestions[String(l.ai.line_index)] ?? [] : []} set={(p) => set(l.key, p)}
+            <LineCard key={l.key} n={i + 1} l={l} storeId={session.storeId} sugg={l.ai ? rx.suggestions[String(l.ai.line_index)] ?? [] : []} set={(p) => set(l.key, p)}
               remove={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} />
           ))}
         </ol>
@@ -192,8 +193,16 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   );
 }
 
-function LineCard({ n, l, sugg, set, remove }: { n: number; l: Line; sugg: CatalogSuggestion[]; set: (p: Partial<Line>) => void; remove: () => void }) {
+function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: Line; storeId: string; sugg: CatalogSuggestion[]; set: (p: Partial<Line>) => void; remove: () => void }) {
   const ai = l.ai;
+  // Hand-added medicine: look it up in the pharmacy's own catalog as the name is typed.
+  const [found, setFound] = useState<CatalogSuggestion[]>([]);
+  useEffect(() => {
+    if (ai || l.variantId || l.name.trim().length < 3) return;
+    const t = setTimeout(() => { rxApi.catalog(storeId, l.name.trim()).then(setFound).catch(() => setFound([])); }, 400);
+    return () => clearTimeout(t);
+  }, [ai, l.name, l.variantId, storeId]);
+  const sugg = ai ? aiSugg : found;
   const conf = ai ? Math.round(ai.confidence * 100) : null;
   const controlled = !!ai?.is_controlled_suspected;
   const decided = l.decision !== 'pending';
@@ -238,14 +247,14 @@ function LineCard({ n, l, sugg, set, remove }: { n: number; l: Line; sugg: Catal
                 value={l.variantId ?? ''}
                 onChange={(e) => {
                   const s = sugg.find((x) => x.variant_id === e.target.value);
-                  set(s ? { variantId: s.variant_id, name: s.name.replace(/\s+\d.*$/, ''), unitLabel: s.label, unitPrice: num(s.price), isSubstitute: !!ai?.brand_name && !s.name.toLowerCase().includes(ai.brand_name.toLowerCase()) } : { variantId: null });
+                  set(s ? { variantId: s.variant_id, name: s.name.replace(/\s+\d.*$/, ''), strength: s.name.match(/\s(\d.*)$/)?.[1] ?? l.strength, unitLabel: s.label, unitPrice: num(s.price), isSubstitute: !!ai?.brand_name && !s.name.toLowerCase().includes(ai.brand_name.toLowerCase()) } : { variantId: null });
                 }}
                 className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal"
               >
                 <option value="">Catalog ke baghair (khud likhein)</option>
                 {sugg.map((s) => (
                   <option key={s.variant_id} value={s.variant_id}>
-                    {s.name} · {rupees(num(s.price))}/{s.label} · {(s.stock_quantity ?? 1) > 0 ? `stock ${s.stock_quantity}` : 'stock khatam'}
+                    {s.name} · {rupees(num(s.price))}/{s.label} · {(s.stock_quantity ?? 1) > 0 ? (s.stock_quantity != null ? `stock ${s.stock_quantity}` : 'stock mein') : 'stock khatam'}
                   </option>
                 ))}
               </select>

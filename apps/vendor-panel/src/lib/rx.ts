@@ -54,9 +54,21 @@ export const rxApi = {
     DEMO ? demo.view(id) : api(`/pharmacy/${storeId}/rx-requests/${id}`),
   quote: (storeId: string, id: string, q: QuoteInput): Promise<{ quotationId: string; total: number }> =>
     DEMO ? demo.quote(id, q) : api(`/pharmacy/${storeId}/rx-requests/${id}/quotation`, { method: 'POST', body: JSON.stringify(q) }),
+  /** Search this pharmacy's own catalog (for medicines the pharmacist adds by hand). */
+  catalog: async (storeId: string, q: string): Promise<CatalogSuggestion[]> => {
+    if (DEMO) return [];
+    type Row = { name: string; variants: { id: string; label: string; price: string | number; discountPrice: string | number | null; inStock: boolean }[] };
+    const rows = await api<Row[]>(`/stores/${storeId}/products?q=${encodeURIComponent(q)}`);
+    return rows.flatMap((p) => p.variants.map((v) => ({
+      variant_id: v.id, name: p.name, label: v.label, price: v.discountPrice ?? v.price, stock_quantity: v.inStock ? null : 0, score: 1,
+    }))).slice(0, 8);
+  },
   decline: (storeId: string, id: string, reason: string): Promise<{ ok: true }> =>
     DEMO ? demo.decline(id) : api(`/pharmacy/${storeId}/rx-requests/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }),
 };
+
+/** Short, readable name for a request (UUIDs are too long to say on the phone). */
+export const rxName = (id: string) => (id.length > 20 ? 'Nuskha #' + id.slice(0, 6).toUpperCase() : id);
 
 export const rupees = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-PK');
 export const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);

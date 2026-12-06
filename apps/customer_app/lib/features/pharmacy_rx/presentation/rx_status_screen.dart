@@ -61,13 +61,13 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-                _Timeline(status: rx.status, quotes: rx.quotations.length),
+                _Timeline(status: rx.status, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null),
                 if (rx.notAPrescription && rx.status != RxStatus.expired)
                   const _Banner(
                     color: SkColors.warn,
                     text: 'AI ko yeh photo nuskha nahi lagi. Pharmacist phir bhi dekhega; behtar hai saaf photo dobara lagayein.',
                   )
-                else if (rx.status == RxStatus.ocrFailed)
+                else if (!rx.status.isFinal && rx.quotations.isEmpty && (rx.status == RxStatus.ocrFailed || (rx.aiError != null && rx.extraction == null)))
                   const _Banner(
                     color: SkColors.warn,
                     text: 'AI nuskha saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
@@ -99,9 +99,10 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
 }
 
 class _Timeline extends StatelessWidget {
-  const _Timeline({required this.status, required this.quotes});
+  const _Timeline({required this.status, required this.quotes, this.aiFailed = false});
   final RxStatus status;
   final int quotes;
+  final bool aiFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +112,12 @@ class _Timeline extends StatelessWidget {
       RxStatus.broadcasted => 3,
       _ => 4,
     };
-    const labels = ['Photo mil gayi', 'AI nuskha parh raha hai', 'Qareeb ki pharmacies ko bheja', 'Qeematein aa gayin'];
+    final labels = [
+      'Photo mil gayi',
+      stage <= 1 ? 'AI nuskha parh raha hai' : (aiFailed ? 'AI parh nahi saka, pharmacist khud parhega' : 'AI ne nuskha parh liya'),
+      'Qareeb ki pharmacies ko bheja',
+      'Qeematein aa gayin',
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -120,6 +126,9 @@ class _Timeline extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
+                if (i == 1 && aiFailed && stage > 1)
+                  const Icon(Icons.info, color: SkColors.warn)
+                else
                 Icon(
                   i < stage ? Icons.check_circle : (i == stage ? Icons.radio_button_checked : Icons.radio_button_unchecked),
                   color: i < stage ? SkColors.ok : (i == stage ? SkColors.brand : Colors.black26),
@@ -198,7 +207,7 @@ class _QuoteCard extends StatelessWidget {
             Text([
               '${(q.distanceM / 1000).toStringAsFixed(1)} km',
               if (q.etaMinutes != null) '${q.etaMinutes} min',
-              if (q.rating != null) '★ ${q.rating!.toStringAsFixed(1)}',
+              if (q.rating != null) q.rating! > 0 ? '★ ${q.rating!.toStringAsFixed(1)}' : 'Nayi pharmacy',
             ].join(' · '), style: const TextStyle(color: Colors.black54)),
             const SizedBox(height: 6),
             Wrap(spacing: 6, children: [

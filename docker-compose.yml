@@ -37,7 +37,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-local-only-secret-change-me-32-chars-min}
       OTP_PEPPER: ${OTP_PEPPER:-local-pepper}
-      # Long login for local testing (apps don't use refresh tokens yet; live default stays 15m)
+      # Long login for local testing (apps also renew it themselves with refresh tokens; live default 15m)
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-12h}
       # Testers log in again and again: near-unlimited codes here (live keeps the defaults in env.ts),
       # and the codes are shown in local-test/OTP-DEKHEIN.bat via /v1/auth/dev/otp.
@@ -49,6 +49,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       STORAGE_DIR: /data/storage
+      # Rx photo links handed to the panels/apps must point at the API, not at the page that shows them
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
       DEMO_DATA: ${DEMO_DATA:-true}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
     ports: ["4000:4000"]
@@ -73,13 +75,13 @@ services:
   customer:
     profiles: ["full"]
     image: nginx:1.27-alpine
-    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro"]
+    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro", "./local-test/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
     ports: ["8081:80"]
     restart: unless-stopped
   rider:
     profiles: ["full"]
     image: nginx:1.27-alpine
-    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro"]
+    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro", "./local-test/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
     ports: ["8082:80"]
     restart: unless-stopped
 volumes:

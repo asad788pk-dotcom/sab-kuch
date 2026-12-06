@@ -21,6 +21,9 @@ abstract class RxRepository {
   /// GET /prescriptions/:id with AI result and any pharmacy quotations.
   Future<RxRequest> get(String id);
 
+  /// GET /prescriptions: the last 7 days, newest first.
+  Future<List<RxSummary>> mine();
+
   /// POST /quotations/:id/accept. Returns the new order's id.
   Future<String> accept(String quotationId, PaymentMethod method);
 }
@@ -50,6 +53,12 @@ class ApiRxRepository implements RxRepository {
   Future<RxRequest> get(String id) async {
     final r = await _api.dio.get('/prescriptions/$id');
     return RxRequest.fromJson(Map<String, dynamic>.from(r.data as Map));
+  }
+
+  @override
+  Future<List<RxSummary>> mine() async {
+    final r = await _api.dio.get('/prescriptions');
+    return [for (final x in r.data as List) RxSummary.fromJson(Map<String, dynamic>.from(x as Map))];
   }
 
   @override

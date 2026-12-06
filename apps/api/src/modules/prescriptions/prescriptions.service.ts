@@ -37,10 +37,10 @@ export class PrescriptionsService {
 
   async create(customerId: string, files: { buffer: Buffer; mimetype: string }[],
                inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string }) {
-    if (!files.length || files.length > 5) throw new BadRequestException('Upload 1 to 5 images');
+    if (!files.length || files.length > 5) throw new BadRequestException('1 se 5 photos lagayein.');
     for (const f of files) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException('JPG/PNG/WebP only');
-      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Max 8 MB per image');
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException('Sirf photo (JPG/PNG) lagayein.');
+      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Photo bohat bari hai (8 MB se kam honi chahiye).');
     }
     const city = await this.db.one(
       `SELECT c.id, cv.search_radius_m FROM cities c
@@ -48,7 +48,7 @@ export class PrescriptionsService {
        JOIN city_verticals cv ON cv.city_id = c.id AND cv.vertical_id = v.id AND cv.is_active
        WHERE c.is_active AND (c.boundary IS NULL OR ST_Covers(c.boundary, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography))
        ORDER BY c.center <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT 1`, [inp.lng, inp.lat]);
-    if (!city) throw new BadRequestException('Medicine delivery is not available in your area yet');
+    if (!city) throw new BadRequestException('Aap ke ilaqay mein dawai delivery abhi shuru nahi hui.');
 
     const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
     const req = await this.db.one(
@@ -177,7 +177,7 @@ export class PrescriptionsService {
          WHERE r.id = $1 FOR UPDATE OF r`, [requestId, storeId], c);
       if (!r) throw new NotFoundException();
       if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
-        throw new ConflictException('Request is closed');
+        throw new ConflictException('Yeh nuskha band ho chuka.');
       }
 
       const aiLines: number[] = (r.ai_extracted_data?.medicines ?? []).map((m: any) => m.line_index);
@@ -267,6 +267,17 @@ export class PrescriptionsService {
   // ------------------------------------------------------------------
   // Customer side
   // ------------------------------------------------------------------
+  async customerList(customerId: string) {
+    const r = await this.db.query(
+      `SELECT r.id, r.status, r.created_at, r.expires_at, r.delivery_address AS address_text,
+              (SELECT COUNT(*)::int FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS quote_count,
+              (SELECT MIN(q.total_amount) FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS lowest_total
+       FROM prescription_requests r
+       WHERE r.customer_id = $1 AND r.created_at > NOW() - INTERVAL '7 days'
+       ORDER BY r.created_at DESC LIMIT 20`, [customerId]);
+    return r.rows;
+  }
+
   async customerView(customerId: string, requestId: string) {
     const r = await this.db.one(
       `SELECT id, status, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at
@@ -290,8 +301,8 @@ export class PrescriptionsService {
         `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
          WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
       if (!q || q.customer_id !== customerId) throw new NotFoundException();
-      if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Quotation expired');
-      if (q.r_status !== 'quoted') throw new ConflictException('Request already closed');
+      if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Is qeemat ka waqt khatam ho gaya. Dobara nuskha bhejein.');
+      if (q.r_status !== 'quoted') throw new ConflictException('Yeh nuskha pehle hi band ho chuka.');
 
       await this.db.query(`UPDATE quotations SET status='accepted' WHERE id=$1`, [quotationId], c);
       const others = await this.db.query(

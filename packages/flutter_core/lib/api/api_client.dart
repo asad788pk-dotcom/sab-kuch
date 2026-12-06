@@ -91,9 +91,12 @@ String friendlyError(Object e) {
         e.type == DioExceptionType.connectionTimeout) {
       return 'Internet ya server se rabta nahi ho saka. Dobara koshish karein.';
     }
-    if (e.response?.statusCode == 401) return 'Aap ka login purana ho gaya. Dobara bhejein, ya login dobara karein.';
     final data = e.response?.data;
-    if (data is Map && data['message'] is String) return data['message'] as String;
+    final msg = data is Map && data['message'] is String ? data['message'] as String : null;
+    final isAuthCall = e.requestOptions.path.contains('/auth/');
+    if (e.response?.statusCode == 401 && !isAuthCall) return 'Aap ka login purana ho gaya. Dobara bhejein, ya login dobara karein.';
+    if (msg == 'Validation failed') return 'Jo likha hai woh poora ya theek nahi. Dobara check karein.';
+    if (msg != null) return msg;
     return 'Kuch ghalat ho gaya (${e.response?.statusCode ?? 'network'}).';
   }
   return e.toString();

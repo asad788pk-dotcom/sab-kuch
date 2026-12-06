@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO } from '@/lib/api';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
-import { num, rupees, rxApi, type InboxRow, type RxDetail } from '@/lib/rx';
+import { num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
 import { Shell } from './Shell';
 import { RxReview } from './RxReview';
 
@@ -99,7 +99,7 @@ export function RxWorkbench() {
                     className={`w-full rounded-2xl border p-3 text-left transition ${selected === r.id ? 'border-brand bg-brand/5 ring-2 ring-brand' : 'border-line hover:border-black/30'}`}
                   >
                     <div className="flex items-center justify-between">
-                      <b>{r.id}</b>
+                      <b>{rxName(r.id)}</b>
                       <span className={`text-sm font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} min baqi</span>
                     </div>
                     <div className="mt-1 text-sm text-black/60">
@@ -121,7 +121,7 @@ export function RxWorkbench() {
               <h2 className="mb-2 mt-3 text-sm font-semibold text-black/55">Qeemat bhej di ({done.length})</h2>
               {done.map((r) => (
                 <div key={r.id} className="flex justify-between border-t border-line py-2 text-sm">
-                  <span>{r.id}</span><span className="font-semibold text-ok">Customer ka intezar</span>
+                  <span>{rxName(r.id)}</span><span className="font-semibold text-ok">Customer ka intezar</span>
                 </div>
               ))}
             </div>
@@ -136,7 +136,7 @@ export function RxWorkbench() {
               rx={detail}
               session={session}
               now={now}
-              onSent={(total) => after(`${detail.id}: qeemat bhej di (${rupees(total)}). Customer ke faislay ka intezar.`)}
+              onSent={(total) => after(`${rxName(detail.id)}: qeemat bhej di (${rupees(total)}). Customer ke faislay ka intezar.`)}
               onDeclined={() => after(`${detail.id} chhor diya.`)}
             />
           )}

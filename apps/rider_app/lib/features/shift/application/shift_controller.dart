@@ -53,7 +53,13 @@ class ShiftController extends StateNotifier<ShiftState> {
     _subs.add(_uploader.changes.listen((n) {
       if (mounted && n != state.gpsQueued) state = state.copy(gpsQueued: n);
     }));
-    refresh();
+    _resume();
+  }
+
+  /// App reopened during a shift: carry on (GPS + offers) instead of silently staying offline.
+  Future<void> _resume() async {
+    await refresh();
+    if (mounted && state.wallet?.wasOnline == true && !state.online) await setOnline(true);
   }
 
   final RiderRepository _repo;

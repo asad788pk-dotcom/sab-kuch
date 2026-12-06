@@ -45,7 +45,14 @@ export function Payouts() {
       </div>
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <Panel>
-        {!rows ? <p className="text-black/50">Load ho raha hai…</p> : rows.length === 0 ? <p className="text-black/50">Is haftay ki payout sheet abhi nahi bani.</p> : (
+        {!rows ? <p className="text-black/50">Load ho raha hai…</p> : rows.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-black/50">Is haftay ki payout sheet abhi nahi bani. (Har Monday subah 6 baje khud banti hai.)</p>
+            <button
+              onClick={() => act(async () => { const r = await adminApi.generatePayouts(); if (r.periodStart) setPeriod(r.periodStart); })}
+              className="h-11 rounded-xl bg-plum px-4 font-semibold text-white">Pichlay haftay ki sheet abhi banayein</button>
+          </div>
+        ) : (
           <Table head={['Kis ko', 'Account', 'Sale', 'Commission', 'Dena hai', 'Haal', '']}>
             {rows.map((r) => (
               <tr key={r.id}>

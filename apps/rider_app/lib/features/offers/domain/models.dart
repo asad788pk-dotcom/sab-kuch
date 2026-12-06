@@ -55,8 +55,11 @@ class RiderWallet {
   RiderWallet.fromJson(Map<String, dynamic> j)
       : cashInHand = _n(j['cash_in_hand']),
         codLimit = _n(j['cod_limit']),
-        balance = _n(j['balance']);
+        balance = _n(j['balance']),
+        wasOnline = j['is_online'] == true;
   final double cashInHand, codLimit, balance;
+  /// The server still has this rider online (app was closed or reloaded mid-shift).
+  final bool wasOnline;
 
   /// Ledger balance goes negative while the rider holds COD cash that belongs to the
   /// platform and stores, so what the rider has earned is balance + cash in hand.

@@ -65,6 +65,8 @@ export const adminApi = {
   verifyStore: (id: string, v: boolean) => (DEMO ? demo.verify('store', id, v) : api(`/admin/stores/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   verifyRider: (id: string, v: boolean) => (DEMO ? demo.verify('rider', id, v) : api(`/admin/riders/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   payouts: (periodStart: string): Promise<PayoutRow[]> => (DEMO ? demo.payouts() : api(`/admin/payouts?periodStart=${periodStart}`)),
+  generatePayouts: (): Promise<{ periodStart: string; created: number }> =>
+    DEMO ? Promise.resolve({ periodStart: "", created: 0 }) : api(`/admin/payouts/generate`, { method: "POST" }),
   approvePayout: (id: string) => (DEMO ? demo.payoutStatus(id, 'approved') : api(`/admin/payouts/${id}/approve`, { method: 'POST' })),
   paidPayout: (id: string, transferRef: string) =>
     DEMO ? demo.payoutStatus(id, 'paid', transferRef) : api(`/admin/payouts/${id}/paid`, { method: 'POST', body: JSON.stringify({ transferRef }) }),

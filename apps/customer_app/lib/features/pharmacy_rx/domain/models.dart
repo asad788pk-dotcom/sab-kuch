@@ -143,6 +143,31 @@ class RxRequest {
   final List<Quotation> quotations;
 }
 
+/// One row of GET /prescriptions (the customer's recent nuskhay).
+class RxSummary {
+  RxSummary.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        status = RxStatus.parse(j['status'] as String),
+        createdAt = DateTime.tryParse('${j['created_at']}')?.toLocal(),
+        address = j['address_text'] as String? ?? '',
+        quoteCount = _int(j['quote_count']) ?? 0,
+        lowestTotal = j['lowest_total'] == null ? null : _num(j['lowest_total']);
+
+  final String id, address;
+  final RxStatus status;
+  final DateTime? createdAt;
+  final int quoteCount;
+  final double? lowestTotal;
+
+  String get label => switch (status) {
+        RxStatus.quoted => '$quoteCount qeemat aa gayi: dekhein aur chunein',
+        RxStatus.accepted => 'Order ban gaya',
+        RxStatus.expired => 'Waqt khatam, dobara bhejein',
+        RxStatus.cancelled => 'Band',
+        _ => 'Pharmacies ke jawab ka intezar',
+      };
+}
+
 enum PaymentMethod {
   cod('COD', 'Ghar par cash'),
   jazzcash('JAZZCASH', 'JazzCash'),

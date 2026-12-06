@@ -21,7 +21,7 @@ export function normalisePkPhone(input: string): string {
   const d = input.replace(/\D/g, '');
   if (/^03\d{9}$/.test(d)) return '+92' + d.slice(1);
   if (/^923\d{9}$/.test(d)) return '+' + d;
-  throw new BadRequestException('Invalid Pakistani mobile number');
+  throw new BadRequestException('Mobile number theek nahi. 03xx xxxxxxx likhein.');
 }
 
 @Injectable()
@@ -79,10 +79,10 @@ export class AuthService {
     const otp = await this.db.one(
       `SELECT * FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
        ORDER BY created_at DESC LIMIT 1`, [phone]);
-    if (!otp || otp.attempts >= otp.max_attempts) throw new UnauthorizedException('OTP expired');
+    if (!otp || otp.attempts >= otp.max_attempts) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
     if (otp.code_hash !== hash(code)) {
       await this.db.query(`UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1`, [otp.id]);
-      throw new UnauthorizedException('Wrong OTP');
+      throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
     }
     await this.db.query(`UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1`, [otp.id]);
 
@@ -90,7 +90,7 @@ export class AuthService {
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())
        ON CONFLICT (phone) DO UPDATE SET is_phone_verified = TRUE, last_login_at = NOW()
        RETURNING id, role, city_id, is_active`, [phone]);
-    if (!user.is_active) throw new UnauthorizedException('Account disabled');
+    if (!user.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     return this.issueTokens(user.id, deviceId);
   }
 

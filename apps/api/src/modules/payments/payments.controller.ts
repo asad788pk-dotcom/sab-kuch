@@ -60,7 +60,7 @@ export class PaymentsController {
     const o = await this.db.one(
       `SELECT o.*, us.phone FROM orders o JOIN users us ON us.id = o.customer_id WHERE o.id = $1`, [orderId]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
-    if (o.status !== 'pending_payment') throw new BadRequestException('Order is not awaiting payment');
+    if (o.status !== 'pending_payment') throw new BadRequestException('Is order ki payment pehle hi ho chuki ya zaroorat nahi.');
     const gw = this.gateways[o.payment_method];
     if (!gw) throw new BadRequestException(`${o.payment_method} not enabled yet`);
     const txnRef = 'T' + Date.now().toString(36).toUpperCase() + randomBytes(4).toString('hex').toUpperCase();

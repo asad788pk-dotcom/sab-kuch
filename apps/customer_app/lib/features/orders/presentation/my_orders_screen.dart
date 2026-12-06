@@ -4,10 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
-import '../../pharmacy_rx/domain/models.dart' show rupees;
+import '../../pharmacy_rx/domain/models.dart' show rupees, RxSummary, RxStatus;
 import '../domain/order.dart';
 
 final myOrdersProvider = FutureProvider.autoDispose<List<OrderSummary>>((ref) => ref.watch(ordersRepositoryProvider).mine());
+
+/// Nuskhay still waiting for (or showing) pharmacy prices: easy to reopen after closing the app.
+final myOpenRxProvider = FutureProvider.autoDispose<List<RxSummary>>((ref) async {
+  final all = await ref.watch(rxRepositoryProvider).mine();
+  return all.where((r) => !r.status.isFinal).toList();
+});
 
 class MyOrdersScreen extends ConsumerWidget {
   const MyOrdersScreen({super.key});
@@ -15,16 +21,38 @@ class MyOrdersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(myOrdersProvider);
+    final openRx = ref.watch(myOpenRxProvider).valueOrNull ?? const <RxSummary>[];
+    final rxCards = [
+      if (openRx.isNotEmpty)
+        const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 4), child: Text('Mere nuskhay', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+      for (final r in openRx)
+        Card(
+          color: r.status == RxStatus.quoted ? SkColors.okBg : null,
+          child: ListTile(
+            onTap: () => context.push('/rx/${r.id}'),
+            leading: const Icon(Icons.description_outlined),
+            title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(r.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: r.lowestTotal != null ? Text(rupees(r.lowestTotal!), style: const TextStyle(fontWeight: FontWeight.w700)) : const Icon(Icons.chevron_right),
+          ),
+        ),
+      if (openRx.isNotEmpty)
+        const Padding(padding: EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('Orders', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Mere orders')),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(myOrdersProvider.future),
+        onRefresh: () {
+          ref.invalidate(myOpenRxProvider);
+          return ref.refresh(myOrdersProvider.future);
+        },
         child: orders.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(friendlyError(e)))]),
           data: (list) => list.isEmpty
-              ? ListView(children: const [Padding(padding: EdgeInsets.all(24), child: Text('Abhi tak koi order nahi.'))])
+              ? ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [...rxCards, const Padding(padding: EdgeInsets.all(8), child: Text('Abhi tak koi order nahi.'))])
               : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                  ...rxCards,
                   for (final o in list)
                     Card(
                       child: ListTile(

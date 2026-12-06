@@ -15,5 +15,11 @@ SAB KUCH - apne Windows computer par muft testing
 Test numbers:  Customer 03001111111 | Pharmacist 03002222222 | Rider 03003333333
                Dukaan (grocery) 03004444444 | Admin 03005555555 (ya aap ka apna number)
 
+NAYA CODE LENA (har dafa naya zip download karne ki zaroorat nahi):
+   UPDATE.bat par double-click karein. Sirf badli hui files GitHub se aati hain aur
+   sirf badle hue hisse dobara bante hain. Aap ka .env (Gemini key, number) waisa hi rehta hai.
+   Pehli dafa: "Git" install karne ko kahega (muft, git-scm.com) aur browser mein
+   aik dafa GitHub login maangega.
+
 Band karna: STOP.bat     Sab data mita kar shuru se: RESET-DATA.bat
 Poori guide: Claude ki bheji hui "Windows par local testing" guide dekhein.

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../orders/presentation/my_orders_screen.dart' show myOpenRxProvider;
+import '../../pharmacy_rx/domain/models.dart' show RxStatus;
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -12,6 +14,7 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
     final phone = ref.watch(sessionProvider)?.phone ?? '';
+    final openRx = ref.watch(myOpenRxProvider).valueOrNull ?? const [];
     // Later these come from GET /cities/:id/verticals so the admin switch decides.
     const verticals = [
       ('Pharmacy', Color(0xFFE8461E), true),
@@ -54,6 +57,21 @@ class HomeScreen extends ConsumerWidget {
             ),
           ]),
         ),
+        // A nuskha sent earlier is easy to find again: prices waiting = green card on top.
+        for (final r in openRx.take(2))
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            color: r.status == RxStatus.quoted ? SkColors.okBg : null,
+            child: ListTile(
+              onTap: () async {
+                await context.push('/rx/${r.id}');
+                ref.invalidate(myOpenRxProvider);
+              },
+              leading: const Icon(Icons.description_outlined),
+              title: Text('Aap ka nuskha: ${r.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              trailing: const Icon(Icons.chevron_right),
+            ),
+          ),
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,

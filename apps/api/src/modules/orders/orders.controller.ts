@@ -64,7 +64,7 @@ export class OrdersController {
   async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
     const o = await this.db.one(`SELECT customer_id, status FROM orders WHERE id = $1`, [id]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
-    if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException('Store already accepted; contact support');
+    if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException('Pharmacy order shuru kar chuki hai. Cancel ke liye support se rabta karein.');
     return this.orders.transition(id, 'cancelled', u.sub, b.reason);
   }
 

@@ -51,6 +51,12 @@ export class PrescriptionsController {
     return this.rx.create(u.sub, files ?? [], CreateRx.parse(body));
   }
 
+  /** The customer's recent prescriptions (last 7 days), so an unanswered or quoted one can be reopened later. */
+  @Roles('customer') @Get('prescriptions')
+  mine(@CurrentUser() u: AuthUser) {
+    return this.rx.customerList(u.sub);
+  }
+
   @Roles('customer') @Get('prescriptions/:id')
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.rx.customerView(u.sub, id);

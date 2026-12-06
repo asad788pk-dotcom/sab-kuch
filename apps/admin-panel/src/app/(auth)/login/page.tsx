@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, setSession } from '@/lib/api';
 
-interface VerifyRes { accessToken: string; user: { role: string; cityId?: number } }
+interface VerifyRes { accessToken: string; refreshToken: string; user: { role: string; cityId?: number } }
 
 /** OTP login; only admin accounts get in. */
 export default function LoginPage() {
@@ -41,7 +41,7 @@ export default function LoginPage() {
               onClick={() => run(async () => {
                 const r = await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
                 if (!r.user.role.includes('admin')) throw new Error('Yeh admin account nahi.');
-                setSession({ accessToken: r.accessToken, phone: sentTo, cityId: r.user.cityId ?? 1 });
+                setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, phone: sentTo, cityId: r.user.cityId ?? 1 });
                 window.location.href = '../dashboard/';
               })}>
               Login

@@ -63,7 +63,10 @@ pnpm --filter @sab/api dev      # http://localhost:4000/v1, health at /v1/health
 ```
 
 Whole system (API + both panels + customer/rider web apps + test data) in Docker: `docker compose --profile full up --build`.
-On Windows: double-click `local-test/START.bat` (see `local-test/PEHLE-PARHEIN.txt`; the Flutter web builds in `local-test/web/` are shipped in the local-test zip, or build them with `flutter build web --dart-define=API_BASE=http://localhost:4000` (+ `--dart-define=SIM_GPS=true` for the rider app)).
+On Windows: double-click `local-test/START.bat` (see `local-test/PEHLE-PARHEIN.txt`). `local-test/UPDATE.bat` pulls the latest
+code of the test branch with git (only changed files) and rebuilds only what changed. The Flutter web builds in `local-test/web/`
+are committed for this (no Flutter needed on the test PC); after changing a Flutter app, run `scripts/local-test/build-web.sh`
+and commit the result.
 Going live (Railway): see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## The two flows

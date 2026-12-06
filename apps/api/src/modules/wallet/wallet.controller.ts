@@ -20,7 +20,7 @@ export class WalletController {
   /** Rider: earnings + COD cash in hand */
   @Roles('rider') @Get('rider/wallet')
   async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
-    const r = await this.db.one(`SELECT cash_in_hand, cod_limit FROM riders WHERE id = $1`, [u.riderId]);
+    const r = await this.db.one(`SELECT cash_in_hand, cod_limit, is_online FROM riders WHERE id = $1`, [u.riderId]);
     return { ...r, ...(await this.statement('rider', u.riderId!, Number(page))) };
   }
 
@@ -50,6 +50,16 @@ export class WalletController {
   @Roles('admin') @Get('admin/payouts')
   sheet(@Query('periodStart') periodStart: string) {
     return this.payouts.sheet(periodStart);
+  }
+
+  /** Same as the Monday 06:00 job, on demand (e.g. the server was off on Monday morning). Safe to repeat. */
+  @Roles('admin') @Post('admin/payouts/generate')
+  async generate(@CurrentUser() u: AuthUser) {
+    const r = await this.payouts.generateWeeklyDrafts();
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,'payout.generate','payout',$2,NULL,$3)`,
+      [u.sub, r.periodStart, r]);
+    return r;
   }
 
   @Roles('admin') @Post('admin/payouts/:id/approve')

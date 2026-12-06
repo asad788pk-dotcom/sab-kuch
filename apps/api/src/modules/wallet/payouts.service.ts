@@ -13,8 +13,8 @@ export class PayoutsService {
   constructor(private db: DatabaseService, private ledger: LedgerService) {}
 
   @Cron('0 6 * * 1', { timeZone: 'Asia/Karachi' })
-  async generateWeeklyDrafts() {
-    await this.db.query(
+  async generateWeeklyDrafts(): Promise<{ periodStart: string; created: number }> {
+    const r = await this.db.query(
       `WITH period AS (
          SELECT (date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '7 days')::date AS ps,
                 (date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '1 day')::date  AS pe)
@@ -31,7 +31,11 @@ export class PayoutsService {
             AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN p.ps AND p.pe
        WHERE w.owner_type IN ('store', 'rider') AND w.balance > 0
        GROUP BY w.id, pa.id, p.ps, p.pe
-       ON CONFLICT (wallet_id, period_start, period_end) DO NOTHING`);
+       ON CONFLICT (wallet_id, period_start, period_end) DO NOTHING
+       RETURNING period_start`);
+    const ps = await this.db.one(
+      `SELECT to_char(date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '7 days', 'YYYY-MM-DD') AS ps`);
+    return { periodStart: ps.ps, created: r.rowCount ?? 0 };
   }
 
   /** Payout sheet for the admin panel (export to CSV/Excel on the frontend). */

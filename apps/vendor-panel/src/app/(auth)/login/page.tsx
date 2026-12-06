@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { setSession } from '@/lib/session';
 
-interface VerifyRes { accessToken: string; user: { storeIds?: string[]; pharmacistStoreIds?: string[] } }
+interface VerifyRes { accessToken: string; refreshToken: string; user: { storeIds?: string[]; pharmacistStoreIds?: string[] } }
 
 /** OTP login for pharmacy staff. Picks the first store where the person is a pharmacist. */
 export default function LoginPage() {
@@ -27,7 +27,7 @@ export default function LoginPage() {
     const r = await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
     const storeId = r.user.pharmacistStoreIds?.[0] ?? r.user.storeIds?.[0];
     if (!storeId) throw new Error('Yeh number kisi pharmacy se juda hua nahi.');
-    setSession({ accessToken: r.accessToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
+    setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
     window.location.href = '../prescriptions/';
   });
 

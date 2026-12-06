@@ -1,5 +1,5 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { ConflictException, forwardRef, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, forwardRef, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -7,7 +7,9 @@ import { OrdersService } from '../orders/orders.service';
 
 const OFFER_TTL_SEC = 30;
 const RADIUS_STEPS_M = [3000, 5000, 8000]; // widen the search if nobody accepts
-const MAX_ATTEMPTS = 8;
+const MAX_ATTEMPTS = 8; // per round: after this many misses in a row the store is told (it can use its own rider)
+const RE_OFFER_AFTER_SEC = 90; // a rider who missed/declined this order can be offered it again after this
+const SWEEP_EVERY_MS = 20_000; // orders still waiting for a rider are re-tried this often
 
 /**
  * Hybrid delivery.
@@ -17,8 +19,9 @@ const MAX_ATTEMPTS = 8;
  *                    If nobody accepts, the store is told (dispatch.no_rider) and can use its own rider.
  */
 @Injectable()
-export class DispatchService {
+export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger(DispatchService.name);
+  private sweeper?: NodeJS.Timeout;
 
   constructor(
     private db: DatabaseService,
@@ -27,26 +30,50 @@ export class DispatchService {
     @Inject(forwardRef(() => OrdersService)) private orders: OrdersService,
   ) {}
 
-  async requestPlatformRider(orderId: string) {
+  /**
+   * Safety net: a packed order must never get stuck. Every 20 s, every platform-rider order that is
+   * ready for pickup, has no rider and no live offer is offered again (e.g. the only rider missed the
+   * offer, or came online later).
+   */
+  onModuleInit() {
+    this.sweeper = setInterval(() => this.sweep().catch((e) => this.log.warn(`dispatch sweep: ${e}`)), SWEEP_EVERY_MS);
+  }
+
+  onModuleDestroy() {
+    if (this.sweeper) clearInterval(this.sweeper);
+  }
+
+  async sweep() {
+    const r = await this.db.query(
+      `SELECT o.id FROM orders o
+       WHERE o.status = 'ready_for_pickup' AND o.rider_id IS NULL AND o.delivery_mode = 'platform_rider'
+         AND NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = o.id AND d.status = 'offered' AND d.expires_at > NOW())
+       ORDER BY o.created_at LIMIT 50`);
+    for (const row of r.rows) await this.requestPlatformRider(row.id, true);
+  }
+
+  async requestPlatformRider(orderId: string, quiet = false) {
     const o = await this.db.one(
       `SELECT o.id, o.status, o.store_id, o.payment_method, o.total_amount, o.rider_fee,
               ST_X(s.location::geometry) AS s_lng, ST_Y(s.location::geometry) AS s_lat, s.store_name,
               ST_X(o.delivery_location::geometry) AS d_lng, ST_Y(o.delivery_location::geometry) AS d_lat,
-              (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts
+              (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts,
+              EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = o.id AND d.status = 'offered' AND d.expires_at > NOW()) AS live_offer
        FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = $1`, [orderId]);
-    if (!o || o.status !== 'ready_for_pickup') return;
-    if (o.attempts >= MAX_ATTEMPTS) return this.noRider(o);
+    if (!o || o.status !== 'ready_for_pickup' || o.live_offer) return;
+    if (o.attempts > 0 && o.attempts % MAX_ATTEMPTS === 0 && !quiet) this.noRider(o);
 
     const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
     let rider: { rider_id: string; distance_m: number } | null = null;
     for (const radius of RADIUS_STEPS_M) {
       rider = await this.db.one(
         `SELECT n.rider_id, n.distance_m FROM riders_near($1, $2, $3, $4, 10) n
-         WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id)
-         LIMIT 1`, [o.s_lng, o.s_lat, radius, cod, orderId]);
+         WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id
+                             AND d.offered_at > NOW() - make_interval(secs => $6))
+         LIMIT 1`, [o.s_lng, o.s_lat, radius, cod, orderId, RE_OFFER_AFTER_SEC]);
       if (rider) break;
     }
-    if (!rider) return this.noRider(o);
+    if (!rider) return quiet ? undefined : this.noRider(o);
 
     const offer = await this.db.one(
       `INSERT INTO dispatch_offers (order_id, rider_id, distance_to_store_m, attempt_no, expires_at)
@@ -67,14 +94,14 @@ export class DispatchService {
       const off = await this.db.one(
         `SELECT d.*, o.status AS order_status FROM dispatch_offers d JOIN orders o ON o.id = d.order_id
          WHERE d.id = $1 AND d.rider_id = $2 FOR UPDATE OF d, o`, [offerId, riderId], c);
-      if (!off) throw new NotFoundException('Offer not found');
-      if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException('Offer expired');
+      if (!off) throw new NotFoundException('Yeh order ab maujood nahi.');
+      if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException('Yeh order ka waqt nikal gaya.');
 
       if (!accept) {
         await this.db.query(`UPDATE dispatch_offers SET status='declined', responded_at=NOW() WHERE id=$1`, [offerId], c);
         return { orderId: off.order_id, accepted: false };
       }
-      if (off.order_status !== 'ready_for_pickup') throw new ConflictException('Order no longer available');
+      if (off.order_status !== 'ready_for_pickup') throw new ConflictException('Yeh order ab kisi aur ko mil gaya.');
       await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
       await this.db.query(`UPDATE orders SET rider_id = $2 WHERE id = $1`, [off.order_id, riderId], c);
       await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);

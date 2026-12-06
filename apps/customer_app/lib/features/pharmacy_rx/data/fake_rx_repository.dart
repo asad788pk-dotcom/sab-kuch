@@ -32,6 +32,18 @@ class FakeRxRepository implements RxRepository {
   }
 
   @override
+  Future<List<RxSummary>> mine() async => [
+        for (final e in _started.entries)
+          RxSummary.fromJson({
+            'id': e.key,
+            'status': _acceptedId != null ? 'accepted' : 'quoted',
+            'created_at': e.value.toIso8601String(),
+            'address_text': 'Gulgasht Colony',
+            'quote_count': 3,
+          }),
+      ];
+
+  @override
   Future<String> accept(String quotationId, PaymentMethod method) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _acceptedId = quotationId;
