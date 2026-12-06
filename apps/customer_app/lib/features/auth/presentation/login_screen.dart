@@ -53,8 +53,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       });
 
   Future<void> _verify() => _run(() async {
-        final token = await ref.read(authRepositoryProvider).verifyOtp(_sentTo!, _code.text.trim());
-        await ref.read(sessionProvider.notifier).signIn(token, _sentTo!);
+        final t = await ref.read(authRepositoryProvider).verifyOtp(_sentTo!, _code.text.trim());
+        await ref.read(sessionProvider.notifier).signIn(t.access, _sentTo!, refreshToken: t.refresh);
       });
 
   @override

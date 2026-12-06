@@ -136,7 +136,7 @@ class RxRequest {
   final RxStatus status;
   final Extraction? extraction;
   final String? aiError;
-  /** How many pharmacies got this request (0 + expired = none nearby). */
+  /// How many pharmacies got this request (0 + expired = none nearby).
   final int sentToPharmacies;
   bool get notAPrescription => aiError == 'not_a_prescription';
   final DateTime? expiresAt;

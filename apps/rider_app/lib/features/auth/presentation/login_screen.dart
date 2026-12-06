@@ -86,8 +86,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   FilledButton(
                     onPressed: _busy ? null : () => _run(() async {
-                      final token = await _auth.verifyOtp(_sentTo!, _code.text.trim());
-                      await ref.read(sessionProvider.notifier).signIn(token, _sentTo!);
+                      final t = await _auth.verifyOtp(_sentTo!, _code.text.trim());
+                      await ref.read(sessionProvider.notifier).signIn(t.access, _sentTo!, refreshToken: t.refresh);
                     }),
                     child: const Text('Login'),
                   ),

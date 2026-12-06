@@ -21,6 +21,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
+  if (res.status === 401 && !DEMO && typeof window !== 'undefined') {
+    // Login expired: back to the login page instead of a red "Unauthorized".
+    setSession(null);
+    window.location.href = '/login/';
+  }
   if (!res.ok) throw new Error(body?.message ? String(body.message) : `HTTP ${res.status}`);
   return body as T;
 }

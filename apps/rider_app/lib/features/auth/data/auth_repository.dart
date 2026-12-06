@@ -13,13 +13,13 @@ class RiderAuth {
     return OtpSent.fromJson(r.data as Map);
   }
 
-  Future<String> verifyOtp(String phone, String code) async {
-    if (demoMode) return 'demo-token';
+  Future<AuthTokens> verifyOtp(String phone, String code) async {
+    if (demoMode) return const AuthTokens('demo-token', null);
     final r = await _api.dio.post('/auth/otp/verify', data: {'phone': phone, 'code': code});
     final m = r.data as Map;
     if ((m['user'] as Map?)?['riderId'] == null) {
       throw Exception('Yeh number rider ke tor par register nahi. SAB KUCH office se rabta karein.');
     }
-    return m['accessToken'] as String;
+    return AuthTokens.fromJson(m);
   }
 }

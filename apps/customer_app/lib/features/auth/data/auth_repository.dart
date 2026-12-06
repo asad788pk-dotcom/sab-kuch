@@ -4,8 +4,8 @@ abstract class AuthRepository {
   /// Sends a 6-digit SMS code. Returns the phone in +92 form and how long until a resend is allowed.
   Future<OtpSent> requestOtp(String phone);
 
-  /// Checks the code and returns the access token.
-  Future<String> verifyOtp(String phone, String code);
+  /// Checks the code and returns the access + refresh tokens.
+  Future<AuthTokens> verifyOtp(String phone, String code);
 }
 
 class ApiAuthRepository implements AuthRepository {
@@ -19,9 +19,9 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<String> verifyOtp(String phone, String code) async {
+  Future<AuthTokens> verifyOtp(String phone, String code) async {
     final r = await _api.dio.post('/auth/otp/verify', data: {'phone': phone, 'code': code});
-    return (r.data as Map)['accessToken'] as String;
+    return AuthTokens.fromJson(r.data as Map);
   }
 }
 
@@ -35,8 +35,8 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<String> verifyOtp(String phone, String code) async {
+  Future<AuthTokens> verifyOtp(String phone, String code) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    return 'demo-token';
+    return const AuthTokens('demo-token', null);
   }
 }

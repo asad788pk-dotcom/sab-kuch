@@ -11,9 +11,10 @@ import 'config.dart';
 
 /// Logged-in session. null = logged out.
 class Session {
-  const Session({required this.accessToken, required this.phone});
+  const Session({required this.accessToken, required this.phone, this.refreshToken});
   final String accessToken;
   final String phone;
+  final String? refreshToken;
 }
 
 class SessionNotifier extends StateNotifier<Session?> {
@@ -23,13 +24,36 @@ class SessionNotifier extends StateNotifier<Session?> {
   Future<void> restore() async {
     final t = await _store.read(key: 'access');
     final p = await _store.read(key: 'phone');
-    if (t != null && p != null) state = Session(accessToken: t, phone: p);
+    final r = await _store.read(key: 'refresh');
+    if (t != null && p != null) state = Session(accessToken: t, phone: p, refreshToken: r);
   }
 
-  Future<void> signIn(String token, String phone) async {
+  Future<void> signIn(String token, String phone, {String? refreshToken}) async {
     await _store.write(key: 'access', value: token);
     await _store.write(key: 'phone', value: phone);
-    state = Session(accessToken: token, phone: phone);
+    if (refreshToken != null) await _store.write(key: 'refresh', value: refreshToken);
+    state = Session(accessToken: token, phone: phone, refreshToken: refreshToken);
+  }
+
+  Future<String?>? _refreshing;
+
+  /// New access token from the stored refresh token (one call at a time). Logs out when that fails.
+  Future<String?> refresh() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+
+  Future<String?> _doRefresh() async {
+    final s = state;
+    final rt = s?.refreshToken;
+    if (s == null || rt == null) {
+      if (s != null) await signOut();
+      return null;
+    }
+    final t = await refreshTokens(apiBase, rt);
+    if (t == null) {
+      await signOut();
+      return null;
+    }
+    await signIn(t.access, s.phone, refreshToken: t.refresh);
+    return t.access;
   }
 
   Future<void> signOut() async {
@@ -45,6 +69,7 @@ final sessionProvider = StateNotifierProvider<SessionNotifier, Session?>(
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(
       baseUrl: apiBase,
       tokenProvider: () async => ref.read(sessionProvider)?.accessToken,
+      onUnauthorized: demoMode ? null : () => ref.read(sessionProvider.notifier).refresh(),
     ));
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) =>
