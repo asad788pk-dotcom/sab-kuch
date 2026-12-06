@@ -54,7 +54,7 @@ git checkout -q -f -B sabkuch FETCH_HEAD
 if errorlevel 1 goto failed
 echo.
 echo  Naya code aa gaya:
-git log -1 --format="    %%s  (%%cd)" --date=format:"%%d-%%m-%%Y %%H:%%M"
+git log -1 --format="    %%s  (%%cd)" --date=format-local:"%%d-%%m-%%Y %%H:%%M"
 echo.
 echo  Ab sirf badle hue hisse dobara ban rahe hain (pehli dafa se bohat kam waqt)...
 call "%HERE%\START.bat"
