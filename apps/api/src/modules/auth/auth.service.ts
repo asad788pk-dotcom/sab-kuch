@@ -124,7 +124,7 @@ export class AuthService {
       sub: u.id,
       role: u.role,
       cityId: u.city_id ?? undefined,
-      storeIds: staff.rows.map((r) => r.store_id),
+      storeIds: [...new Set(staff.rows.map((r) => r.store_id as string))],
       pharmacistStoreIds: staff.rows.filter((r) => r.role === 'pharmacist').map((r) => r.store_id),
       riderId: rider?.id,
     };

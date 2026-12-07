@@ -147,8 +147,10 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
           {rx.image_urls.length > 1 && rx.image_urls.map((_, i) => (
             <button key={i} onClick={() => setImg(i)} className={`h-11 rounded-xl border px-4 ${i === img ? 'border-brand font-semibold' : 'border-line bg-white'}`}>Photo {i + 1}</button>
           ))}
+          {rx.image_urls.length > 0 && <>
           <button onClick={() => setZoom((z) => !z)} className="h-11 rounded-xl border border-line bg-white px-4">{zoom ? 'Chhota' : 'Bara karein'}</button>
           <button onClick={() => setRotate((r) => (r + 90) % 360)} className="h-11 rounded-xl border border-line bg-white px-4">Ghumayein</button>
+          </>}
         </div>
         {rx.customer_note && <p className="mt-3 rounded-xl bg-white p-3 text-[15px]"><b>Customer ka note:</b> {rx.customer_note}</p>}
         {ex?.doctor_name && <p className="mt-2 text-sm text-black/55">AI ke mutabiq doctor: {ex.doctor_name} · likhai: {ex.legibility === 'clear' ? 'saaf' : ex.legibility === 'partial' ? 'thori saaf' : 'parhi nahi ja rahi'}</p>}

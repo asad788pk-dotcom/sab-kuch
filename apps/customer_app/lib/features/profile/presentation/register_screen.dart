@@ -58,7 +58,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             gender: _gender,
             address: (line: _home!.text, landmark: _landmark.text.trim(), lat: _home!.point.latitude, lng: _home!.point.longitude),
           );
-      ref.invalidate(meProvider);
+      ref.read(meProvider.notifier).set(me);
       final a = me.defaultAddress;
       if (a != null) ref.read(deliveryAddressProvider.notifier).state = PickedAddress(point: LatLng(a.lat, a.lng), text: a.text);
       if (!mounted) return;

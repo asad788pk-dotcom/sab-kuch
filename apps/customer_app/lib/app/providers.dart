@@ -99,8 +99,16 @@ final deliveryAddressProvider = StateProvider<PickedAddress?>((ref) => demoMode
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) =>
     demoMode ? FakeProfileRepository() : ApiProfileRepository(ref.watch(apiClientProvider)));
 
-/// GET /me for the logged-in customer (refetched after login/logout and after the profile is saved).
-final meProvider = FutureProvider<Me?>((ref) async {
-  if (ref.watch(sessionProvider) == null) return null;
-  return ref.watch(profileRepositoryProvider).me();
-});
+/// GET /me for the logged-in customer (refetched after login/logout; replaced directly after the profile is saved,
+/// so the router sees "registered" at once instead of the stale value during a refetch).
+class MeNotifier extends AsyncNotifier<Me?> {
+  @override
+  Future<Me?> build() async {
+    if (ref.watch(sessionProvider) == null) return null;
+    return ref.watch(profileRepositoryProvider).me();
+  }
+
+  void set(Me me) => state = AsyncData(me);
+}
+
+final meProvider = AsyncNotifierProvider<MeNotifier, Me?>(MeNotifier.new);

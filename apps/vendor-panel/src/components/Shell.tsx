@@ -1,5 +1,6 @@
 'use client';
 import { DEMO } from '@/lib/api';
+import { OpenSwitch } from './OpenSwitch';
 
 type Page = 'rx' | 'orders';
 const NAV: { label: string; page?: Page; href?: string; soon?: boolean }[] = [
@@ -19,6 +20,7 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
           <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
           <div className="text-sm text-white/70">Pharmacy partner panel</div>
         </div>
+        <OpenSwitch />
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
           {NAV.map((n) => {
             const active = n.page === page;

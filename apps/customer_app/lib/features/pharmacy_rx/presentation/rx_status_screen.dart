@@ -159,18 +159,18 @@ class _MedicineTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final low = m.confidence < 0.8;
+    final low = !m.typedByCustomer && m.confidence < 0.8;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(m.title, style: const TextStyle(fontWeight: FontWeight.w700))),
-            Text('${(m.confidence * 100).round()}%', style: const TextStyle(color: Colors.black54)),
+            if (!m.typedByCustomer) Text('${(m.confidence * 100).round()}%', style: const TextStyle(color: Colors.black54)),
           ]),
           if (m.howToTake.isNotEmpty) Text(m.howToTake, style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 6),
-          ClipRRect(
+          if (!m.typedByCustomer) const SizedBox(height: 6),
+          if (!m.typedByCustomer) ClipRRect(
             borderRadius: BorderRadius.circular(9),
             child: LinearProgressIndicator(
               value: m.confidence,

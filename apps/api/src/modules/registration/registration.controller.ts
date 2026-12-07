@@ -108,7 +108,7 @@ export class RegistrationController {
       `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, kyc_note, applied_at
        FROM riders WHERE user_id = $1`, [u.sub]);
     const stores = await this.db.query(
-      `SELECT s.id, s.store_name, s.address, s.is_verified, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical
+      `SELECT s.id, s.store_name, s.address, s.is_verified, s.is_open, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical
        FROM stores s JOIN verticals v ON v.id = s.vertical_id
        WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1 AND is_active)
        ORDER BY s.created_at`, [u.sub]);

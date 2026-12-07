@@ -110,7 +110,7 @@ export function RxWorkbench() {
                       {(r.distance_m / 1000).toFixed(1)} km · {r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}{r.kind && r.kind !== 'prescription' ? ` · ${kindLabel(r.kind)}` : ''}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {conf != null && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
+                      {conf != null && r.kind !== 'medicine_list' && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
                       {r.status === 'ocr_failed' && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Khud parhein</span>}
                       {r.ai_flags?.includes('not_a_prescription') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">AI: nuskha nahi laga</span>}
                       {r.ai_flags?.includes('controlled_substance') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">Controlled dawai</span>}

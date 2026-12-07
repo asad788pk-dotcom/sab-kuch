@@ -2,7 +2,7 @@
 import { api, DEMO } from './api';
 import { getSession } from './session';
 
-export interface MyStore { id: string; store_name: string; address: string; kyc_status: 'pending' | 'approved' | 'rejected'; kyc_note: string | null; vertical: string }
+export interface MyStore { id: string; store_name: string; address: string; is_open: boolean; kyc_status: 'pending' | 'approved' | 'rejected'; kyc_note: string | null; vertical: string }
 export interface Me { phone: string; full_name: string | null; cnic: string | null; role: string; stores: MyStore[] }
 
 export const getMe = () => api<Me>('/me');
