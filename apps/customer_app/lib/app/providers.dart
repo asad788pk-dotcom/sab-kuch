@@ -6,6 +6,7 @@ import '../features/addresses/domain/picked_address.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/orders/data/orders_repository.dart';
 import '../features/pharmacy_rx/data/fake_rx_repository.dart';
+import '../features/profile/data/profile_repository.dart';
 import '../features/pharmacy_rx/data/rx_repository.dart';
 import 'config.dart';
 
@@ -94,3 +95,12 @@ final ordersRepositoryProvider = Provider<OrdersRepository>((ref) =>
 final deliveryAddressProvider = StateProvider<PickedAddress?>((ref) => demoMode
     ? const PickedAddress(point: multanCentre, text: 'House 12, Street 4, Gulgasht Colony, Multan')
     : null);
+
+final profileRepositoryProvider = Provider<ProfileRepository>((ref) =>
+    demoMode ? FakeProfileRepository() : ApiProfileRepository(ref.watch(apiClientProvider)));
+
+/// GET /me for the logged-in customer (refetched after login/logout and after the profile is saved).
+final meProvider = FutureProvider<Me?>((ref) async {
+  if (ref.watch(sessionProvider) == null) return null;
+  return ref.watch(profileRepositoryProvider).me();
+});

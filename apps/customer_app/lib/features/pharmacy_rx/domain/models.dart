@@ -21,6 +21,27 @@ enum RxStatus {
   bool get isFinal => this == accepted || this == expired || this == cancelled;
 }
 
+/// How the customer asked for medicine.
+enum RxKind {
+  prescription('prescription', 'Nuskhay ki photo'),
+  medicineList('medicine_list', 'Dawai ke naam likhein'),
+  medicinePhoto('medicine_photo', 'Dabbe / pattay ki photo');
+
+  const RxKind(this.api, this.label);
+  final String api, label;
+
+  static RxKind parse(String? s) => values.firstWhere((k) => k.api == s, orElse: () => prescription);
+}
+
+/// One medicine the customer typed: name + how many.
+class TypedMedicine {
+  TypedMedicine(this.name, this.quantity, this.unit);
+  final String name;
+  final int quantity;
+  final String unit;
+  Map<String, dynamic> toJson() => {'name': name, 'quantity': quantity, 'unit': unit};
+}
+
 class ExtractedMedicine {
   ExtractedMedicine({
     required this.rawText,
@@ -32,6 +53,9 @@ class ExtractedMedicine {
     this.durationDays,
     required this.confidence,
     required this.controlledSuspected,
+    this.typedByCustomer = false,
+    this.quantity,
+    this.unit,
   });
 
   factory ExtractedMedicine.fromJson(Map<String, dynamic> j) => ExtractedMedicine(
@@ -44,6 +68,9 @@ class ExtractedMedicine {
         durationDays: _int(j['duration_days']),
         confidence: _num(j['confidence']),
         controlledSuspected: j['is_controlled_suspected'] == true,
+        typedByCustomer: j['source'] == 'customer_typed',
+        quantity: _int(j['quantity_suggested']),
+        unit: j['unit'] as String?,
       );
 
   final String rawText;
@@ -51,9 +78,12 @@ class ExtractedMedicine {
   final int? durationDays;
   final double confidence; // 0..1
   final bool controlledSuspected;
+  final bool typedByCustomer;
+  final int? quantity;
+  final String? unit;
 
   String get title => [brandName ?? genericName ?? rawText, if (strength != null) strength].join(' ');
-  String get howToTake => [
+  String get howToTake => typedByCustomer ? 'Aap ne likha: ${quantity ?? 1} ${unit ?? ''}'.trim() : [
         if (dose != null) dose,
         if (frequency != null) frequency,
         if (durationDays != null) '$durationDays din',
@@ -126,6 +156,7 @@ class RxRequest {
   RxRequest.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         status = RxStatus.parse(j['status'] as String),
+        kind = RxKind.parse(j['kind'] as String?),
         extraction = j['ai_extracted_data'] is Map ? Extraction.fromJson(Map<String, dynamic>.from(j['ai_extracted_data'] as Map)) : null,
         expiresAt = DateTime.tryParse('${j['expires_at']}')?.toLocal(),
         aiError = j['ai_error'] as String?,
@@ -134,6 +165,7 @@ class RxRequest {
 
   final String id;
   final RxStatus status;
+  final RxKind kind;
   final Extraction? extraction;
   final String? aiError;
   /// How many pharmacies got this request (0 + expired = none nearby).
@@ -148,6 +180,7 @@ class RxSummary {
   RxSummary.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         status = RxStatus.parse(j['status'] as String),
+        kind = RxKind.parse(j['kind'] as String?),
         createdAt = DateTime.tryParse('${j['created_at']}')?.toLocal(),
         address = j['address_text'] as String? ?? '',
         quoteCount = _int(j['quote_count']) ?? 0,
@@ -155,6 +188,7 @@ class RxSummary {
 
   final String id, address;
   final RxStatus status;
+  final RxKind kind;
   final DateTime? createdAt;
   final int quoteCount;
   final double? lowestTotal;

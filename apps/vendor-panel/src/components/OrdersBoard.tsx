@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { requireApprovedStore } from '@/lib/me';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { rupees } from '@/lib/rx';
@@ -16,8 +17,8 @@ export function OrdersBoard() {
 
   useEffect(() => {
     const s = getSession();
-    if (!s) window.location.href = '/login/';
-    setS(s);
+    if (!s) { window.location.href = '/login/'; return; }
+    requireApprovedStore().then((ok) => ok && setS(s));
   }, []);
 
   const load = useCallback(async () => {

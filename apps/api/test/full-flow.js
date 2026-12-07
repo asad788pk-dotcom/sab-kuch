@@ -145,7 +145,7 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   console.log('--- 7. Order by photo of the medicine pack');
   const pack = await call('POST', '/prescriptions', cust.accessToken, form({ kind: 'medicine_photo', lat: String(HOME.lat), lng: String(HOME.lng),
     addressText: HOME.addressLine, note: '2 pattay chahiye' }, [['images', packPhoto ?? PNG, 'pack.jpg', packPhoto ? 'image/jpeg' : 'image/png']]));
-  const packReq = await waitFor(() => ev.find((e) => e[0] === 'shop' && e[1] === 'rx.new_request' && e[2].requestId === pack.id), 60000);
+  const packReq = await waitFor(() => ev.find((e) => e[0] === 'shop' && e[1] === 'rx.new_request' && e[2].requestId === pack.id), 180000);
   ok('pack photo reached the pharmacy', !!packReq);
   const pv = await call('GET', `/pharmacy/${SHOP_ID}/rx-requests/${pack.id}`, shop.accessToken);
   const names = (pv.ai_extracted_data?.medicines ?? []).map((m) => [m.brand_name, m.strength].filter(Boolean).join(' '));
@@ -155,7 +155,7 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   console.log('--- 8. Order by prescription photo');
   const rx = await call('POST', '/prescriptions', cust.accessToken, form({ kind: 'prescription', lat: String(HOME.lat), lng: String(HOME.lng),
     addressText: HOME.addressLine }, [['images', rxPhoto ?? PNG, 'rx.jpg', rxPhoto ? 'image/jpeg' : 'image/png']]));
-  const rxReq = await waitFor(() => ev.find((e) => e[0] === 'shop' && e[1] === 'rx.new_request' && e[2].requestId === rx.id), 60000);
+  const rxReq = await waitFor(() => ev.find((e) => e[0] === 'shop' && e[1] === 'rx.new_request' && e[2].requestId === rx.id), 180000);
   ok('prescription reached the pharmacy', !!rxReq);
   const rv = await call('GET', `/pharmacy/${SHOP_ID}/rx-requests/${rx.id}`, shop.accessToken);
   const rnames = (rv.ai_extracted_data?.medicines ?? []).map((m) => `${m.brand_name ?? m.raw_text} ${m.strength ?? ''} (${Math.round(m.confidence * 100)}%)`);

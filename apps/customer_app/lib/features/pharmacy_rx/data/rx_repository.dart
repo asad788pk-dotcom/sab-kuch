@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -15,8 +16,10 @@ class RxPhoto {
 
 abstract class RxRepository {
   /// POST /prescriptions (multipart). Returns the new request id.
+  /// [kind] prescription / medicine_photo need photos; medicine_list needs [items].
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note});
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []});
 
   /// GET /prescriptions/:id with AI result and any pharmacy quotations.
   Future<RxRequest> get(String id);
@@ -34,8 +37,11 @@ class ApiRxRepository implements RxRepository {
 
   @override
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note}) async {
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []}) async {
     final form = FormData.fromMap({
+      'kind': kind.api,
+      if (items.isNotEmpty) 'items': jsonEncode([for (final i in items) i.toJson()]),
       'lat': '$lat',
       'lng': '$lng',
       'addressText': addressText,

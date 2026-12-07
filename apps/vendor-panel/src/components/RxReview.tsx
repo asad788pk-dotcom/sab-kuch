@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
-import { num, rupees, rxApi, rxName, type CatalogSuggestion, type RxDetail } from '@/lib/rx';
+import { kindLabel, num, rupees, rxApi, rxName, type CatalogSuggestion, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
 
@@ -32,7 +32,7 @@ function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = []): Line {
   return {
     key: `ai-${m.line_index}`, ai: m, decision: 'pending', editing: false,
     name: s ? s.name.replace(/\s+\d.*$/, '') : aiName, strength: m.strength ?? '',
-    quantity: m.quantity_suggested ?? 1, unitLabel: s?.label ?? m.dosage_form ?? 'piece',
+    quantity: m.quantity_suggested ?? 1, unitLabel: s?.label ?? m.unit ?? m.dosage_form ?? 'piece',
     unitPrice: s ? num(s.price) : 0, variantId: s?.variant_id ?? null,
     isSubstitute: sub, isAvailable: true, note: sub ? `${aiName} ki jagah` : '',
   };
@@ -116,9 +116,22 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       {/* Left: the customer's photo, as large as possible */}
       <div className="xl:sticky xl:top-6 xl:self-start">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-2xl font-extrabold tracking-tight">{rxName(rx.id)}</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">{rxName(rx.id, rx.kind)}</h2>
           <span className={`font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} minute baqi · {km.toFixed(1)} km</span>
         </div>
+        {rx.kind && rx.kind !== 'prescription' && (
+          <p className="mb-3 rounded-xl bg-warnbg p-3 text-[15px] text-warn">
+            <b>{kindLabel(rx.kind)}</b> · doctor ka nuskha nahi. Sirf woh dawaiyan dein jo baghair nuskhay di ja sakti hain; baqi ke liye customer se nuskha mangwayein.
+          </p>
+        )}
+        {rx.image_urls.length === 0 ? (
+          <div className="rounded-2xl border border-line bg-white p-4">
+            <div className="mb-2 font-semibold">Customer ki list</div>
+            <ol className="list-decimal space-y-1 pl-5 text-[17px]">
+              {(rx.customer_items ?? []).map((it, i) => <li key={i}><b>{it.name}</b> × {it.quantity} {it.unit ?? ''}</li>)}
+            </ol>
+          </div>
+        ) : (
         <div className="relative overflow-auto rounded-2xl border border-line bg-white" style={{ maxHeight: '70vh' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -129,6 +142,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
             style={{ width: zoom ? '180%' : undefined, transform: `rotate(${rotate}deg)` }}
           />
         </div>
+        )}
         <div className="mt-2 flex flex-wrap gap-2">
           {rx.image_urls.length > 1 && rx.image_urls.map((_, i) => (
             <button key={i} onClick={() => setImg(i)} className={`h-11 rounded-xl border px-4 ${i === img ? 'border-brand font-semibold' : 'border-line bg-white'}`}>Photo {i + 1}</button>
@@ -147,7 +161,8 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
             <b>AI yeh nuskha parh nahi saka.</b> Photo dekh kar dawaiyan khud "Dawai shamil karein" se likhein, ya chhor dein.
           </div>
         )}
-        {ex && <p className="mb-2 text-[15px] text-black/60">AI ne {ex.medicines.length} dawaiyan parhi. Har aik ko photo se mila kar <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
+        {ex && rx.kind === 'medicine_list' && !rx.image_urls.length && <p className="mb-2 text-[15px] text-black/60">Customer ne {ex.medicines.length} dawaiyan likhi. Har aik ka naam check kar ke <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
+        {ex && !(rx.kind === 'medicine_list' && !rx.image_urls.length) && <p className="mb-2 text-[15px] text-black/60">AI ne {ex.medicines.length} dawaiyan parhi. Har aik ko photo se mila kar <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
 
         <ol className="space-y-3">
           {lines.map((l, i) => (
@@ -214,11 +229,11 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
     <li className={`rounded-2xl border-2 bg-white p-4 ${border}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-sm text-black/50">{n}. {ai ? `AI ne parha: "${ai.raw_text}"` : 'Pharmacist ne shamil ki'}</div>
+          <div className="text-sm text-black/50">{n}. {ai ? (ai.source === 'customer_typed' ? `Customer ne likha: "${ai.raw_text}"` : `AI ne parha: "${ai.raw_text}"`) : 'Pharmacist ne shamil ki'}</div>
           <div className="text-lg font-bold">{l.name || 'Nayi dawai'} {l.strength}</div>
           {ai && <div className="text-[15px] text-black/60">{[ai.dose, ai.frequency, ai.duration_days ? `${ai.duration_days} din` : null].filter(Boolean).join(' · ')}</div>}
         </div>
-        {conf != null && (
+        {conf != null && ai?.source !== 'customer_typed' && (
           <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>
         )}
       </div>
@@ -227,7 +242,7 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
         <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">Yeh controlled dawai lagti hai. Qanoon ke mutabiq delivery par nahi di ja sakti: isay <b>Hatayein</b>.</p>
       )}
       {!controlled && ai?.needs_review && l.decision === 'pending' && (
-        <p className="mt-2 text-sm font-semibold text-warn">AI ko yaqeen kam hai. Photo se zaroor milayein.</p>
+        <p className="mt-2 text-sm font-semibold text-warn">{ai.source === 'customer_typed' ? 'Customer ne khud likha hai: naam aur taqat (mg) check karein.' : 'AI ko yaqeen kam hai. Photo se zaroor milayein.'}</p>
       )}
 
       {!showFields && l.decision !== 'rejected' && (

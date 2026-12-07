@@ -12,12 +12,14 @@ import '../features/pharmacy_rx/domain/models.dart';
 import '../features/pharmacy_rx/presentation/quotation_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_status_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_upload_screen.dart';
+import '../features/profile/presentation/register_screen.dart';
 import 'providers.dart';
 
 /// Rebuilds redirects whenever the session changes (login/logout).
 class _SessionListenable extends ChangeNotifier {
   _SessionListenable(Ref ref) {
     ref.listen(sessionProvider, (_, __) => notifyListeners());
+    ref.listen(meProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -30,12 +32,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       final atLogin = state.matchedLocation == '/login';
       if (!loggedIn && !atLogin) return '/login';
       if (loggedIn && atLogin) return '/';
+      // First login: the sign-up form comes before anything else.
+      final me = ref.read(meProvider).valueOrNull;
+      if (loggedIn && me != null && !me.isRegistered && state.matchedLocation != '/register' && state.matchedLocation != '/address') {
+        return '/register';
+      }
       return null;
     },
     routes: [
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
-      GoRoute(path: '/rx/new', builder: (_, __) => const RxUploadScreen()),
+      GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
+      GoRoute(path: '/profile', builder: (_, __) => const RegisterScreen()),
+      GoRoute(
+        path: '/rx/new',
+        builder: (_, s) => RxUploadScreen(initialKind: RxKind.parse(s.uri.queryParameters['kind'] ?? 'prescription')),
+      ),
       GoRoute(path: '/rx/:id', builder: (_, s) => RxStatusScreen(requestId: s.pathParameters['id']!)),
       GoRoute(path: '/quote', builder: (_, s) => QuotationScreen(quote: s.extra! as Quotation)),
       GoRoute(path: '/orders', builder: (_, __) => const MyOrdersScreen()),

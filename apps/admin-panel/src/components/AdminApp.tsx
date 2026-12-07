@@ -9,10 +9,15 @@ import { Riders } from './Riders';
 import { Payouts } from './Payouts';
 import { Zones } from './Zones';
 import { Audit } from './Audit';
+import { Applications } from './Applications';
+import { Customers } from './Customers';
+import { adminApi } from '@/lib/admin';
 
-export type Tab = 'dashboard' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
+export type Tab = 'dashboard' | 'applications' | 'customers' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal' },
+  { id: 'applications', label: 'Nayi darkhwastein' },
+  { id: 'customers', label: 'Customers' },
   { id: 'orders', label: 'Orders' },
   { id: 'verticals', label: 'Khaanay (on/off)' },
   { id: 'stores', label: 'Stores' },
@@ -26,6 +31,7 @@ const TABS: { id: Tab; label: string }[] = [
 export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
   const [s, setS] = useState<AdminSession | null>(null);
   const [tab, setTab] = useState<Tab>(initial);
+  const [pending, setPending] = useState(0);
 
   useEffect(() => {
     const ses = getSession();
@@ -33,6 +39,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
     setS(ses);
     const read = () => { const h = window.location.hash.slice(1) as Tab; if (TABS.some((t) => t.id === h)) setTab(h); };
     read();
+    adminApi.applications().then((a) => setPending(a.riders.length + a.stores.length)).catch(() => {});
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
@@ -52,6 +59,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
             <button key={t.id} onClick={() => go(t.id)}
               className={`shrink-0 rounded-xl px-3 py-2.5 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
               {t.label}
+              {t.id === 'applications' && pending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{pending}</span>}
             </button>
           ))}
         </nav>
@@ -63,6 +71,8 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
       </aside>
       <main className="min-w-0 p-4 md:p-6">
         {tab === 'dashboard' && <Dashboard city={s.cityId} go={go} />}
+        {tab === 'applications' && <Applications onCount={setPending} />}
+        {tab === 'customers' && <Customers city={s.cityId} />}
         {tab === 'orders' && <Orders city={s.cityId} />}
         {tab === 'verticals' && <Verticals city={s.cityId} />}
         {tab === 'stores' && <Stores city={s.cityId} />}

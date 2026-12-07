@@ -55,13 +55,17 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
   Widget build(BuildContext context) {
     final rx = _rx;
     return Scaffold(
-      appBar: AppBar(title: const Text('Aap ka nuskha')),
+      appBar: AppBar(title: Text(switch (rx?.kind) {
+        RxKind.medicineList => 'Aap ki dawai list',
+        RxKind.medicinePhoto => 'Dawai ki photo',
+        _ => 'Aap ka nuskha',
+      })),
       body: rx == null
           ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-                _Timeline(status: rx.status, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null),
+                _Timeline(status: rx.status, kind: rx.kind, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null),
                 if (rx.notAPrescription && rx.status != RxStatus.expired)
                   const _Banner(
                     color: SkColors.warn,
@@ -70,7 +74,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                 else if (!rx.status.isFinal && rx.quotations.isEmpty && (rx.status == RxStatus.ocrFailed || (rx.aiError != null && rx.extraction == null)))
                   const _Banner(
                     color: SkColors.warn,
-                    text: 'AI nuskha saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
+                    text: 'AI photo saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
                   ),
                 if (rx.status == RxStatus.expired && rx.sentToPharmacies == 0)
                   const _Banner(color: Colors.black54, text: 'Aap ke pate ke qareeb (5 km) abhi koi khuli pharmacy nahi mili. Pata check karein ya thori der baad dobara bhejein.')
@@ -84,7 +88,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                 ],
                 if (rx.extraction != null) ...[
                   const SizedBox(height: 16),
-                  Text('AI ne yeh dawaiyan parhi', style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+                  Text(rx.kind == RxKind.medicineList ? 'Aap ki list' : 'AI ne yeh dawaiyan parhi', style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
                   if (rx.extraction!.doctorName != null) Text(rx.extraction!.doctorName!, style: const TextStyle(color: Colors.black54)),
                   for (final m in rx.extraction!.medicines) _MedicineTile(m: m),
                   const Padding(
@@ -99,8 +103,9 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
 }
 
 class _Timeline extends StatelessWidget {
-  const _Timeline({required this.status, required this.quotes, this.aiFailed = false});
+  const _Timeline({required this.status, required this.quotes, this.kind = RxKind.prescription, this.aiFailed = false});
   final RxStatus status;
+  final RxKind kind;
   final int quotes;
   final bool aiFailed;
 
@@ -112,9 +117,12 @@ class _Timeline extends StatelessWidget {
       RxStatus.broadcasted => 3,
       _ => 4,
     };
+    final what = kind == RxKind.medicinePhoto ? 'dawai ka naam' : 'nuskha';
     final labels = [
-      'Photo mil gayi',
-      stage <= 1 ? 'AI nuskha parh raha hai' : (aiFailed ? 'AI parh nahi saka, pharmacist khud parhega' : 'AI ne nuskha parh liya'),
+      kind == RxKind.medicineList ? 'List mil gayi' : 'Photo mil gayi',
+      kind == RxKind.medicineList
+          ? 'Aap ne khud likha, AI ki zaroorat nahi'
+          : stage <= 1 ? 'AI $what parh raha hai' : (aiFailed ? 'AI parh nahi saka, pharmacist khud parhega' : 'AI ne $what parh liya'),
       'Qareeb ki pharmacies ko bheja',
       'Qeematein aa gayin',
     ];

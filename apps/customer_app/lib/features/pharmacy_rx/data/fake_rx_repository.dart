@@ -9,7 +9,8 @@ class FakeRxRepository implements RxRepository {
 
   @override
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note}) async {
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     final id = 'demo-${DateTime.now().millisecondsSinceEpoch}';
     _started[id] = DateTime.now();

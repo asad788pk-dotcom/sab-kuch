@@ -3,9 +3,12 @@ import { api, DEMO } from './api';
 import * as demo from './demo-data';
 
 /** Row of GET /pharmacy/:storeId/rx-requests */
+export type RxKind = 'prescription' | 'medicine_list' | 'medicine_photo';
+
 export interface InboxRow {
   id: string;
   status: string;
+  kind?: RxKind;
   ai_flags: string[] | null;
   ai_overall_confidence: string | number | null;
   expires_at: string;
@@ -29,6 +32,8 @@ export interface CatalogSuggestion {
 export interface RxDetail {
   id: string;
   status: string;
+  kind?: RxKind;
+  customer_items?: { name: string; quantity: number; unit?: string }[] | null;
   image_urls: string[];
   ai_extracted_data: PrescriptionExtraction | null;
   ai_flags: string[] | null;
@@ -68,7 +73,12 @@ export const rxApi = {
 };
 
 /** Short, readable name for a request (UUIDs are too long to say on the phone). */
-export const rxName = (id: string) => (id.length > 20 ? 'Nuskha #' + id.slice(0, 6).toUpperCase() : id);
+export const rxName = (id: string, kind?: RxKind) =>
+  (id.length > 20 ? (kind === 'medicine_list' ? 'List #' : kind === 'medicine_photo' ? 'Dabba #' : 'Nuskha #') + id.slice(0, 6).toUpperCase() : id);
+
+/** What the customer sent, in plain words. */
+export const kindLabel = (k?: RxKind) =>
+  k === 'medicine_list' ? 'Customer ne dawaiyan khud likhi' : k === 'medicine_photo' ? 'Dawai ke dabbe/pattay ki photo' : 'Doctor ka nuskha';
 
 export const rupees = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-PK');
 export const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);

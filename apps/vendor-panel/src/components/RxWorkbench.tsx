@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO } from '@/lib/api';
+import { requireApprovedStore } from '@/lib/me';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
-import { num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
+import { kindLabel, num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
 import { Shell } from './Shell';
 import { RxReview } from './RxReview';
 
@@ -23,9 +24,12 @@ export function RxWorkbench() {
 
   useEffect(() => {
     const s = getSession();
-    if (!s && !DEMO) window.location.href = './login/';
-    setS(s);
-    setReady(true);
+    if (!s && !DEMO) { window.location.href = './login/'; return; }
+    requireApprovedStore().then((ok) => {
+      if (!ok) return;
+      setS(s);
+      setReady(true);
+    });
   }, []);
 
   const load = useCallback(async () => {
@@ -99,11 +103,11 @@ export function RxWorkbench() {
                     className={`w-full rounded-2xl border p-3 text-left transition ${selected === r.id ? 'border-brand bg-brand/5 ring-2 ring-brand' : 'border-line hover:border-black/30'}`}
                   >
                     <div className="flex items-center justify-between">
-                      <b>{rxName(r.id)}</b>
+                      <b>{rxName(r.id, r.kind)}</b>
                       <span className={`text-sm font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} min baqi</span>
                     </div>
                     <div className="mt-1 text-sm text-black/60">
-                      {(r.distance_m / 1000).toFixed(1)} km · {r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}
+                      {(r.distance_m / 1000).toFixed(1)} km · {r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}{r.kind && r.kind !== 'prescription' ? ` · ${kindLabel(r.kind)}` : ''}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {conf != null && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}

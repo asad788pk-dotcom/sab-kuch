@@ -101,7 +101,7 @@ const Output = z.object({
 @Injectable()
 export class GeminiOcrService {
   private log = new Logger(GeminiOcrService.name);
-  private ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+  private ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY, httpOptions: { timeout: 45_000 } });
 
   constructor(private storage: StorageService, private db: DatabaseService) {}
 
@@ -117,9 +117,10 @@ export class GeminiOcrService {
         return await this.extractWith(model, images, mode);
       } catch (e: any) {
         lastErr = e;
-        // Only move to the next model when this model is unknown / not open to this key.
+        // Move to the next model when this one is unknown / closed to this key, or busy right now
+        // (Google answers 503 "high demand" at peak times; a sibling model usually still answers).
         const msg = String(e?.message ?? e);
-        if (!/\b(404|403)\b|NOT_FOUND|PERMISSION_DENIED|not found|not supported|no longer available/i.test(msg)) throw e;
+        if (!/\b(404|403|429|500|503|504)\b|NOT_FOUND|PERMISSION_DENIED|UNAVAILABLE|DEADLINE_EXCEEDED|RESOURCE_EXHAUSTED|overloaded|high demand|not found|not supported|no longer available/i.test(msg)) throw e;
         this.log.warn(`Gemini model ${model} not usable (${msg.slice(0, 120)}); trying next`);
       }
     }
@@ -130,7 +131,10 @@ export class GeminiOcrService {
     const ask = mode === 'pack'
       ? 'These photos show medicine packs the customer wants. List each different medicine and return the JSON.'
       : 'Read this prescription (all pages above belong to one prescription) and return the JSON.';
-    const res = await this.ai.models.generateContent({
+    // A stuck call must not keep the customer waiting: give up after 50 s and try the next model.
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('503 UNAVAILABLE: Gemini did not answer in 50 s')), 50_000); });
+    const res = await Promise.race([timeout, this.ai.models.generateContent({
       model,
       contents: [{
         role: 'user',
@@ -145,7 +149,7 @@ export class GeminiOcrService {
         responseSchema: RESPONSE_SCHEMA,
         temperature: 0,
       },
-    });
+    })]).finally(() => clearTimeout(timer));
 
     const parsed = Output.parse(JSON.parse(res.text ?? '{}'));
     return { model, extraction: await this.normalise(parsed, mode) };

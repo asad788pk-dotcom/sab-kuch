@@ -43,6 +43,22 @@ export interface PayoutRow {
   commission: string | number; net_amount: string | number; status: string; method: string | null; account_number: string | null; transfer_ref: string | null;
 }
 
+export interface RiderApplication {
+  id: string; kind: 'rider'; full_name: string | null; phone: string; cnic: string | null; emergency_phone: string | null; vehicle_type: string;
+  vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
+}
+export interface StoreApplication {
+  id: string; kind: 'store'; store_name: string; address: string; store_phone: string | null; license_or_reg_no: string | null; license_expiry: string | null;
+  is_24_hours: boolean; has_own_riders: boolean; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
+  lat: number; lng: number; owner_name: string | null; owner_phone: string; owner_cnic: string | null; vertical: string;
+  pharmacists: { name: string | null; phone: string; reg_no: string }[] | null;
+}
+export interface Applications { riders: RiderApplication[]; stores: StoreApplication[] }
+export interface CustomerRow {
+  id: string; full_name: string | null; phone: string; email: string | null; registered_at: string | null; created_at: string; last_login_at: string | null;
+  address: string | null; orders: number; delivered: number; requests: number;
+}
+
 const c = (cityId: number) => `/admin/cities/${cityId}`;
 
 const qs = (o: Record<string, string | undefined>) => {
@@ -50,7 +66,26 @@ const qs = (o: Record<string, string | undefined>) => {
   return e.length ? '?' + e.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&') : '';
 };
 
+const DEMO_APPS: Applications = {
+  riders: [{ id: 'r-demo', kind: 'rider', full_name: 'Imran Ali', phone: '+923021234567', cnic: '36302-1234567-1', emergency_phone: '+923111234567',
+    vehicle_type: 'motorbike', vehicle_reg_no: 'MNM-22-1187', driving_license_no: 'MLT-445566', doc_urls: [], kyc_status: 'pending', kyc_note: null,
+    applied_at: new Date().toISOString() }],
+  stores: [{ id: 's-demo', kind: 'store', store_name: 'Al-Shifa Pharmacy', address: 'Shop 7, Chowk Kumharanwala, Multan', store_phone: null,
+    license_or_reg_no: 'DSL-MLT-2291', license_expiry: '2027-12-31', is_24_hours: false, has_own_riders: false, doc_urls: [], kyc_status: 'pending',
+    kyc_note: null, applied_at: new Date().toISOString(), lat: 30.2235, lng: 71.479, owner_name: 'Dr. Naveed Ahmed', owner_phone: '+923031234567',
+    owner_cnic: '36302-1234567-1', vertical: 'Pharmacy', pharmacists: [{ name: 'Dr. Naveed Ahmed', phone: '+923031234567', reg_no: 'PPC-55123' }] }],
+};
+
 export const adminApi = {
+  applications: (status = 'pending'): Promise<Applications> =>
+    DEMO ? Promise.resolve(status === 'pending' ? DEMO_APPS : { riders: [], stores: [] }) : api(`/admin/applications?status=${status}`),
+  decide: (kind: 'rider' | 'store', id: string, approve: boolean, note?: string) =>
+    DEMO ? Promise.resolve(DEMO_APPS[kind === 'rider' ? 'riders' : 'stores'].splice(0)) :
+      api(`/admin/applications/${kind}/${id}/decision`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
+  customers: (city: number, q?: string): Promise<CustomerRow[]> =>
+    DEMO ? Promise.resolve([]) : api(`${c(city)}/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  addRider: (b: Record<string, unknown>) => (DEMO ? Promise.resolve({}) : api('/admin/riders', { method: 'POST', body: JSON.stringify(b) })),
+  addStore: (b: Record<string, unknown>) => (DEMO ? Promise.resolve({}) : api('/admin/stores', { method: 'POST', body: JSON.stringify(b) })),
   zones: (city: number): Promise<ZoneRow[]> => (DEMO ? demo.zones() : api(`${c(city)}/zones`)),
   createZone: (city: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.createZone(z) : api(`${c(city)}/zones`, { method: 'POST', body: JSON.stringify(z) })),
   updateZone: (id: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.updateZone(id, z) : api(`/admin/zones/${id}`, { method: 'PATCH', body: JSON.stringify(z) })),

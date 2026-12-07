@@ -5,7 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../orders/presentation/my_orders_screen.dart' show myOpenRxProvider;
-import '../../pharmacy_rx/domain/models.dart' show RxStatus;
+import 'package:latlong2/latlong.dart';
+
+import '../../addresses/domain/picked_address.dart';
+import '../../pharmacy_rx/domain/models.dart' show RxKind, RxStatus;
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -15,6 +18,12 @@ class HomeScreen extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final phone = ref.watch(sessionProvider)?.phone ?? '';
     final openRx = ref.watch(myOpenRxProvider).valueOrNull ?? const [];
+    final me = ref.watch(meProvider).valueOrNull;
+    // The saved home address is the delivery address until the customer picks another on the map.
+    final home = me?.defaultAddress;
+    if (home != null && ref.read(deliveryAddressProvider) == null) {
+      Future.microtask(() => ref.read(deliveryAddressProvider.notifier).state ??= PickedAddress(point: LatLng(home.lat, home.lng), text: home.text));
+    }
     // Later these come from GET /cities/:id/verticals so the admin switch decides.
     const verticals = [
       ('Pharmacy', Color(0xFFE8461E), true),
@@ -24,8 +33,13 @@ class HomeScreen extends ConsumerWidget {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Assalam o Alaikum'),
+        title: Text(me?.firstName.isNotEmpty == true ? 'Assalam o Alaikum, ${me!.firstName}' : 'Assalam o Alaikum'),
         actions: [
+          IconButton(
+            tooltip: 'Mera profile',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => context.push('/profile'),
+          ),
           IconButton(
             tooltip: 'Mere orders',
             icon: const Icon(Icons.receipt_long_outlined),
@@ -45,16 +59,28 @@ class HomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: SkColors.brand, borderRadius: BorderRadius.circular(18)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Nuskha upload karein', style: t.titleLarge!.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+            Text('Dawai mangwayein', style: t.titleLarge!.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text('Photo bhejein, qareeb ki pharmacies apni qeemat bhejengi', style: TextStyle(color: Colors.white)),
+            const Text('Qareeb ki pharmacies apni qeemat bhejengi, aap sasti chunein', style: TextStyle(color: Colors.white)),
             const SizedBox(height: 14),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: SkColors.brand),
-              onPressed: () => context.push('/rx/new'),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Prescription upload'),
-            ),
+            for (final (kind, icon) in const [
+              (RxKind.prescription, Icons.receipt_long_outlined),
+              (RxKind.medicineList, Icons.edit_note),
+              (RxKind.medicinePhoto, Icons.medication_outlined),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white, foregroundColor: SkColors.brand, alignment: Alignment.centerLeft),
+                    onPressed: () => context.push('/rx/new?kind=${kind.api}'),
+                    icon: Icon(icon),
+                    label: Text(kind.label),
+                  ),
+                ),
+              ),
           ]),
         ),
         // A nuskha sent earlier is easy to find again: prices waiting = green card on top.
