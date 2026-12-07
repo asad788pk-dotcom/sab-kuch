@@ -59,6 +59,26 @@ export interface CustomerRow {
   address: string | null; orders: number; delivered: number; requests: number;
 }
 
+export interface PersonRow {
+  id: string; full_name: string | null; phone: string; cnic: string | null; role: string; is_active: boolean; registered_at: string | null;
+  created_at: string; rider_status: string | null; stores: string | null;
+}
+export interface AddressRow { id: string; label: string; address_line: string; landmark: string | null; is_default: boolean; lat: number; lng: number }
+export interface PersonRider {
+  id: string; vehicle_type: string; vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; is_verified: boolean;
+  kyc_status: string; kyc_note: string | null; cod_limit: number;
+}
+export interface PersonStore {
+  id: string; store_name: string; license_or_reg_no: string | null; license_expiry: string | null; store_phone: string | null; address: string;
+  is_24_hours: boolean; has_own_riders: boolean; is_open: boolean; is_verified: boolean; kyc_status: string; kyc_note: string | null;
+  doc_urls: string[]; service_radius_m: number; lat: number; lng: number;
+}
+export interface Person {
+  id: string; phone: string; full_name: string | null; email: string | null; role: string; cnic: string | null; alt_phone: string | null;
+  gender: string | null; is_active: boolean; registered_at: string | null; created_at: string; last_login_at: string | null;
+  addresses: AddressRow[]; rider: PersonRider | null; stores: PersonStore[];
+}
+
 const c = (cityId: number) => `/admin/cities/${cityId}`;
 
 const qs = (o: Record<string, string | undefined>) => {
@@ -84,8 +104,20 @@ export const adminApi = {
       api(`/admin/applications/${kind}/${id}/decision`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
   customers: (city: number, q?: string): Promise<CustomerRow[]> =>
     DEMO ? Promise.resolve([]) : api(`${c(city)}/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  addRider: (b: Record<string, unknown>) => (DEMO ? Promise.resolve({}) : api('/admin/riders', { method: 'POST', body: JSON.stringify(b) })),
-  addStore: (b: Record<string, unknown>) => (DEMO ? Promise.resolve({}) : api('/admin/stores', { method: 'POST', body: JSON.stringify(b) })),
+  addRider: (b: Record<string, unknown>): Promise<{ riderId: string; userId: string }> => (DEMO ? Promise.resolve({ riderId: 'demo', userId: 'demo' }) : api('/admin/riders', { method: 'POST', body: JSON.stringify(b) })),
+  addStore: (b: Record<string, unknown>): Promise<{ storeId: string; ownerUserId: string }> => (DEMO ? Promise.resolve({ storeId: 'demo', ownerUserId: 'demo' }) : api('/admin/stores', { method: 'POST', body: JSON.stringify(b) })),
+  addCustomer: (b: Record<string, unknown>): Promise<{ userId: string }> =>
+    DEMO ? Promise.resolve({ userId: 'demo' }) : api('/admin/customers', { method: 'POST', body: JSON.stringify(b) }),
+  people: (q?: string, role?: string): Promise<PersonRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/people${qs({ q, role })}`)),
+  person: (id: string): Promise<Person> => api(`/admin/users/${id}`),
+  editPerson: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  editRider: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/riders/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  editStore: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/stores/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  uploadDocs: (kind: 'riders' | 'stores', id: string, files: File[]): Promise<Person> => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('docs', f));
+    return api(`/admin/${kind}/${id}/docs`, { method: 'POST', body: fd });
+  },
   zones: (city: number): Promise<ZoneRow[]> => (DEMO ? demo.zones() : api(`${c(city)}/zones`)),
   createZone: (city: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.createZone(z) : api(`${c(city)}/zones`, { method: 'POST', body: JSON.stringify(z) })),
   updateZone: (id: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.updateZone(id, z) : api(`/admin/zones/${id}`, { method: 'PATCH', body: JSON.stringify(z) })),

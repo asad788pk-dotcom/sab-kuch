@@ -90,7 +90,7 @@ export function Applications({ onCount }: { onCount?: (n: number) => void }) {
 
 type Decide = (kind: 'rider' | 'store', id: string, name: string, approve: boolean) => void;
 
-function Docs({ urls }: { urls: string[] }) {
+export function Docs({ urls }: { urls: string[] }) {
   if (!urls.length) return <span className="text-sm text-black/45">Koi document nahi lagaya</span>;
   return <span className="flex flex-wrap gap-2">{urls.map((u, i) => <a key={i} href={fileUrl(u)} target="_blank" rel="noreferrer" className="rounded-lg border border-line px-2 py-1 text-sm underline">Document {i + 1}</a>)}</span>;
 }
@@ -147,42 +147,114 @@ function RiderCard({ r, decide }: { r: RiderApplication; decide: Decide }) {
   );
 }
 
-const AREAS: [string, number, number][] = [
+export const AREAS: [string, number, number][] = [
   ['Gulgasht Colony', 30.2170, 71.4830], ['Bosan Road', 30.2280, 71.4890], ['Shah Rukn-e-Alam Colony', 30.2050, 71.4950],
   ['Nishtar Road', 30.2040, 71.4470], ['Ghanta Ghar', 30.1975, 71.4690], ['Cantt', 30.1830, 71.4400], ['Mumtazabad', 30.1680, 71.4930],
   ['New Multan', 30.2140, 71.4560], ['Model Town', 30.2240, 71.4700], ['BZU / Zakariya Town', 30.2600, 71.5110],
 ];
 
-function AddForm({ kind, done }: { kind: 'rider' | 'store'; done: (msg: string) => void }) {
-  const [f, setF] = useState<Record<string, string | boolean>>(kind === 'rider'
-    ? { phone: '', fullName: '', cnic: '', vehicleType: 'motorbike', vehicleRegNo: '', drivingLicenseNo: '', emergencyPhone: '' }
-    : { ownerPhone: '', ownerName: '', ownerCnic: '', storeName: '', licenseNo: '', address: '', lat: '', lng: '', pharmacistRegNo: '', ownerIsPharmacist: true, pharmacistName: '', pharmacistPhone: '', is24Hours: false });
+type Kind = 'customer' | 'rider' | 'store';
+type Fields = Record<string, string | boolean>;
+const START: Record<Kind, Fields> = {
+  customer: { phone: '', fullName: '', email: '', gender: '', altPhone: '', addressLine: '', landmark: '', lat: '', lng: '' },
+  rider: { phone: '', fullName: '', cnic: '', vehicleType: 'motorbike', vehicleRegNo: '', drivingLicenseNo: '', emergencyPhone: '' },
+  store: { ownerPhone: '', ownerName: '', ownerCnic: '', storeName: '', licenseNo: '', address: '', lat: '', lng: '', pharmacistRegNo: '',
+    ownerIsPharmacist: true, pharmacistName: '', pharmacistPhone: '', is24Hours: false },
+};
+
+/** Map location: pick a Multan area, type lat/lng, or use this device's GPS (when the admin is at the shop / house). */
+export function LocationPicker({ lat, lng, set }: { lat: string; lng: string; set: (lat: string, lng: string) => void }) {
+  const [gpsMsg, setGpsMsg] = useState<string | null>(null);
+  function gps() {
+    if (!navigator.geolocation) { setGpsMsg('Is computer par GPS nahi.'); return; }
+    setGpsMsg('Jagah dhoondh rahe hain…');
+    navigator.geolocation.getCurrentPosition(
+      (p) => { set(p.coords.latitude.toFixed(6), p.coords.longitude.toFixed(6)); setGpsMsg('GPS se jagah lag gayi.'); },
+      () => setGpsMsg('GPS ki ijazat nahi mili. Ilaqa chunein ya lat/lng likhein.'), { enableHighAccuracy: true, timeout: 15000 });
+  }
+  return (
+    <div className="rounded-xl border border-line p-3 md:col-span-2">
+      <div className="text-sm font-semibold">Naqshay par jagah *</div>
+      <div className="mt-2 grid gap-2 md:grid-cols-[1fr_140px_140px_auto]">
+        <select aria-label="Ilaqa" value="" onChange={(e) => { const a = AREAS[Number(e.target.value)]; if (a) set(String(a[1]), String(a[2])); }}
+          className="h-10 rounded-xl border border-line px-2">
+          <option value="">Ilaqa chunein…</option>
+          {AREAS.map((a, i) => <option key={a[0]} value={i}>{a[0]}</option>)}
+        </select>
+        <input aria-label="Latitude" value={lat} onChange={(e) => set(e.target.value, lng)} placeholder="30.2170" className="h-10 rounded-xl border border-line px-3" />
+        <input aria-label="Longitude" value={lng} onChange={(e) => set(lat, e.target.value)} placeholder="71.4830" className="h-10 rounded-xl border border-line px-3" />
+        <button type="button" onClick={gps} className="h-10 rounded-xl border border-line px-3 text-sm font-semibold">📍 GPS</button>
+      </div>
+      {lat && lng && <a className="mt-2 inline-block text-sm underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${lat},${lng}`}>Naqshay par dekhein</a>}
+      {gpsMsg && <span className="ml-3 text-sm text-black/60">{gpsMsg}</span>}
+    </div>
+  );
+}
+
+/**
+ * Admin registers a customer, a rider or a pharmacy directly (approved at once), optionally with documents.
+ * `done` gets a message and the new person's user id so the caller can open their record.
+ */
+export function AddForm({ kind, done }: { kind: Kind; done: (msg: string, userId?: string) => void }) {
+  const [f, setF] = useState<Fields>(START[kind]);
+  const [files, setFiles] = useState<File[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { setF(START[kind]); setFiles([]); setErr(null); }, [kind]);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value }));
   const input = (k: string, label: string, ph = '') => (
     <label className="block text-sm font-semibold">{label}
-      <input value={String(f[k] ?? '')} onChange={set(k)} placeholder={ph} className="mt-1 h-10 w-full rounded-xl border border-line px-3 font-normal" />
+      <input aria-label={label} value={String(f[k] ?? '')} onChange={set(k)} placeholder={ph} className="mt-1 h-10 w-full rounded-xl border border-line px-3 font-normal" />
     </label>
   );
+  const loc = <LocationPicker lat={String(f.lat)} lng={String(f.lng)} set={(lat, lng) => setF((x) => ({ ...x, lat, lng }))} />;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
-      const body = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
-      if (kind === 'rider') await adminApi.addRider(body); else await adminApi.addStore({ ...body, lat: Number(f.lat), lng: Number(f.lng) });
-      done(kind === 'rider' ? `Rider ${f.fullName} add ho gaya. Woh apne number se rider app mein login kar sakta hai.`
-        : `${f.storeName} add ho gayi. Malik apne number se pharmacy panel mein login kar sakta hai.`);
+      const body: Record<string, unknown> = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
+      let userId: string | undefined; let msg: string;
+      if (kind === 'customer') {
+        const { addressLine, landmark, lat, lng, ...rest } = body;
+        if (addressLine && !(lat && lng)) throw new Error('Pate ke saath naqshay par jagah bhi chunein.');
+        const r = await adminApi.addCustomer({ ...rest, ...(addressLine ? { address: { addressLine, landmark, lat: Number(lat), lng: Number(lng) } } : {}) });
+        userId = r.userId;
+        msg = `Customer ${f.fullName} register ho gaya. Woh apne number se customer app mein login kar sakta hai.`;
+      } else if (kind === 'rider') {
+        const r = await adminApi.addRider(body);
+        userId = r.userId;
+        if (files.length) await adminApi.uploadDocs('riders', r.riderId, files);
+        msg = `Rider ${f.fullName} add aur manzoor ho gaya${files.length ? `, ${files.length} document lag gaye` : ''}. Woh apne number se rider app mein login kar sakta hai.`;
+      } else {
+        if (!f.lat || !f.lng) throw new Error('Naqshay par pharmacy ki jagah chunein.');
+        const r = await adminApi.addStore({ ...body, lat: Number(f.lat), lng: Number(f.lng) });
+        userId = r.ownerUserId;
+        if (files.length) await adminApi.uploadDocs('stores', r.storeId, files);
+        msg = `${f.storeName} add aur manzoor ho gayi${files.length ? `, ${files.length} document lag gaye` : ''}. Malik apne number se pharmacy panel mein login kar sakta hai.`;
+      }
+      done(msg, userId);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
+  const title = kind === 'customer' ? 'Naya customer' : kind === 'rider' ? 'Naya rider (foran manzoor)' : 'Nayi pharmacy (foran manzoor)';
   return (
-    <Panel title={kind === 'rider' ? 'Naya rider (foran manzoor)' : 'Nayi pharmacy (foran manzoor)'}>
+    <Panel title={title}>
       <form onSubmit={save} className="grid gap-3 md:grid-cols-2">
-        {kind === 'rider' ? <>
+        {kind === 'customer' ? <>
+          {input('phone', 'Mobile *', '03xx xxxxxxx')}{input('fullName', 'Poora naam *')}
+          {input('email', 'Email')}
+          <label className="block text-sm font-semibold">Jins
+            <select aria-label="Jins" value={String(f.gender)} onChange={set('gender')} className="mt-1 h-10 w-full rounded-xl border border-line px-2 font-normal">
+              <option value="">—</option><option value="male">Mard</option><option value="female">Aurat</option><option value="other">Other</option>
+            </select>
+          </label>
+          {input('altPhone', 'Doosra number')}
+          {input('addressLine', 'Ghar no., gali, mohalla', 'H# 12, Gali 4, Gulgasht')}{input('landmark', 'Nishani', 'Masjid ke saath')}
+          {loc}
+        </> : kind === 'rider' ? <>
           {input('phone', 'Mobile *', '03xx xxxxxxx')}{input('fullName', 'Poora naam *')}{input('cnic', 'CNIC *', '36302-1234567-1')}
           <label className="block text-sm font-semibold">Sawari
-            <select value={String(f.vehicleType)} onChange={set('vehicleType')} className="mt-1 h-10 w-full rounded-xl border border-line px-2 font-normal">
+            <select aria-label="Sawari" value={String(f.vehicleType)} onChange={set('vehicleType')} className="mt-1 h-10 w-full rounded-xl border border-line px-2 font-normal">
               <option value="motorbike">Motorbike</option><option value="bicycle">Cycle</option><option value="car">Gaari</option>
             </select>
           </label>
@@ -190,19 +262,21 @@ function AddForm({ kind, done }: { kind: 'rider' | 'store'; done: (msg: string) 
         </> : <>
           {input('storeName', 'Pharmacy ka naam *')}{input('licenseNo', 'Drug Sale License *')}
           {input('ownerPhone', 'Malik ka mobile *', '03xx xxxxxxx')}{input('ownerName', 'Malik ka naam *')}{input('ownerCnic', 'Malik ka CNIC *')}
-          {input('address', 'Pata *')}
-          <label className="block text-sm font-semibold">Ilaqa (jagah)
-            <select value="" onChange={(e) => { const a = AREAS[Number(e.target.value)]; if (a) setF((x) => ({ ...x, lat: String(a[1]), lng: String(a[2]) })); }}
-              className="mt-1 h-10 w-full rounded-xl border border-line px-2 font-normal">
-              <option value="">{f.lat ? `${f.lat}, ${f.lng}` : 'Chunein…'}</option>
-              {AREAS.map((a, i) => <option key={a[0]} value={i}>{a[0]}</option>)}
-            </select>
-          </label>
+          {input('address', 'Dukaan ka pata *')}
+          {loc}
           {input('pharmacistRegNo', 'Pharmacist registration *', 'PPC-12345')}
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.ownerIsPharmacist} onChange={set('ownerIsPharmacist')} /> Malik khud pharmacist hai</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.is24Hours} onChange={set('is24Hours')} /> 24 ghante</label>
+          <div className="flex flex-col justify-end gap-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.ownerIsPharmacist} onChange={set('ownerIsPharmacist')} /> Malik khud pharmacist hai</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.is24Hours} onChange={set('is24Hours')} /> 24 ghante</label>
+          </div>
           {!f.ownerIsPharmacist && <>{input('pharmacistName', 'Pharmacist ka naam')}{input('pharmacistPhone', 'Pharmacist ka mobile *')}</>}
         </>}
+        {kind !== 'customer' && (
+          <label className="block text-sm font-semibold md:col-span-2">Documents (CNIC, license, tasveer — 4 tak)
+            <input aria-label="Documents" type="file" multiple accept="image/*,application/pdf" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 4))}
+              className="mt-1 block w-full text-sm font-normal" />
+          </label>
+        )}
         {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700 md:col-span-2">{err}</p>}
         <button disabled={busy} className="h-11 rounded-xl bg-brand font-bold text-white disabled:opacity-50 md:col-span-2">{busy ? 'Save ho raha…' : 'Save karein'}</button>
       </form>

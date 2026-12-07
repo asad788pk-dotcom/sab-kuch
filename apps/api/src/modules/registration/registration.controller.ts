@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe,
-  Post, Put, Query, UploadedFiles, UseInterceptors,
+  Patch, Post, Put, Query, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { PoolClient } from 'pg';
@@ -74,6 +74,47 @@ const StoreApplication = z.object({
   pharmacistRegNo: trim(60).min(3, 'Pharmacist ka registration number likhein'),
   citySlug: z.string().default('multan'),
   verticalSlug: z.string().default('pharmacy'),
+});
+
+const AdminCustomer = z.object({
+  phone,
+  fullName: trim(120).min(3, 'Poora naam likhein'),
+  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email('Email theek nahi').optional()),
+  gender: z.enum(['male', 'female', 'other']).optional(),
+  altPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  address: Address.optional(),
+});
+
+/** Admin edits any person's record. Only the fields sent change. */
+const UserEdit = z.object({
+  fullName: trim(120).min(3).optional(),
+  email: z.preprocess((v) => (v === '' ? null : v), z.string().trim().email('Email theek nahi').nullable().optional()),
+  cnic: z.preprocess((v) => (v === '' ? null : v), cnic.nullable().optional()),
+  altPhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
+  gender: z.enum(['male', 'female', 'other']).nullable().optional(),
+  /** false = login closed (they can't sign in; open sessions end). */
+  isActive: z.boolean().optional(),
+  address: Address.optional(),
+});
+
+const RiderEdit = z.object({
+  vehicleType: z.enum(['motorbike', 'bicycle', 'car']).optional(),
+  vehicleRegNo: z.preprocess((v) => (v === '' ? null : v), trim(20).nullable().optional()),
+  drivingLicenseNo: z.preprocess((v) => (v === '' ? null : v), trim(30).nullable().optional()),
+  codLimit: z.coerce.number().min(0).max(200000).optional(),
+});
+
+const StoreEdit = z.object({
+  storeName: trim(150).min(3).optional(),
+  licenseNo: trim(100).min(3).optional(),
+  licenseExpiry: z.preprocess((v) => (v === '' ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional()),
+  storePhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
+  address: trim(300).min(5).optional(),
+  lat: lat.optional(), lng: lng.optional(),
+  is24Hours: z.boolean().optional(),
+  hasOwnRiders: z.boolean().optional(),
+  isOpen: z.boolean().optional(),
+  serviceRadiusM: z.coerce.number().int().min(500).max(15000).optional(),
 });
 
 const Decision = z.object({ approve: z.boolean(), note: optional(300) });
@@ -324,6 +365,169 @@ export class RegistrationController {
       await this.audit(c, u.sub, 'store.create', 'store', s, null, { name: a.storeName, ownerPhone: a.ownerPhone });
       return { storeId: s, ownerUserId: owner.id };
     });
+  }
+
+
+  // ------------------------------------------------------------------ admin: full registration desk
+  /** Admin registers a customer (e.g. on the phone or at the counter). They log in later with their number. */
+  @Roles('admin') @Post('admin/customers')
+  async adminAddCustomer(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(AdminCustomer, body);
+    return this.db.tx(async (c) => {
+      const city = await this.city('multan', c);
+      const exists = await this.db.one(`SELECT id, role FROM users WHERE phone = $1`, [a.phone], c);
+      if (exists && exists.role !== 'customer') throw new ConflictException(`Yeh number pehle se ${exists.role} account hai.`);
+      let user;
+      try {
+        user = await this.db.one(
+          `INSERT INTO users (phone, full_name, email, gender, alt_phone, role, city_id, registered_at) VALUES ($1,$2,$3,$4,$5,'customer',$6,NOW())
+           ON CONFLICT (phone) DO UPDATE SET full_name = EXCLUDED.full_name, email = COALESCE(EXCLUDED.email, users.email),
+             gender = COALESCE(EXCLUDED.gender, users.gender), alt_phone = COALESCE(EXCLUDED.alt_phone, users.alt_phone),
+             registered_at = COALESCE(users.registered_at, NOW())
+           RETURNING id`, [a.phone, a.fullName, a.email ?? null, a.gender ?? null, a.altPhone ?? null, city], c);
+      } catch (e: any) {
+        if (e.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+        throw e;
+      }
+      if (a.address) await this.insertAddress(user!.id, { ...a.address, makeDefault: true }, c);
+      await this.audit(c, u.sub, 'customer.create', 'user', user!.id, null, { phone: a.phone, name: a.fullName });
+      return { userId: user!.id };
+    });
+  }
+
+  /** One person's full record for the admin edit screen: profile, addresses, rider / store rows with document links. */
+  @Roles('admin') @Get('admin/users/:id')
+  async adminUser(@Param('id', ParseUUIDPipe) id: string) {
+    const user = await this.db.one(
+      `SELECT id, phone, full_name, email, role, cnic, alt_phone, gender, is_active, registered_at, created_at, last_login_at FROM users WHERE id = $1`, [id]);
+    if (!user) throw new NotFoundException();
+    const rider = await this.db.one(
+      `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, doc_urls, is_verified, kyc_status, kyc_note, cod_limit::float AS cod_limit
+       FROM riders WHERE user_id = $1`, [id]);
+    const stores = await this.db.query(
+      `SELECT s.id, s.store_name, s.license_or_reg_no, s.license_expiry, s.phone AS store_phone, s.address, s.is_24_hours, s.has_own_riders,
+              s.is_open, s.is_verified, s.kyc_status, s.kyc_note, s.doc_urls, s.service_radius_m,
+              ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng
+       FROM stores s WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1) ORDER BY s.created_at`, [id]);
+    const signed = (keys: string[] | null) => Promise.all((keys ?? []).map((k) => this.storage.signedUrl(k, 3600)));
+    return {
+      ...user,
+      addresses: await this.addresses(id),
+      rider: rider ? { ...rider, doc_urls: await signed(rider.doc_urls) } : null,
+      stores: await Promise.all(stores.rows.map(async (s) => ({ ...s, doc_urls: await signed(s.doc_urls) }))),
+    };
+  }
+
+  @Roles('admin') @Patch('admin/users/:id')
+  async adminEditUser(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const e = parse(UserEdit, body);
+    if (id === u.sub && e.isActive === false) throw new BadRequestException('Apna hi login band nahi kar sakte.');
+    await this.db.tx(async (c) => {
+      const before = await this.db.one(`SELECT full_name, email, cnic, alt_phone, gender, is_active FROM users WHERE id = $1 FOR UPDATE`, [id], c);
+      if (!before) throw new NotFoundException();
+      const sets: string[] = []; const vals: unknown[] = [id];
+      const put = (col: string, v: unknown) => { if (v !== undefined) { vals.push(v); sets.push(`${col} = $${vals.length}`); } };
+      put('full_name', e.fullName); put('email', e.email); put('cnic', e.cnic); put('alt_phone', e.altPhone); put('gender', e.gender); put('is_active', e.isActive);
+      if (sets.length) {
+        try {
+          await this.db.query(`UPDATE users SET ${sets.join(', ')}, registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`, vals, c);
+        } catch (err: any) {
+          if (err.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+          throw err;
+        }
+      }
+      if (e.isActive === false) {
+        // Closed login: end their sessions and take a rider off duty.
+        await this.db.query(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [id], c);
+        await this.db.query(`UPDATE riders SET is_online = FALSE WHERE user_id = $1`, [id], c);
+      }
+      if (e.address) await this.insertAddress(id, { ...e.address, makeDefault: true }, c);
+      await this.audit(c, u.sub, e.isActive === false ? 'user.deactivate' : e.isActive === true ? 'user.activate' : 'user.update', 'user', id, before,
+        { ...e, address: e.address ? e.address.addressLine : undefined });
+    });
+    return this.adminUser(id);
+  }
+
+  @Roles('admin') @Patch('admin/riders/:id')
+  async adminEditRider(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const e = parse(RiderEdit, body);
+    const row = await this.db.tx(async (c) => {
+      const before = await this.db.one(`SELECT user_id, vehicle_type, vehicle_reg_no, driving_license_no, cod_limit FROM riders WHERE id = $1 FOR UPDATE`, [id], c);
+      if (!before) throw new NotFoundException();
+      await this.db.query(
+        `UPDATE riders SET vehicle_type = COALESCE($2, vehicle_type),
+           vehicle_reg_no = CASE WHEN $6 THEN $3 ELSE vehicle_reg_no END,
+           driving_license_no = CASE WHEN $7 THEN $4 ELSE driving_license_no END,
+           cod_limit = COALESCE($5, cod_limit) WHERE id = $1`,
+        [id, e.vehicleType ?? null, e.vehicleRegNo ?? null, e.drivingLicenseNo ?? null, e.codLimit ?? null,
+         e.vehicleRegNo !== undefined, e.drivingLicenseNo !== undefined], c);
+      await this.audit(c, u.sub, 'rider.update', 'rider', id, before, e);
+      return before;
+    });
+    return this.adminUser(row.user_id);
+  }
+
+  @Roles('admin') @Patch('admin/stores/:id')
+  async adminEditStore(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const e = parse(StoreEdit, body);
+    if ((e.lat === undefined) !== (e.lng === undefined)) throw new BadRequestException('Latitude aur longitude dono dein.');
+    const row = await this.db.tx(async (c) => {
+      const before = await this.db.one(
+        `SELECT owner_user_id, store_name, license_or_reg_no, license_expiry, phone, address, is_24_hours, has_own_riders, is_open, service_radius_m,
+                ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM stores WHERE id = $1 FOR UPDATE`, [id], c);
+      if (!before) throw new NotFoundException();
+      const sets: string[] = []; const vals: unknown[] = [id];
+      const put = (col: string, v: unknown) => { if (v !== undefined) { vals.push(v); sets.push(`${col} = $${vals.length}`); } };
+      put('store_name', e.storeName); put('license_or_reg_no', e.licenseNo); put('license_expiry', e.licenseExpiry); put('phone', e.storePhone);
+      put('address', e.address); put('is_24_hours', e.is24Hours); put('has_own_riders', e.hasOwnRiders); put('is_open', e.isOpen);
+      put('service_radius_m', e.serviceRadiusM);
+      if (e.lat !== undefined && e.lng !== undefined) {
+        vals.push(e.lng, e.lat);
+        const p = `ST_SetSRID(ST_MakePoint($${vals.length - 1},$${vals.length}),4326)`;
+        sets.push(`location = ${p}::geography`, `zone_id = (SELECT id FROM zones WHERE ST_Covers(boundary, ${p}::geography) LIMIT 1)`);
+      }
+      if (sets.length) await this.db.query(`UPDATE stores SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, vals, c);
+      await this.audit(c, u.sub, 'store.update', 'store', id, before, e);
+      return before;
+    });
+    if (e.isOpen !== undefined) this.rt.toStore(id, 'store.status', { storeId: id, isOpen: e.isOpen });
+    return this.adminUser(row.owner_user_id);
+  }
+
+  /** Admin uploads documents for a rider or a pharmacy (multipart docs[], up to 4 per call, 10 kept). */
+  @Roles('admin') @Post('admin/:kind/:id/docs')
+  @UseInterceptors(docsInterceptor)
+  async adminDocs(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Files, @CurrentUser() u: AuthUser) {
+    if (kind !== 'riders' && kind !== 'stores') throw new NotFoundException();
+    if (!files?.length) throw new BadRequestException('Koi file nahi lagayi.');
+    const owner = kind === 'riders' ? 'user_id' : 'owner_user_id';
+    const row = await this.db.one(`SELECT ${owner} AS user_id, cardinality(doc_urls) AS n FROM ${kind} WHERE id = $1`, [id]);
+    if (!row) throw new NotFoundException();
+    if (row.n + files.length > 10) throw new BadRequestException('Zyada se zyada 10 documents.');
+    const keys = await this.saveDocs(`kyc/${kind === 'riders' ? 'rider' : 'store'}/${row.user_id}`, files);
+    await this.db.tx(async (c) => {
+      await this.db.query(`UPDATE ${kind} SET doc_urls = doc_urls || $2::text[] WHERE id = $1`, [id, keys], c);
+      await this.audit(c, u.sub, `${kind === 'riders' ? 'rider' : 'store'}.docs`, kind === 'riders' ? 'rider' : 'store', id, null, { added: keys.length });
+    });
+    return this.adminUser(row.user_id);
+  }
+
+  /** Search everyone (customers, riders, pharmacy staff) by name, phone or CNIC, for the registration desk. */
+  @Roles('admin') @Get('admin/people')
+  async people(@Query('q') q?: string, @Query('role') role?: string) {
+    const r = await this.db.query(
+      `SELECT u.id, u.full_name, u.phone, u.cnic, u.role, u.is_active, u.registered_at, u.created_at,
+              r.kyc_status AS rider_status,
+              (SELECT string_agg(s.store_name || ' (' || s.kyc_status || ')', ', ') FROM stores s WHERE s.owner_user_id = u.id
+                 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = u.id)) AS stores
+       FROM users u LEFT JOIN riders r ON r.user_id = u.id
+       WHERE ($1::text IS NULL OR u.role::text = $1)
+         AND ($2::text IS NULL OR u.phone LIKE '%' || $2 || '%' OR u.full_name ILIKE '%' || $2 || '%' OR u.cnic LIKE '%' || $2 || '%'
+              OR EXISTS (SELECT 1 FROM stores s WHERE s.store_name ILIKE '%' || $2 || '%' AND (s.owner_user_id = u.id
+                   OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = u.id))))
+       ORDER BY u.created_at DESC LIMIT 100`,
+      [role && ['customer', 'rider', 'vendor', 'admin'].includes(role) ? role : null, q?.trim() ? q.trim().replace(/^0/, '') : null]);
+    return r.rows;
   }
 
   // ------------------------------------------------------------------ helpers

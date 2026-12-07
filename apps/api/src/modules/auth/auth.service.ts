@@ -110,6 +110,8 @@ export class AuthService {
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW() RETURNING user_id, device_id`,
       [hash(refreshToken)]);
     if (!row) throw new UnauthorizedException();
+    const active = await this.db.one(`SELECT is_active FROM users WHERE id = $1`, [row.user_id]);
+    if (!active?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     return this.issueTokens(row.user_id, row.device_id); // rotate
   }
 

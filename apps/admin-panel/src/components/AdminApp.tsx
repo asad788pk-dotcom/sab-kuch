@@ -11,11 +11,13 @@ import { Zones } from './Zones';
 import { Audit } from './Audit';
 import { Applications } from './Applications';
 import { Customers } from './Customers';
+import { Registry } from './Registry';
 import { adminApi } from '@/lib/admin';
 
-export type Tab = 'dashboard' | 'applications' | 'customers' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal' },
+  { id: 'registry', label: 'Registration' },
   { id: 'applications', label: 'Nayi darkhwastein' },
   { id: 'customers', label: 'Customers' },
   { id: 'orders', label: 'Orders' },
@@ -71,6 +73,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
       </aside>
       <main className="min-w-0 p-4 md:p-6">
         {tab === 'dashboard' && <Dashboard city={s.cityId} go={go} />}
+        {tab === 'registry' && <Registry />}
         {tab === 'applications' && <Applications onCount={setPending} />}
         {tab === 'customers' && <Customers city={s.cityId} />}
         {tab === 'orders' && <Orders city={s.cityId} />}

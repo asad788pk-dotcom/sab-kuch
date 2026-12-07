@@ -44,7 +44,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
   const token = getSession()?.accessToken;
   const res = await fetch(BASE + path, {
     ...init,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+    headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
   });
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;

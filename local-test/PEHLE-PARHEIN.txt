@@ -22,7 +22,10 @@ NAYE LOG REGISTER KARNA (koi bhi naya number, jaise 0301xxxxxxx):
      mein Manzoor karein -> rider ki screen khud badal jayegi.
    Pharmacy panel: naye number se login -> pharmacy ka form -> Admin manzoor kare ->
      "Panel kholein" -> baayein taraf "Dukaan kholein" dabayein (band dukaan ko nuskhay nahi milte).
-   Admin khud bhi "+ Rider khud add karein" / "+ Pharmacy khud add karein" se add kar sakta hai.
+ADMIN KHUD REGISTER KARE: Admin panel -> "Registration" -> "+ Naya customer" /
+   "+ Nayi pharmacy" / "+ Naya rider". Form + documents -> Save. Foran manzoor; woh apne number
+   se OTP daal kar login karte hain. Kisi ka naam dabayein: record badlein, documents lagayein,
+   login chalu/band karein, dukaan kholein, aur "Panel kholein" button.
 DAWAI MANGWANA 3 TARAH: nuskhay ki photo | dawai ke naam + tadaad likh kar | dabbe/pattay ki photo.
 
 NAYA CODE LENA (har dafa naya zip download karne ki zaroorat nahi):
