@@ -23,6 +23,7 @@ import { PrescriptionsController } from './modules/prescriptions/prescriptions.c
 import { OcrProcessor, PrescriptionsService } from './modules/prescriptions/prescriptions.service';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
+import { RegistrationController } from './modules/registration/registration.controller';
 import { RidersController } from './modules/riders/riders.controller';
 import { RidersService } from './modules/riders/riders.service';
 import { FilesController } from './modules/storage/files.controller';
@@ -49,6 +50,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
     OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
+    RegistrationController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

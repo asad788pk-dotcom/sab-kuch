@@ -46,6 +46,10 @@ export interface ServerToClientEvents {
   // ---- Wallet ----
   'wallet.updated': (p: { walletId: string; balance: number }) => void;
   'rider.cod_limit_reached': (p: { cashInHand: number; limit: number }) => void;
+
+  // ---- Sign-up applications ----
+  'kyc.decision': (p: { kind: 'rider' | 'store'; id: string; status: 'approved' | 'rejected'; note: string | null }) => void; // -> user
+  'admin.application': (p: { kind: 'rider' | 'store'; id: string; name: string }) => void; // -> admin:city:{id}
 }
 
 export interface ClientToServerEvents {

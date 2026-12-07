@@ -36,8 +36,16 @@ export class PrescriptionsService {
   ) {}
 
   async create(customerId: string, files: { buffer: Buffer; mimetype: string }[],
-               inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string }) {
-    if (!files.length || files.length > 5) throw new BadRequestException('1 se 5 photos lagayein.');
+               inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string;
+                      kind: 'prescription' | 'medicine_list' | 'medicine_photo';
+                      items?: { name: string; quantity: number; unit?: string }[] }) {
+    const items = inp.items ?? [];
+    if (files.length > 5) throw new BadRequestException('Zyada se zyada 5 photos lagayein.');
+    if (inp.kind === 'medicine_list') {
+      if (!items.length) throw new BadRequestException('Kam az kam aik dawai ka naam aur tadaad likhein.');
+    } else if (!files.length) {
+      throw new BadRequestException(inp.kind === 'medicine_photo' ? 'Dawai ke dabbe ya pattay ki photo lagayein.' : '1 se 5 photos lagayein.');
+    }
     for (const f of files) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException('Sirf photo (JPG/PNG) lagayein.');
       if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Photo bohat bari hai (8 MB se kam honi chahiye).');
@@ -53,13 +61,38 @@ export class PrescriptionsService {
     const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
     const req = await this.db.one(
       `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
-          image_urls, customer_note, broadcast_radius_m)
-       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9) RETURNING id, status, expires_at`,
-      [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m]);
+          image_urls, customer_note, broadcast_radius_m, kind, customer_items)
+       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9,$10,$11) RETURNING id, status, kind, expires_at`,
+      [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m,
+       inp.kind, items.length ? JSON.stringify(items) : null]);
+
+    if (inp.kind === 'medicine_list' && !keys.length) {
+      // Nothing to read: the typed list goes straight to nearby pharmacies.
+      const extraction = this.typedExtraction(items);
+      await this.db.query(
+        `UPDATE prescription_requests SET ai_model='customer_typed', ai_extracted_data=$2, ai_overall_confidence=1, ai_flags=$3,
+           status='ocr_done', updated_at=NOW() WHERE id=$1`, [req.id, extraction, extraction.flags]);
+      await this.broadcast(req.id, extraction);
+      return { ...req, status: 'broadcasted' };
+    }
     await this.ocrQueue.add('extract', { requestId: req.id }, {
       attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true,
     });
     return req;
+  }
+
+  /** Lines the customer typed, in the same shape as the AI draft so the pharmacist workbench treats them alike. */
+  private typedExtraction(items: { name: string; quantity: number; unit?: string }[], start = 0): PrescriptionExtraction {
+    return {
+      kind: 'medicine_list', is_prescription: false, doctor_name: null, clinic_name: null, patient_name: null,
+      prescription_date: null, legibility: 'clear', overall_confidence: 1, flags: ['no_prescription'],
+      medicines: items.map((it, i) => ({
+        line_index: start + i, raw_text: `${it.name} x ${it.quantity}${it.unit ? ' ' + it.unit : ''}`,
+        brand_name: it.name, generic_name: null, strength: null, dosage_form: null, dose: null, frequency: null,
+        duration_days: null, quantity_suggested: it.quantity, confidence: 1, is_controlled_suspected: false,
+        needs_review: true, source: 'customer_typed', unit: it.unit ?? null,
+      })),
+    };
   }
 
   /** Worker: run Gemini, persist, then broadcast (also on failure, after the last retry). */
@@ -68,14 +101,20 @@ export class PrescriptionsService {
     if (!r || !['uploaded', 'ocr_processing'].includes(r.status)) return;
     await this.setStatus(r, 'ocr_processing');
     try {
-      const { model, extraction } = await this.ocr.extract(r.image_urls);
+      const { model, extraction } = await this.ocr.extract(r.image_urls, r.kind === 'prescription' ? 'prescription' : 'pack');
+      // Typed lines sent together with photos are added after the AI lines.
+      const typed: { name: string; quantity: number; unit?: string }[] = r.customer_items ?? [];
+      if (typed.length) {
+        const extra = this.typedExtraction(typed, extraction.medicines.length).medicines;
+        extraction.medicines.push(...extra);
+      }
       await this.db.query(
         `UPDATE prescription_requests SET ai_model=$2, ai_extracted_data=$3, ai_overall_confidence=$4, ai_flags=$5,
            status='ocr_done', updated_at=NOW() WHERE id=$1`,
         [requestId, model, extraction, extraction.overall_confidence, extraction.flags]);
       this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_done', extraction });
 
-      if (!extraction.is_prescription) {
+      if (r.kind === 'prescription' && !extraction.is_prescription) {
         // AI can be wrong on handwritten slips: the pharmacist decides, with a clear warning on the card.
         if (!extraction.flags.includes('not_a_prescription')) extraction.flags.push('not_a_prescription');
         await this.db.query(
@@ -89,7 +128,13 @@ export class PrescriptionsService {
       if (!isLastAttempt) throw e; // let BullMQ retry
       await this.db.query(
         `UPDATE prescription_requests SET status='ocr_failed', ai_error=$2, updated_at=NOW() WHERE id=$1`, [requestId, String(e.message).slice(0, 500)]);
-      await this.broadcast(requestId, null); // pharmacists read the image manually
+      // Pharmacists read the image manually; anything the customer typed still shows as lines.
+      const typed = r.customer_items?.length ? this.typedExtraction(r.customer_items) : null;
+      if (typed) {
+        typed.kind = r.kind;
+        await this.db.query(`UPDATE prescription_requests SET ai_extracted_data=$2 WHERE id=$1`, [requestId, typed]);
+      }
+      await this.broadcast(requestId, typed);
     }
   }
 
@@ -145,7 +190,7 @@ export class PrescriptionsService {
     const b = await this.db.one(`SELECT * FROM prescription_broadcasts WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]);
     if (!b) throw new ForbiddenException();
     const r = await this.db.one(
-      `SELECT id, status, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at FROM prescription_requests WHERE id=$1`, [requestId]);
+      `SELECT id, status, kind, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at FROM prescription_requests WHERE id=$1`, [requestId]);
     const extraction: PrescriptionExtraction | null = r.ai_extracted_data;
     const suggestions: Record<number, unknown[]> = {};
     for (const m of extraction?.medicines ?? []) {
@@ -269,7 +314,7 @@ export class PrescriptionsService {
   // ------------------------------------------------------------------
   async customerList(customerId: string) {
     const r = await this.db.query(
-      `SELECT r.id, r.status, r.created_at, r.expires_at, r.delivery_address AS address_text,
+      `SELECT r.id, r.status, r.kind, r.created_at, r.expires_at, r.delivery_address AS address_text,
               (SELECT COUNT(*)::int FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS quote_count,
               (SELECT MIN(q.total_amount) FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS lowest_total
        FROM prescription_requests r
@@ -280,7 +325,7 @@ export class PrescriptionsService {
 
   async customerView(customerId: string, requestId: string) {
     const r = await this.db.one(
-      `SELECT id, status, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at
+      `SELECT id, status, kind, customer_items, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at
        FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
       [requestId, customerId]);
     if (!r) throw new NotFoundException();

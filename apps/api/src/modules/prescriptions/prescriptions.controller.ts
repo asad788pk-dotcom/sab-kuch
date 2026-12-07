@@ -15,6 +15,14 @@ const CreateRx = z.object({
   addressText: z.string().min(5),
   addressId: z.string().uuid().optional(),
   note: z.string().max(300).optional(),
+  /** prescription (doctor's slip photo) | medicine_list (typed names) | medicine_photo (photos of packs/strips) */
+  kind: z.enum(['prescription', 'medicine_list', 'medicine_photo']).default('prescription'),
+  /** Typed medicines. In multipart forms this arrives as a JSON string. */
+  items: z.preprocess((v) => (typeof v === 'string' && v.trim() ? JSON.parse(v) : v), z.array(z.object({
+    name: z.string().trim().min(2).max(120),
+    quantity: z.coerce.number().int().min(1).max(500),
+    unit: z.string().trim().max(30).optional(),
+  })).max(30).optional()),
 });
 
 const VerifiedLineSchema = z.object({
@@ -44,7 +52,10 @@ export class PrescriptionsController {
   constructor(private rx: PrescriptionsService, private db: DatabaseService) {}
 
   // ---------------- Customer ----------------
-  /** multipart/form-data: images[] (1-5) + lat, lng, addressText, note */
+  /**
+   * multipart/form-data: images[] (0-5) + lat, lng, addressText, note, kind, items (JSON).
+   * prescription / medicine_photo need 1-5 photos; medicine_list needs 1-30 typed items.
+   */
   @Roles('customer') @Post('prescriptions')
   @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 8 * 1024 * 1024 } }))
   create(@UploadedFiles() files: Express.Multer.File[], @Body() body: unknown, @CurrentUser() u: AuthUser) {
@@ -74,7 +85,7 @@ export class PrescriptionsController {
   async inbox(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status = 'open', @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT r.id, r.status, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
+      `SELECT r.id, r.status, r.kind, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
               q.id AS my_quotation_id, q.status AS my_quotation_status,
               jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS ai_line_count
        FROM prescription_broadcasts b JOIN prescription_requests r ON r.id = b.request_id

@@ -47,7 +47,7 @@ export class StoresController {
   /** Admin KYC approval */
   @Roles('admin') @Patch(':id/verify')
   async verify(@Param('id', ParseUUIDPipe) id: string, @Body() b: { verified: boolean }, @CurrentUser() u: AuthUser) {
-    await this.db.query(`UPDATE stores SET is_verified = $2 WHERE id = $1`, [id, !!b.verified]);
+    await this.db.query(`UPDATE stores SET is_verified = $2, kyc_status = CASE WHEN $2 THEN 'approved' ELSE kyc_status END WHERE id = $1`, [id, !!b.verified]);
     await this.db.query(
       `INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [id]);
     await this.db.query(

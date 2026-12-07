@@ -1,0 +1,411 @@
+import {
+  BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe,
+  Post, Put, Query, UploadedFiles, UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import type { PoolClient } from 'pg';
+import { z } from 'zod';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { DatabaseService } from '../../database/database.service';
+import { AuthService, normalisePkPhone } from '../auth/auth.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { StorageService } from '../storage/storage.service';
+
+/**
+ * Sign-up forms.
+ *  - Customer: name + home address (the customer app shows this once, right after the first login).
+ *  - Rider / pharmacy: an application with CNIC, licence numbers and document photos. It waits as "pending"
+ *    until an admin approves it (riders get jobs and pharmacies get prescriptions only after approval).
+ *  - Admin can also add a rider or a pharmacy directly (approved at once), and list customers.
+ * Every admin decision goes to audit_logs.
+ */
+const trim = (max: number) => z.string().trim().max(max);
+const optional = (max: number) => z.preprocess((v) => (v === '' || v === null ? undefined : v), trim(max).optional());
+const bool = z.preprocess((v) => v === true || v === 'true' || v === '1' || v === 'on', z.boolean());
+const cnic = z.string().trim().regex(/^\d{5}-?\d{7}-?\d$/, 'CNIC 13 hindsay ka hona chahiye (12345-1234567-1)')
+  .transform((v) => v.replace(/-/g, '').replace(/^(\d{5})(\d{7})(\d)$/, '$1-$2-$3'));
+const phone = z.string().transform((v, ctx) => {
+  try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: 'Mobile number theek nahi (03xx xxxxxxx)' }); return z.NEVER; }
+});
+const lat = z.coerce.number().min(23).max(38);
+const lng = z.coerce.number().min(60).max(78);
+
+const Address = z.object({
+  label: optional(40),
+  addressLine: trim(300).min(5, 'Pata thora tafseel se likhein'),
+  landmark: optional(200),
+  lat, lng,
+});
+
+const CustomerProfile = z.object({
+  fullName: trim(120).min(3, 'Poora naam likhein'),
+  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email('Email theek nahi').optional()),
+  gender: z.enum(['male', 'female', 'other']).optional(),
+  altPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  address: Address.optional(),
+});
+
+const RiderApplication = z.object({
+  fullName: trim(120).min(3, 'Poora naam likhein'),
+  cnic,
+  vehicleType: z.enum(['motorbike', 'bicycle', 'car']).default('motorbike'),
+  vehicleRegNo: optional(20),
+  drivingLicenseNo: optional(30),
+  emergencyPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  citySlug: z.string().default('multan'),
+});
+
+const StoreApplication = z.object({
+  storeName: trim(150).min(3, 'Store ka naam likhein'),
+  ownerName: trim(120).min(3, 'Malik ka naam likhein'),
+  ownerCnic: cnic,
+  licenseNo: trim(100).min(3, 'Drug Sale License number likhein'),
+  licenseExpiry: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
+  storePhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  address: trim(300).min(5, 'Store ka pata likhein'),
+  lat, lng,
+  is24Hours: bool.default(false),
+  hasOwnRiders: bool.default(false),
+  /** The person filling the form is the store's registered pharmacist. */
+  ownerIsPharmacist: bool.default(true),
+  pharmacistName: optional(120),
+  pharmacistPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  pharmacistRegNo: trim(60).min(3, 'Pharmacist ka registration number likhein'),
+  citySlug: z.string().default('multan'),
+  verticalSlug: z.string().default('pharmacy'),
+});
+
+const Decision = z.object({ approve: z.boolean(), note: optional(300) });
+
+type Files = Express.Multer.File[] | undefined;
+const docsInterceptor = FilesInterceptor('docs', 4, { limits: { fileSize: 8 * 1024 * 1024 } });
+
+function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
+  const r = schema.safeParse(body);
+  if (!r.success) {
+    const i = r.error.issues[0];
+    throw new BadRequestException({ message: i.message, field: i.path.join('.') });
+  }
+  return r.data;
+}
+
+@Controller()
+export class RegistrationController {
+  constructor(
+    private db: DatabaseService, private auth: AuthService, private storage: StorageService, private rt: RealtimeService,
+  ) {}
+
+  // ------------------------------------------------------------------ everyone
+  /** Who am I: profile, saved addresses, and the state of any rider / pharmacy application. */
+  @Get('me')
+  async me(@CurrentUser() u: AuthUser) {
+    const user = await this.db.one(
+      `SELECT id, phone, full_name, email, role, city_id, cnic, alt_phone, gender, registered_at, created_at FROM users WHERE id = $1`, [u.sub]);
+    if (!user) throw new NotFoundException();
+    const addresses = await this.addresses(u.sub);
+    const rider = await this.db.one(
+      `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, kyc_note, applied_at
+       FROM riders WHERE user_id = $1`, [u.sub]);
+    const stores = await this.db.query(
+      `SELECT s.id, s.store_name, s.address, s.is_verified, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical
+       FROM stores s JOIN verticals v ON v.id = s.vertical_id
+       WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1 AND is_active)
+       ORDER BY s.created_at`, [u.sub]);
+    return { ...user, is_registered: !!user.registered_at, addresses, rider, stores: stores.rows };
+  }
+
+  /** Customer sign-up form (also used later to edit the profile). An address, if given, becomes the default. */
+  @Put('me/profile')
+  async saveProfile(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const p = parse(CustomerProfile, body);
+    await this.db.tx(async (c) => {
+      try {
+        await this.db.query(
+          `UPDATE users SET full_name = $2, email = COALESCE($3, email), gender = COALESCE($4, gender), alt_phone = COALESCE($5, alt_phone),
+             city_id = COALESCE(city_id, (SELECT id FROM cities WHERE slug = 'multan')),
+             registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
+          [u.sub, p.fullName, p.email ?? null, p.gender ?? null, p.altPhone ?? null], c);
+      } catch (e: any) {
+        if (e.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+        throw e;
+      }
+      if (p.address) await this.insertAddress(u.sub, { ...p.address, makeDefault: true }, c);
+    });
+    return this.me(u);
+  }
+
+  @Get('me/addresses')
+  listAddresses(@CurrentUser() u: AuthUser) {
+    return this.addresses(u.sub);
+  }
+
+  @Post('me/addresses')
+  async addAddress(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(Address.extend({ makeDefault: bool.default(false) }), body);
+    return this.db.tx((c) => this.insertAddress(u.sub, a, c));
+  }
+
+  // ------------------------------------------------------------------ rider application (rider app)
+  /** multipart/form-data: the fields of RiderApplication + docs[] (CNIC front/back, licence). Re-applying after a rejection is allowed. */
+  @Post('register/rider')
+  @UseInterceptors(docsInterceptor)
+  async applyRider(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(RiderApplication, body);
+    if (['admin', 'super_admin', 'vendor'].includes(u.role)) {
+      throw new ConflictException('Yeh number pehle se store/admin account hai. Rider ke liye alag number use karein.');
+    }
+    const existing = await this.db.one(`SELECT id, kyc_status FROM riders WHERE user_id = $1`, [u.sub]);
+    if (existing && existing.kyc_status !== 'rejected') {
+      throw new ConflictException(existing.kyc_status === 'approved' ? 'Aap pehle se rider hain.' : 'Aap ki darkhwast pehle se jama hai.');
+    }
+    const docs = await this.saveDocs(`kyc/rider/${u.sub}`, files);
+    const riderId = await this.db.tx(async (c) => {
+      const city = await this.city(a.citySlug, c);
+      await this.db.query(
+        `UPDATE users SET full_name = $2, cnic = $3, alt_phone = COALESCE($4, alt_phone), role = 'rider', city_id = $5,
+           registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
+        [u.sub, a.fullName, a.cnic, a.emergencyPhone ?? null, city], c);
+      const r = await this.db.one(
+        `INSERT INTO riders (user_id, rider_type, city_id, vehicle_type, vehicle_reg_no, driving_license_no, doc_urls,
+           is_verified, kyc_status, kyc_note, applied_at)
+         VALUES ($1, 'platform', $2, $3, $4, $5, $6, FALSE, 'pending', NULL, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET vehicle_type = EXCLUDED.vehicle_type, vehicle_reg_no = EXCLUDED.vehicle_reg_no,
+           driving_license_no = EXCLUDED.driving_license_no,
+           doc_urls = CASE WHEN cardinality(EXCLUDED.doc_urls) > 0 THEN EXCLUDED.doc_urls ELSE riders.doc_urls END,
+           is_verified = FALSE, kyc_status = 'pending', kyc_note = NULL, applied_at = NOW()
+         RETURNING id`,
+        [u.sub, city, a.vehicleType, a.vehicleRegNo ?? null, a.drivingLicenseNo ?? null, docs], c);
+      await this.audit(c, u.sub, 'rider.apply', 'rider', r.id, null, { ...a, docs: docs.length });
+      return { id: r.id as string, city };
+    });
+    this.rt.emit(`admin:city:${riderId.city}`, 'admin.application', { kind: 'rider', id: riderId.id, name: a.fullName });
+    return { riderId: riderId.id, status: 'pending', ...(await this.auth.issueTokens(u.sub)) };
+  }
+
+  // ------------------------------------------------------------------ pharmacy application (pharmacy panel)
+  /** multipart/form-data: StoreApplication fields + docs[] (Drug Sale License, CNIC, shop photo). */
+  @Post('register/store')
+  @UseInterceptors(docsInterceptor)
+  async applyStore(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(StoreApplication, body);
+    if (u.role === 'rider') throw new ConflictException('Yeh number rider account hai. Store ke liye alag number use karein.');
+    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    const pending = await this.db.one(
+      `SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
+    if (pending) throw new ConflictException('Aap ki darkhwast pehle se jama hai. Admin ke faislay ka intezar karein.');
+    const docs = await this.saveDocs(`kyc/store/${u.sub}`, files);
+    const out = await this.db.tx(async (c) => {
+      const city = await this.city(a.citySlug, c);
+      const vertical = await this.db.one(`SELECT id FROM verticals WHERE slug = $1`, [a.verticalSlug], c);
+      if (!vertical) throw new BadRequestException('Category theek nahi');
+      // Admins keep their role (owner testing); anyone else becomes a store account.
+      await this.db.query(
+        `UPDATE users SET full_name = $2, cnic = $3, city_id = COALESCE(city_id, $4),
+           role = CASE WHEN role IN ('admin','super_admin') THEN role ELSE 'vendor' END,
+           registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
+        [u.sub, a.ownerName, a.ownerCnic, city], c);
+      const s = await this.insertStore(c, u.sub, city, vertical.id, a, docs, false);
+      await this.audit(c, u.sub, 'store.apply', 'store', s, null, { ...a, docs: docs.length });
+      return { id: s, city };
+    });
+    this.rt.emit(`admin:city:${out.city}`, 'admin.application', { kind: 'store', id: out.id, name: a.storeName });
+    return { storeId: out.id, status: 'pending', ...(await this.auth.issueTokens(u.sub)) };
+  }
+
+  // ------------------------------------------------------------------ admin
+  /** Applications waiting for a decision (or all, with ?status=all), with short-lived links to the documents. */
+  @Roles('admin') @Get('admin/applications')
+  async applications(@Query('status') status = 'pending', @Query('cityId') cityId?: string) {
+    const want = ['pending', 'approved', 'rejected'].includes(status) ? status : null;
+    const city = cityId && /^\d+$/.test(cityId) ? Number(cityId) : null;
+    const riders = await this.db.query(
+      `SELECT r.id, 'rider' AS kind, u.full_name, u.phone, u.cnic, u.alt_phone AS emergency_phone, r.vehicle_type, r.vehicle_reg_no,
+              r.driving_license_no, r.doc_urls, r.kyc_status, r.kyc_note, r.applied_at, r.is_verified
+       FROM riders r JOIN users u ON u.id = r.user_id
+       WHERE ($1::text IS NULL OR r.kyc_status = $1) AND ($2::int IS NULL OR r.city_id = $2)
+       ORDER BY r.applied_at DESC NULLS LAST, r.created_at DESC LIMIT 200`, [want, city]);
+    const stores = await this.db.query(
+      `SELECT s.id, 'store' AS kind, s.store_name, s.address, s.phone AS store_phone, s.license_or_reg_no, s.license_expiry,
+              s.is_24_hours, s.has_own_riders, s.doc_urls, s.kyc_status, s.kyc_note, s.applied_at, s.is_verified,
+              ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng,
+              u.full_name AS owner_name, u.phone AS owner_phone, u.cnic AS owner_cnic, v.name AS vertical,
+              (SELECT json_agg(json_build_object('name', pu.full_name, 'phone', pu.phone, 'reg_no', st.pharmacist_reg_no))
+                 FROM store_staff st JOIN users pu ON pu.id = st.user_id WHERE st.store_id = s.id AND st.role = 'pharmacist') AS pharmacists
+       FROM stores s JOIN users u ON u.id = s.owner_user_id JOIN verticals v ON v.id = s.vertical_id
+       WHERE ($1::text IS NULL OR s.kyc_status = $1) AND ($2::int IS NULL OR s.city_id = $2)
+       ORDER BY s.applied_at DESC NULLS LAST, s.created_at DESC LIMIT 200`, [want, city]);
+    const withDocs = (rows: any[]) => Promise.all(rows.map(async (r) => ({
+      ...r, doc_urls: await Promise.all((r.doc_urls ?? []).map((k: string) => this.storage.signedUrl(k, 3600))),
+    })));
+    return { riders: await withDocs(riders.rows), stores: await withDocs(stores.rows) };
+  }
+
+  @Roles('admin') @Post('admin/applications/:kind/:id/decision')
+  async decide(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    if (kind !== 'rider' && kind !== 'store') throw new NotFoundException();
+    const d = parse(Decision, body);
+    if (!d.approve && !d.note) throw new BadRequestException({ message: 'Inkaar ki wajah likhein (applicant ko nazar aayegi)', field: 'note' });
+    const table = kind === 'rider' ? 'riders' : 'stores';
+    const owner = kind === 'rider' ? 'user_id' : 'owner_user_id';
+    const status = d.approve ? 'approved' : 'rejected';
+    const row = await this.db.tx(async (c) => {
+      const before = await this.db.one(`SELECT kyc_status, is_verified FROM ${table} WHERE id = $1 FOR UPDATE`, [id], c);
+      if (!before) throw new NotFoundException();
+      const extra = kind === 'rider' ? `, is_online = is_online AND $2` : '';
+      const after = await this.db.one(
+        `UPDATE ${table} SET is_verified = $2, kyc_status = $3, kyc_note = $4${extra} WHERE id = $1
+         RETURNING id, ${owner} AS user_id, kyc_status, is_verified`, [id, d.approve, status, d.note ?? null], c);
+      if (d.approve) {
+        await this.db.query(
+          `INSERT INTO wallets (owner_type, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [kind, id], c);
+      }
+      await this.audit(c, u.sub, `${kind}.${d.approve ? 'approve' : 'reject'}`, kind, id, before,
+        { kyc_status: status, is_verified: d.approve, note: d.note ?? null });
+      return after;
+    });
+    this.rt.toUser(row.user_id, 'kyc.decision', { kind, id, status, note: d.note ?? null });
+    return row;
+  }
+
+  /** Customers who signed up, newest first. Search by name or phone. */
+  @Roles('admin') @Get('admin/cities/:cityId/customers')
+  async customers(@Param('cityId', ParseIntPipe) cityId: number, @Query('q') q?: string) {
+    const r = await this.db.query(
+      `SELECT u.id, u.full_name, u.phone, u.email, u.registered_at, u.created_at, u.last_login_at, u.is_active,
+              (SELECT address_line FROM user_addresses a WHERE a.user_id = u.id ORDER BY is_default DESC, created_at DESC LIMIT 1) AS address,
+              (SELECT count(*) FROM orders o WHERE o.customer_id = u.id)::int AS orders,
+              (SELECT count(*) FROM orders o WHERE o.customer_id = u.id AND o.status = 'delivered')::int AS delivered,
+              (SELECT count(*) FROM prescription_requests p WHERE p.customer_id = u.id)::int AS requests
+       FROM users u
+       WHERE u.role = 'customer' AND (u.city_id = $1 OR u.city_id IS NULL)
+         AND ($2::text IS NULL OR u.phone LIKE '%' || $2 || '%' OR u.full_name ILIKE '%' || $2 || '%')
+       ORDER BY u.created_at DESC LIMIT 200`, [cityId, q?.trim() ? q.trim().replace(/^0/, '') : null]);
+    return r.rows;
+  }
+
+  /** Admin adds a rider directly (e.g. after an interview at the office). Approved at once. */
+  @Roles('admin') @Post('admin/riders')
+  async adminAddRider(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(RiderApplication.extend({ phone }), body);
+    return this.db.tx(async (c) => {
+      const city = await this.city(a.citySlug, c);
+      const user = await this.userFor(c, a.phone, a.fullName, 'rider', city);
+      if (['admin', 'super_admin', 'vendor'].includes(user.role)) throw new ConflictException('Yeh number store/admin account hai.');
+      await this.db.query(`UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider' WHERE id = $1`,
+        [user.id, a.cnic, a.emergencyPhone ?? null], c);
+      const r = await this.db.one(
+        `INSERT INTO riders (user_id, rider_type, city_id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, applied_at)
+         VALUES ($1, 'platform', $2, $3, $4, $5, TRUE, 'approved', NOW())
+         ON CONFLICT (user_id) DO UPDATE SET vehicle_type = EXCLUDED.vehicle_type, vehicle_reg_no = EXCLUDED.vehicle_reg_no,
+           driving_license_no = EXCLUDED.driving_license_no, is_verified = TRUE, kyc_status = 'approved', kyc_note = NULL
+         RETURNING id`, [user.id, city, a.vehicleType, a.vehicleRegNo ?? null, a.drivingLicenseNo ?? null], c);
+      await this.db.query(`INSERT INTO wallets (owner_type, owner_id) VALUES ('rider', $1) ON CONFLICT DO NOTHING`, [r.id], c);
+      await this.audit(c, u.sub, 'rider.create', 'rider', r.id, null, { phone: a.phone, name: a.fullName });
+      return { riderId: r.id, userId: user.id };
+    });
+  }
+
+  /** Admin adds a pharmacy directly. Approved at once; the owner logs in to the pharmacy panel with ownerPhone. */
+  @Roles('admin') @Post('admin/stores')
+  async adminAddStore(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const a = parse(StoreApplication.extend({ ownerPhone: phone }), body);
+    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    return this.db.tx(async (c) => {
+      const city = await this.city(a.citySlug, c);
+      const vertical = await this.db.one(`SELECT id FROM verticals WHERE slug = $1`, [a.verticalSlug], c);
+      if (!vertical) throw new BadRequestException('Category theek nahi');
+      const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
+      if (owner.role === 'rider') throw new ConflictException('Yeh number rider account hai.');
+      await this.db.query(
+        `UPDATE users SET cnic = $2, role = CASE WHEN role IN ('admin','super_admin') THEN role ELSE 'vendor' END WHERE id = $1`,
+        [owner.id, a.ownerCnic], c);
+      const s = await this.insertStore(c, owner.id, city, vertical.id, a, [], true);
+      await this.audit(c, u.sub, 'store.create', 'store', s, null, { name: a.storeName, ownerPhone: a.ownerPhone });
+      return { storeId: s, ownerUserId: owner.id };
+    });
+  }
+
+  // ------------------------------------------------------------------ helpers
+  private async addresses(userId: string) {
+    const r = await this.db.query(
+      `SELECT id, label, address_line, landmark, is_default, zone_id,
+              ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng
+       FROM user_addresses WHERE user_id = $1 ORDER BY is_default DESC, created_at DESC`, [userId]);
+    return r.rows;
+  }
+
+  private async insertAddress(userId: string, a: z.infer<typeof Address> & { makeDefault?: boolean }, c: PoolClient) {
+    const count = await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM user_addresses WHERE user_id = $1`, [userId], c);
+    if ((count?.n ?? 0) >= 10) throw new BadRequestException('Zyada se zyada 10 pate save ho sakte hain.');
+    const makeDefault = a.makeDefault || !count?.n;
+    if (makeDefault) await this.db.query(`UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1`, [userId], c);
+    return this.db.one(
+      `INSERT INTO user_addresses (user_id, label, address_line, landmark, location, zone_id, is_default)
+       VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,
+         (SELECT id FROM zones WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint($5,$6),4326)::geography) LIMIT 1), $7)
+       RETURNING id, label, address_line, landmark, is_default, zone_id, ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng`,
+      [userId, a.label ?? 'Ghar', a.addressLine, a.landmark ?? null, a.lng, a.lat, makeDefault], c);
+  }
+
+  private async insertStore(c: PoolClient, ownerId: string, city: number, verticalId: number,
+                            a: z.infer<typeof StoreApplication>, docs: string[], approved: boolean): Promise<string> {
+    const s = await this.db.one(
+      `INSERT INTO stores (owner_user_id, vertical_id, city_id, zone_id, store_name, license_or_reg_no, license_expiry, doc_urls, phone,
+          address, location, is_24_hours, has_own_riders, is_verified, is_open, kyc_status, applied_at)
+       VALUES ($1,$2,$3,(SELECT id FROM zones WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint($11,$12),4326)::geography) LIMIT 1),
+          $4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($11,$12),4326)::geography,$10,$13,$14,FALSE,$15,NOW())
+       RETURNING id`,
+      [ownerId, verticalId, city, a.storeName, a.licenseNo, a.licenseExpiry ?? null, docs, a.storePhone ?? null, a.address,
+       a.is24Hours, a.lng, a.lat, a.hasOwnRiders, approved, approved ? 'approved' : 'pending'], c);
+    if (a.ownerIsPharmacist) {
+      await this.db.query(
+        `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no) VALUES ($1,$2,'pharmacist',$3)`, [s.id, ownerId, a.pharmacistRegNo], c);
+    } else {
+      const ph = await this.userFor(c, a.pharmacistPhone!, a.pharmacistName ?? 'Pharmacist', 'vendor', city);
+      if (ph.role === 'rider' || ph.role === 'customer') {
+        // A number that has only shopped before can become this store's pharmacist; riders cannot.
+        if (ph.role === 'rider') throw new ConflictException('Pharmacist ka number rider account hai. Doosra number dein.');
+        await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [ph.id], c);
+      }
+      await this.db.query(
+        `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no) VALUES ($1,$2,'pharmacist',$3)
+         ON CONFLICT (store_id, user_id) DO UPDATE SET role = 'pharmacist', pharmacist_reg_no = EXCLUDED.pharmacist_reg_no, is_active = TRUE`,
+        [s.id, ph.id, a.pharmacistRegNo], c);
+    }
+    if (approved) await this.db.query(`INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [s.id], c);
+    return s.id;
+  }
+
+  /** Existing user for this phone, or a new one (they log in later with an SMS code). */
+  private async userFor(c: PoolClient, phoneE164: string, name: string, role: 'rider' | 'vendor', city: number) {
+    return (await this.db.one(
+      `INSERT INTO users (phone, full_name, role, city_id, registered_at) VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (phone) DO UPDATE SET full_name = COALESCE(users.full_name, EXCLUDED.full_name),
+         registered_at = COALESCE(users.registered_at, NOW())
+       RETURNING id, role`, [phoneE164, name, role, city], c))!;
+  }
+
+  private async city(slug: string, c: PoolClient): Promise<number> {
+    const r = await this.db.one(`SELECT id FROM cities WHERE slug = $1 AND is_active`, [slug], c);
+    if (!r) throw new BadRequestException('Yeh shehar abhi shamil nahi');
+    return r.id;
+  }
+
+  private async saveDocs(prefix: string, files: Files): Promise<string[]> {
+    const out: string[] = [];
+    for (const f of files ?? []) {
+      if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(f.mimetype)) {
+        throw new BadRequestException('Documents sirf photo (JPG/PNG) ya PDF.');
+      }
+      out.push(await this.storage.put(prefix, f.buffer, f.mimetype));
+    }
+    return out;
+  }
+
+  private audit(c: PoolClient, actor: string, action: string, type: string, id: string, before: unknown, after: unknown) {
+    return this.db.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [actor, action, type, id, before, after], c);
+  }
+}

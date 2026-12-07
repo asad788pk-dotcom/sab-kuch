@@ -123,7 +123,7 @@ export class AdminController {
     return this.db.tx(async (c) => {
       // An unverified rider must also go offline so dispatch stops offering them jobs.
       const extra = table === 'riders' ? `, is_online = is_online AND $2` : '';
-      const after = await this.db.one(`UPDATE ${table} SET is_verified = $2${extra} WHERE id = $1 RETURNING id, is_verified`, [id, isVerified], c);
+      const after = await this.db.one(`UPDATE ${table} SET is_verified = $2, kyc_status = CASE WHEN $2 THEN 'approved' ELSE kyc_status END${extra} WHERE id = $1 RETURNING id, is_verified`, [id, isVerified], c);
       await this.db.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1, $2, $3, $4, $5, $6)`,
         [u.sub, `${entity}.verify`, entity, id, { is_verified: !isVerified }, after], c);
