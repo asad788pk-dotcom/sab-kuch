@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../app/providers.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../addresses/data/current_location.dart';
 import '../../addresses/domain/picked_address.dart';
 import '../data/rx_repository.dart';
 import '../domain/models.dart';
@@ -29,6 +32,40 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
   final _rows = <_MedRow>[_MedRow()];
   bool _busy = false;
   String? _error;
+
+  bool _locating = false;
+  String? _gpsNote; // shown under the address card
+
+  @override
+  void initState() {
+    super.initState();
+    _autoLocate();
+  }
+
+  /// Every order: deliver where the phone is now. If that is far from home, the GPS spot is used
+  /// (one tap brings home back); if it is home, the saved house/street text is kept.
+  Future<void> _autoLocate() async {
+    setState(() => _locating = true);
+    final here = await currentLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (here == null) return;
+    final home = _home();
+    if (home != null && metresBetween(home.point, here) <= 300) {
+      ref.read(deliveryAddressProvider.notifier).state = home;
+      setState(() => _gpsNote = 'Aap ghar par hain: delivery ghar ke pate par.');
+    } else {
+      ref.read(deliveryAddressProvider.notifier).state = PickedAddress(point: here, text: gpsAddressText);
+      setState(() => _gpsNote = home == null
+          ? 'Delivery aap ki mojooda jagah par. Ghar/gali ka pata likhne ke liye upar dabayein.'
+          : 'Aap ghar se door hain: delivery abhi ki jagah par hogi.');
+    }
+  }
+
+  PickedAddress? _home() {
+    final a = ref.read(meProvider).valueOrNull?.defaultAddress;
+    return a == null ? null : PickedAddress(point: LatLng(a.lat, a.lng), text: a.text);
+  }
 
   static const units = ['patta (strip)', 'dabba (box)', 'bottle', 'tube', 'adad (piece)', 'injection'];
 
@@ -175,7 +212,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           child: ListTile(
             leading: const Icon(Icons.location_on, color: SkColors.brand),
             title: Text(ref.watch(deliveryAddressProvider)?.text ?? 'Delivery ki jagah chunein'),
-            subtitle: const Text('Naqshay par badlein'),
+            subtitle: Text(_locating ? 'Aap ki jagah dhoond rahe hain…' : 'Naqshay par badlein'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final picked = await context.push<PickedAddress>('/address', extra: ref.read(deliveryAddressProvider));
@@ -183,6 +220,23 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             },
           ),
         ),
+        if (_gpsNote != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              const Icon(Icons.my_location, size: 16, color: SkColors.ok),
+              const SizedBox(width: 6),
+              Expanded(child: Text(_gpsNote!, style: const TextStyle(color: Colors.black54))),
+              if (_home() != null && ref.watch(deliveryAddressProvider) != null && isGpsAddress(ref.watch(deliveryAddressProvider)!))
+                TextButton(
+                  onPressed: () => setState(() {
+                    ref.read(deliveryAddressProvider.notifier).state = _home();
+                    _gpsNote = 'Delivery ghar ke pate par.';
+                  }),
+                  child: const Text('Ghar par bhejein'),
+                ),
+            ]),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _note,

@@ -3,6 +3,9 @@ import 'package:flutter_core/flutter_core.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'package:flutter_map/flutter_map.dart' show MapController;
+
+import '../data/current_location.dart';
 import '../domain/picked_address.dart';
 
 /// Move the map until the pin sits on the house, write the house/street, confirm.
@@ -16,8 +19,32 @@ class AddressPickerScreen extends StatefulWidget {
 
 class _AddressPickerScreenState extends State<AddressPickerScreen> {
   late LatLng _center = widget.initial?.point ?? multanCentre;
-  late final _text = TextEditingController(text: widget.initial?.text ?? '');
+  late final _text = TextEditingController(text: widget.initial == null || isGpsAddress(widget.initial!) ? '' : widget.initial!.text);
+  final _map = MapController();
+  bool _locating = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // No spot yet: start where the phone is, so the customer only fine-tunes the pin.
+    if (widget.initial == null) _goToMe();
+  }
+
+  Future<void> _goToMe() async {
+    setState(() => _locating = true);
+    final here = await currentLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (here == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('GPS nahi mila. Location on karein, ya naqsha khud khiskayein.')));
+      return;
+    }
+    setState(() => _center = here);
+    try {
+      _map.move(here, 17);
+    } catch (_) {/* map not drawn yet: initialCenter is used */}
+  }
 
   void _done() {
     if (_text.text.trim().length < 5) return setState(() => _error = 'Ghar/gali ka pata likhein (kam az kam 5 huroof).');
@@ -31,7 +58,19 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
       body: Column(children: [
         Expanded(
           child: Stack(alignment: Alignment.center, children: [
-            SkMap(center: _center, zoom: 16, onMoved: (c) => setState(() => _center = c)),
+            SkMap(center: _center, zoom: 16, controller: _map, onMoved: (c) => setState(() => _center = c)),
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: FloatingActionButton.extended(
+                heroTag: 'me',
+                onPressed: _locating ? null : _goToMe,
+                icon: _locating
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location),
+                label: const Text('Meri jagah'),
+              ),
+            ),
             // Fixed centre pin: the map moves under it.
             const IgnorePointer(
               child: Padding(
