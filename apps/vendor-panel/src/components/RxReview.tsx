@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
-import { kindLabel, num, rupees, rxApi, rxName, type CatalogSuggestion, type RxDetail } from '@/lib/rx';
+import { kindLabel, num, rupees, rxApi, rxName, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
 
@@ -21,33 +21,39 @@ interface Line {
   isSubstitute: boolean;
   isAvailable: boolean;
   note: string;
+  /** Where the price came from, shown as a hint: catalog, this pharmacy's last price, or typed. */
+  priceFrom: 'catalog' | 'memory' | null;
 }
+
+/** Units pharmacists use most; any other word can be typed too. */
+const UNITS = ['goli', 'tablet', 'capsule', 'patta (strip)', 'dabba (pack)', 'bottle', 'injection', 'drip', 'tube', 'sachet'];
 
 const pickSuggestion = (s: CatalogSuggestion[] = []) => s.find((x) => (x.stock_quantity ?? 1) > 0) ?? s[0];
 
-function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = []): Line {
+function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem?: { unit_label: string; unit_price: number }): Line {
   const s = pickSuggestion(sugg);
   const aiName = m.brand_name ?? m.generic_name ?? m.raw_text;
   const sub = !!s && !!m.brand_name && !s.name.toLowerCase().includes(m.brand_name.toLowerCase());
   return {
     key: `ai-${m.line_index}`, ai: m, decision: 'pending', editing: false,
     name: s ? s.name.replace(/\s+\d.*$/, '') : aiName, strength: m.strength ?? '',
-    quantity: m.quantity_suggested ?? 1, unitLabel: s?.label ?? m.unit ?? m.dosage_form ?? 'piece',
-    unitPrice: s ? num(s.price) : 0, variantId: s?.variant_id ?? null,
+    quantity: m.quantity_suggested ?? 1, unitLabel: s?.label ?? mem?.unit_label ?? m.unit ?? m.dosage_form ?? 'goli',
+    unitPrice: s ? num(s.price) : mem?.unit_price ?? 0, variantId: s?.variant_id ?? null,
     isSubstitute: sub, isAvailable: true, note: sub ? `${aiName} ki jagah` : '',
+    priceFrom: s ? 'catalog' : mem ? 'memory' : null,
   };
 }
 
 const blank = (): Line => ({
   key: `add-${Math.random().toString(36).slice(2, 8)}`, ai: null, decision: 'added', editing: true,
-  name: '', strength: '', quantity: 1, unitLabel: 'goli', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '',
+  name: '', strength: '', quantity: 1, unitLabel: 'goli', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
 });
 
 export function RxReview({ rx, session, now, onSent, onDeclined }: {
   rx: RxDetail; session: Session; now: number; onSent: (total: number) => void; onDeclined: () => void;
 }) {
   const ex = rx.ai_extracted_data;
-  const [lines, setLines] = useState<Line[]>(() => ex?.medicines.map((m) => fromAi(m, rx.suggestions[String(m.line_index)])) ?? []);
+  const [lines, setLines] = useState<Line[]>(() => ex?.medicines.map((m) => fromAi(m, rx.suggestions[String(m.line_index)], rx.memory?.[String(m.line_index)])) ?? []);
   const [img, setImg] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [rotate, setRotate] = useState(0);
@@ -166,6 +172,15 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
         {ex && rx.kind === 'medicine_list' && !rx.image_urls.length && <p className="mb-2 text-[15px] text-black/60">Customer ne {ex.medicines.length} dawaiyan likhi. Har aik ka naam check kar ke <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
         {ex && !(rx.kind === 'medicine_list' && !rx.image_urls.length) && <p className="mb-2 text-[15px] text-black/60">AI ne {ex.medicines.length} dawaiyan parhi. Har aik ko photo se mila kar <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
 
+        {lines.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-okbg/60 p-3 text-[15px]">
+            <span>Har dawai ke neeche <b>tadaad</b> aur <b>qeemat</b> seedha likhein (Enter = agli dawai). Pichli dafa ki qeemat khud bhar jati hai.</span>
+            <button
+              onClick={() => setLines((ls) => ls.map((l) => (l.decision === 'pending' && !l.ai?.is_controlled_suspected && l.unitPrice > 0 ? { ...l, decision: 'confirmed', editing: false } : l)))}
+              disabled={!lines.some((l) => l.decision === 'pending' && !l.ai?.is_controlled_suspected && l.unitPrice > 0)}
+              className="h-10 rounded-xl bg-ok px-4 font-semibold text-white disabled:opacity-40">Jin ki qeemat hai, sab sahi</button>
+          </div>
+        )}
         <ol className="space-y-3">
           {lines.map((l, i) => (
             <LineCard key={l.key} n={i + 1} l={l} storeId={session.storeId} sugg={l.ai ? rx.suggestions[String(l.ai.line_index)] ?? [] : []} set={(p) => set(l.key, p)}
@@ -219,6 +234,12 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
     const t = setTimeout(() => { rxApi.catalog(storeId, l.name.trim()).then(setFound).catch(() => setFound([])); }, 400);
     return () => clearTimeout(t);
   }, [ai, l.name, l.variantId, storeId]);
+  const [remembered, setRemembered] = useState<PriceMemory[]>([]);
+  useEffect(() => {
+    if (ai || l.name.trim().length < 3) { setRemembered([]); return; }
+    const t = setTimeout(() => { rxApi.priceMemory(storeId, `${l.name} ${l.strength}`.trim()).then(setRemembered).catch(() => setRemembered([])); }, 400);
+    return () => clearTimeout(t);
+  }, [ai, l.name, l.strength, storeId]);
   const sugg = ai ? aiSugg : found;
   const conf = ai ? Math.round(ai.confidence * 100) : null;
   const controlled = !!ai?.is_controlled_suspected;
@@ -248,12 +269,10 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
       )}
 
       {!showFields && l.decision !== 'rejected' && (
-        <div className="mt-2 text-[15px]">
-          {l.quantity} {l.unitLabel} × {rupees(l.unitPrice)} = <b>{rupees(l.quantity * l.unitPrice)}</b>
-          {chosen && (chosen.stock_quantity ?? 1) > 0 && <span className="ml-2 text-ok">stock mein {chosen.stock_quantity}</span>}
-          {l.isSubstitute && <span className="ml-2 rounded-full bg-warnbg px-2 py-0.5 text-[13px] text-warn">Mutabadil</span>}
-          {!l.variantId && ai && <span className="ml-2 text-warn">catalog mein nahi mili, qeemat khud likhein</span>}
-        </div>
+        <QuickPrice l={l} n={n} set={set} disabled={controlled}>
+          {chosen && (chosen.stock_quantity ?? 1) > 0 && <span className="text-ok">stock mein {chosen.stock_quantity}</span>}
+          {l.isSubstitute && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] text-warn">Mutabadil</span>}
+        </QuickPrice>
       )}
 
       {showFields && (
@@ -278,6 +297,14 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
             </label>
           )}
           <Field className="sm:col-span-3" label="Dawai ka naam" value={l.name} onChange={(v) => set({ name: v })} />
+          {remembered.length > 0 && !l.variantId && (
+            <div className="flex flex-wrap gap-1.5 sm:col-span-6">
+              {remembered.slice(0, 4).map((m) => (
+                <button key={m.name + m.unit_label} type="button" onClick={() => set({ unitLabel: m.unit_label, unitPrice: m.unit_price, priceFrom: 'memory' })}
+                  className="rounded-full border border-ok/40 bg-okbg px-3 py-1 text-sm text-ok">Pichli qeemat: {m.name} · {rupees(m.unit_price)}/{m.unit_label}</button>
+              ))}
+            </div>
+          )}
           <Field className="sm:col-span-3" label="Taqat (strength)" value={l.strength} onChange={(v) => set({ strength: v })} />
           <Field className="sm:col-span-2" label="Miqdar" type="number" value={String(l.quantity)} onChange={(v) => set({ quantity: Math.max(1, Math.round(Number(v) || 1)) })} />
           <Field className="sm:col-span-2" label="Unit" value={l.unitLabel} onChange={(v) => set({ unitLabel: v })} />
@@ -306,6 +333,61 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
         {decided && ai && <span className="self-center text-sm text-black/50">Faisla: {l.decision === 'confirmed' ? 'sahi' : l.decision === 'edited' ? 'badla gaya' : 'hataya gaya'}</span>}
       </div>
     </li>
+  );
+}
+
+/**
+ * One row per medicine: quantity (- / +), unit, price per unit, line total. Typing a price on a line
+ * still waiting counts as "Sahi hai". Enter jumps to the next medicine's price.
+ */
+function QuickPrice({ l, n, set, disabled, children }: { l: Line; n: number; set: (p: Partial<Line>) => void; disabled?: boolean; children?: React.ReactNode }) {
+  const accept = (p: Partial<Line>) => set({ ...p, ...(l.decision === 'pending' && !disabled ? { decision: 'confirmed' as const } : {}) });
+  const next = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const all = [...document.querySelectorAll<HTMLInputElement>('input[data-price]')];
+    const i = all.indexOf(e.currentTarget);
+    (all[i + 1] ?? all[i])?.focus();
+    all[i + 1]?.select();
+  };
+  return (
+    <div className="mt-3 rounded-xl bg-screen p-2.5">
+      <div className="flex flex-wrap items-end gap-2">
+        <div>
+          <div className="text-[12px] font-semibold text-black/55">Tadaad</div>
+          <div className="mt-0.5 flex h-11 items-center rounded-xl border border-line bg-white">
+            <button type="button" aria-label="Kam karein" disabled={disabled} onClick={() => set({ quantity: Math.max(1, l.quantity - 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">−</button>
+            <input aria-label={`Dawai ${n} tadaad`} inputMode="numeric" value={l.quantity} disabled={disabled}
+              onChange={(e) => set({ quantity: Math.max(1, Math.min(500, Math.round(Number(e.target.value.replace(/\D/g, '')) || 1))) })}
+              className="h-full w-12 border-x border-line text-center text-lg font-bold tabular-nums" />
+            <button type="button" aria-label="Zyada karein" disabled={disabled} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
+          </div>
+        </div>
+        <label className="block">
+          <span className="text-[12px] font-semibold text-black/55">Unit</span>
+          <input list="sk-units" value={l.unitLabel} disabled={disabled} onChange={(e) => set({ unitLabel: e.target.value })}
+            className="mt-0.5 block h-11 w-36 rounded-xl border border-line bg-white px-3" />
+        </label>
+        <label className="block">
+          <span className="text-[12px] font-semibold text-black/55">Qeemat fi unit (Rs)</span>
+          <input data-price aria-label={`Dawai ${n} qeemat`} inputMode="decimal" value={l.unitPrice ? String(l.unitPrice) : ''} placeholder="0"
+            disabled={disabled || !!l.variantId} onKeyDown={next} onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => { const v = Math.max(0, Number(e.target.value.replace(/[^\d.]/g, '')) || 0); accept({ unitPrice: v, priceFrom: null }); }}
+            className={`mt-0.5 block h-11 w-28 rounded-xl border bg-white px-3 text-lg font-bold tabular-nums disabled:bg-screen ${l.unitPrice > 0 ? 'border-line' : 'border-warn'}`} />
+        </label>
+        <div className="ml-auto text-right">
+          <div className="text-[12px] font-semibold text-black/55">Kul</div>
+          <div className="text-xl font-extrabold tabular-nums">{rupees(l.quantity * l.unitPrice)}</div>
+        </div>
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
+        {l.priceFrom === 'memory' && <span className="text-ok">Pichli dafa wali qeemat</span>}
+        {l.priceFrom === 'catalog' && <span className="text-ok">Catalog ki qeemat</span>}
+        {!l.unitPrice && <span className="font-semibold text-warn">Qeemat likhein</span>}
+        {children}
+      </div>
+      <datalist id="sk-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+    </div>
   );
 }
 

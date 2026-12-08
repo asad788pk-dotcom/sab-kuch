@@ -28,7 +28,12 @@ abstract class RxRepository {
   Future<List<RxSummary>> mine();
 
   /// POST /quotations/:id/accept. Returns the new order's id.
-  Future<String> accept(String quotationId, PaymentMethod method);
+  /// [quantities]: the customer's changes to the bill (line id -> quantity, 0 = remove).
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}});
+
+  /// Chat with one pharmacy about this prescription.
+  Future<List<ChatMessage>> chat(String requestId, String storeId);
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec});
 }
 
 class ApiRxRepository implements RxRepository {
@@ -68,8 +73,30 @@ class ApiRxRepository implements RxRepository {
   }
 
   @override
-  Future<String> accept(String quotationId, PaymentMethod method) async {
-    final r = await _api.dio.post('/quotations/$quotationId/accept', data: {'paymentMethod': method.api});
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}}) async {
+    final r = await _api.dio.post('/quotations/$quotationId/accept', data: {
+      'paymentMethod': method.api,
+      if (quantities.isNotEmpty) 'items': [for (final e in quantities.entries) {'id': e.key, 'quantity': e.value}],
+    });
     return (r.data as Map)['orderId'] as String;
+  }
+
+  @override
+  Future<List<ChatMessage>> chat(String requestId, String storeId) async {
+    final r = await _api.dio.get('/prescriptions/$requestId/chat/$storeId');
+    return [for (final x in r.data as List) ChatMessage.fromJson(Map<String, dynamic>.from(x as Map))];
+  }
+
+  @override
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec}) async {
+    final form = FormData.fromMap({
+      if (text != null && text.isNotEmpty) 'body': text,
+      if (audio != null) ...{
+        'audioSec': '${audioSec ?? 0}',
+        'audio': MultipartFile.fromBytes(audio, filename: audioMime == 'audio/webm' ? 'voice.webm' : 'voice.m4a', contentType: DioMediaType.parse(audioMime ?? 'audio/mp4')),
+      },
+    });
+    final r = await _api.dio.post('/prescriptions/$requestId/chat/$storeId', data: form);
+    return ChatMessage.fromJson(Map<String, dynamic>.from(r.data as Map));
   }
 }

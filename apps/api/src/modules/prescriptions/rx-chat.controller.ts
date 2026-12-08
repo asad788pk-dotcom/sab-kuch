@@ -73,7 +73,7 @@ export class RxChatController {
       [requestId, storeId, reader]);
     const r = await this.db.query(
       `SELECT id::text, sender, body, audio_key, audio_sec, created_at FROM rx_messages
-       WHERE request_id = $1 AND store_id = $2 ORDER BY id LIMIT 200`, [requestId, storeId]);
+       WHERE request_id = $1 AND store_id = $2 ORDER BY rx_messages.id LIMIT 200`, [requestId, storeId]);
     return Promise.all(r.rows.map((m) => this.out(m)));
   }
 

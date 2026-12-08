@@ -3,6 +3,7 @@
     <!-- Delivery address: the phone's location is used once, while the app is open -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="SAB KUCH"
         android:name="${applicationName}"

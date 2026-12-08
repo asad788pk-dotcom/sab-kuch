@@ -10,6 +10,7 @@ import '../features/orders/presentation/my_orders_screen.dart';
 import '../features/orders/presentation/order_tracking_screen.dart';
 import '../features/pharmacy_rx/domain/models.dart';
 import '../features/pharmacy_rx/presentation/quotation_screen.dart';
+import '../features/pharmacy_rx/presentation/rx_chat_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_status_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_upload_screen.dart';
 import '../features/profile/presentation/register_screen.dart';
@@ -49,7 +50,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => RxUploadScreen(initialKind: RxKind.parse(s.uri.queryParameters['kind'] ?? 'prescription')),
       ),
       GoRoute(path: '/rx/:id', builder: (_, s) => RxStatusScreen(requestId: s.pathParameters['id']!)),
-      GoRoute(path: '/quote', builder: (_, s) => QuotationScreen(quote: s.extra! as Quotation)),
+      GoRoute(path: '/quote', builder: (_, s) => QuotationScreen(quote: s.extra! as Quotation, requestId: s.uri.queryParameters['rx'])),
+      GoRoute(
+        path: '/rx/:id/chat/:storeId',
+        builder: (_, s) => RxChatScreen(requestId: s.pathParameters['id']!, storeId: s.pathParameters['storeId']!, storeName: s.extra as String?),
+      ),
       GoRoute(path: '/orders', builder: (_, __) => const MyOrdersScreen()),
       GoRoute(
         path: '/order/:id',

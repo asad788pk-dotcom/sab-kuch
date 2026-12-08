@@ -110,7 +110,8 @@ class Extraction {
 
 class QuotationItem {
   QuotationItem.fromJson(Map<String, dynamic> j)
-      : name = [j['medicine_name'], if (j['strength'] != null) j['strength']].join(' '),
+      : id = j['id'] as String?,
+        name = [j['medicine_name'], if (j['strength'] != null) j['strength']].join(' '),
         quantity = _int(j['quantity']) ?? 1,
         unitLabel = j['unit_label'] as String? ?? '',
         unitPrice = _num(j['unit_price']),
@@ -119,6 +120,8 @@ class QuotationItem {
         isAvailable = j['is_available'] != false,
         note = j['note'] as String?;
 
+  /// Server id of the line (null in the demo), used when the customer changes quantities.
+  final String? id;
   final String name, unitLabel;
   final int quantity;
   final double unitPrice, lineTotal;
@@ -129,6 +132,7 @@ class QuotationItem {
 class Quotation {
   Quotation.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
+        storeId = j['store_id'] as String?,
         storeName = j['store_name'] as String? ?? 'Pharmacy',
         rating = j['rating_avg'] == null ? null : _num(j['rating_avg']),
         distanceM = _num(j['distance_m']),
@@ -141,6 +145,7 @@ class Quotation {
         items = [for (final i in (j['items'] as List? ?? const [])) QuotationItem.fromJson(Map<String, dynamic>.from(i as Map))];
 
   final String id, storeName;
+  final String? storeId;
   final double? rating;
   final double distanceM, subtotal, deliveryFee, total;
   final int? etaMinutes;
@@ -187,11 +192,16 @@ class RxRequest {
 /// A pharmacy that got the request: waiting (to accept) | pricing | quoted | declined | missed.
 class RxPharmacy {
   RxPharmacy.fromJson(Map<String, dynamic> j)
-      : name = j['store_name'] as String? ?? 'Pharmacy',
+      : storeId = j['store_id'] as String? ?? '',
+        name = j['store_name'] as String? ?? 'Pharmacy',
         distanceM = _int(j['distance_m']) ?? 0,
+        canChat = j['can_chat'] == true,
+        unread = _int(j['unread']) ?? 0,
         state = j['state'] as String? ?? 'waiting';
-  final String name, state;
-  final int distanceM;
+  final String storeId, name, state;
+  final int distanceM, unread;
+  /// The pharmacy accepted the request, so the customer can message it.
+  final bool canChat;
   String get stateLabel => switch (state) {
         'waiting' => 'Qubool karne ka intezar',
         'pricing' => 'Qeemat laga rahi hai',
@@ -253,4 +263,21 @@ String rupees(num v) {
     b.write(s[i]);
   }
   return 'Rs $b';
+}
+
+
+/// One chat message about a prescription (text and/or voice).
+class ChatMessage {
+  ChatMessage.fromJson(Map<String, dynamic> j)
+      : id = '${j['id']}',
+        fromMe = j['sender'] == 'customer',
+        body = j['body'] as String?,
+        audioUrl = j['audio_url'] as String?,
+        audioSec = _int(j['audio_sec']),
+        at = DateTime.tryParse('${j['created_at']}')?.toLocal() ?? DateTime.now();
+  final String id;
+  final bool fromMe;
+  final String? body, audioUrl;
+  final int? audioSec;
+  final DateTime at;
 }

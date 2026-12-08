@@ -49,7 +49,12 @@ export interface RxDetail {
   expires_at: string;
   distance_m: number;
   suggestions: Record<string, CatalogSuggestion[]>;
+  /** This pharmacy's last price for the medicine on each AI line (by line_index). */
+  memory?: Record<string, { unit_label: string; unit_price: number }>;
 }
+
+export interface PriceMemory { name: string; unit_label: string; unit_price: number }
+export interface ChatMessage { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string }
 
 export interface QuoteInput {
   lines: VerifiedLine[];
@@ -78,6 +83,16 @@ export const rxApi = {
   },
   accept: (storeId: string, id: string): Promise<{ ok: true; quoteBy?: string }> =>
     DEMO ? Promise.resolve({ ok: true }) : api(`/pharmacy/${storeId}/rx-requests/${id}/accept`, { method: 'POST' }),
+  priceMemory: (storeId: string, q: string): Promise<PriceMemory[]> =>
+    DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/price-memory?q=${encodeURIComponent(q)}`),
+  chat: (storeId: string, id: string): Promise<ChatMessage[]> =>
+    DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/rx-requests/${id}/chat`),
+  say: (storeId: string, id: string, msg: { body?: string; audio?: Blob; audioSec?: number }): Promise<ChatMessage> => {
+    const fd = new FormData();
+    if (msg.body) fd.append('body', msg.body);
+    if (msg.audio) { fd.append('audio', msg.audio, 'voice.webm'); fd.append('audioSec', String(msg.audioSec ?? 0)); }
+    return api(`/pharmacy/${storeId}/rx-requests/${id}/chat`, { method: 'POST', body: fd });
+  },
   decline: (storeId: string, id: string, reason: string): Promise<{ ok: true }> =>
     DEMO ? demo.decline(id) : api(`/pharmacy/${storeId}/rx-requests/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }),
 };

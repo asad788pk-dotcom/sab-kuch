@@ -7,6 +7,7 @@ import { getSocket } from '@/lib/socket';
 import { kindLabel, num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
 import { Countdown, left, useNow } from '@/lib/timer';
 import { Shell } from './Shell';
+import { RxChat } from './RxChat';
 import { RxReview } from './RxReview';
 
 function minutesLeft(iso: string, now: number) {
@@ -168,6 +169,9 @@ export function RxWorkbench() {
               </div>
             );
           })()}
+          {detail && !DEMO && rows.find((x) => x.id === detail.id)?.accepted_at && (
+            <RxChat key={detail.id} storeId={session.storeId} requestId={detail.id} token={session.accessToken} />
+          )}
           {detail && !detail.ai_extracted_data && rows.find((x) => x.id === detail.id)?.ai_reading && (
             <p className="mb-3 rounded-xl bg-okbg p-3 text-sm font-semibold text-ok">AI nuskha parh raha hai, dawaiyan chand second mein yahan aa jayengi. Aap photo dekh kar khud bhi shuru kar sakte hain.</p>
           )}

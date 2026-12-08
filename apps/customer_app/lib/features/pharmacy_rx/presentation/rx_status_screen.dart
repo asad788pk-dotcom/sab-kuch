@@ -67,7 +67,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
                 _Timeline(status: rx.status, kind: rx.kind, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null, aiReading: rx.aiReading),
                 if (rx.timer != null && !rx.status.isFinal) LiveCountdown(label: rx.timer!.label, due: rx.timer!.due, lateText: 'Bas thori der'),
-                if (rx.pharmacies.isNotEmpty && !rx.status.isFinal) _Pharmacies(list: rx.pharmacies),
+                if (rx.pharmacies.isNotEmpty && !rx.status.isFinal) _Pharmacies(list: rx.pharmacies, requestId: rx.id),
                 if (rx.notAPrescription && rx.status != RxStatus.expired)
                   const _Banner(
                     color: SkColors.warn,
@@ -86,7 +86,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                   const SizedBox(height: 16),
                   Text('Pharmacies ki qeematein (${rx.quotations.length})', style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
                   for (final (i, q) in rx.quotations.indexed)
-                    _QuoteCard(q: q, cheapest: i == 0 && rx.quotations.length > 1, enabled: rx.status == RxStatus.quoted),
+                    _QuoteCard(q: q, requestId: rx.id, cheapest: i == 0 && rx.quotations.length > 1, enabled: rx.status == RxStatus.quoted),
                 ],
                 if (rx.extraction != null) ...[
                   const SizedBox(height: 16),
@@ -161,8 +161,9 @@ class _Timeline extends StatelessWidget {
 
 /// Live list: each pharmacy that got the request and what it is doing right now.
 class _Pharmacies extends StatelessWidget {
-  const _Pharmacies({required this.list});
+  const _Pharmacies({required this.list, required this.requestId});
   final List<RxPharmacy> list;
+  final String requestId;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -183,6 +184,12 @@ class _Pharmacies extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(child: Text('${p.name} · ${(p.distanceM / 1000).toStringAsFixed(1)} km', overflow: TextOverflow.ellipsis)),
                   Text(p.stateLabel, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                  if (p.canChat)
+                    IconButton(
+                      tooltip: '${p.name} se baat karein',
+                      onPressed: () => context.push('/rx/$requestId/chat/${p.storeId}', extra: p.name),
+                      icon: Badge(isLabelVisible: p.unread > 0, label: Text('${p.unread}'), child: const Icon(Icons.chat_bubble_outline, color: SkColors.plum)),
+                    ),
                 ]),
               ),
           ]),
@@ -227,8 +234,9 @@ class _MedicineTile extends StatelessWidget {
 }
 
 class _QuoteCard extends StatelessWidget {
-  const _QuoteCard({required this.q, required this.cheapest, required this.enabled});
+  const _QuoteCard({required this.q, required this.requestId, required this.cheapest, required this.enabled});
   final Quotation q;
+  final String requestId;
   final bool cheapest, enabled;
 
   @override
@@ -240,7 +248,7 @@ class _QuoteCard extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: enabled ? () => context.push('/quote', extra: q) : null,
+        onTap: enabled ? () => context.push('/quote?rx=$requestId', extra: q) : null,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

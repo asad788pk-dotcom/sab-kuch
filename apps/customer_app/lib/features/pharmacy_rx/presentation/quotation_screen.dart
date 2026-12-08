@@ -9,14 +9,35 @@ import '../domain/models.dart';
 /// One pharmacy's verified price list. Customer picks payment and accepts,
 /// which turns the quotation into an order.
 class QuotationScreen extends ConsumerStatefulWidget {
-  const QuotationScreen({super.key, required this.quote});
+  const QuotationScreen({super.key, required this.quote, this.requestId});
   final Quotation quote;
+  /// The prescription, for "Pharmacy se baat karein".
+  final String? requestId;
   @override
   ConsumerState<QuotationScreen> createState() => _QuotationScreenState();
 }
 
 class _QuotationScreenState extends ConsumerState<QuotationScreen> {
   PaymentMethod _pay = PaymentMethod.cod;
+  /// The customer's own quantities (index -> quantity, 0 = removed). Prices stay the pharmacy's.
+  late final List<int> _qty = [for (final i in widget.quote.items) i.isAvailable ? i.quantity : 0];
+
+  double get _subtotal {
+    var t = 0.0;
+    for (var k = 0; k < widget.quote.items.length; k++) {
+      final i = widget.quote.items[k];
+      if (i.isAvailable) t += _qty[k] * i.unitPrice;
+    }
+    return t;
+  }
+
+  bool get _changed {
+    for (var k = 0; k < widget.quote.items.length; k++) {
+      final i = widget.quote.items[k];
+      if (i.isAvailable && _qty[k] != i.quantity) return true;
+    }
+    return false;
+  }
   bool _busy = false;
   String? _error;
 
@@ -26,7 +47,12 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
       _error = null;
     });
     try {
-      final orderId = await ref.read(rxRepositoryProvider).accept(widget.quote.id, _pay);
+      final items = widget.quote.items;
+      final changes = <String, int>{
+        for (var k = 0; k < items.length; k++)
+          if (items[k].id != null && items[k].isAvailable && _qty[k] != items[k].quantity) items[k].id!: _qty[k],
+      };
+      final orderId = await ref.read(rxRepositoryProvider).accept(widget.quote.id, _pay, quantities: changes);
       if (mounted) context.go('/order/$orderId?new=1');
     } catch (e) {
       setState(() => _error = friendlyError(e));
@@ -39,6 +65,8 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
   Widget build(BuildContext context) {
     final q = widget.quote;
     final t = Theme.of(context).textTheme;
+    final total = _subtotal + q.deliveryFee;
+    final empty = _subtotal <= 0;
     return Scaffold(
       appBar: AppBar(title: Text(q.storeName)),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
@@ -49,18 +77,20 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
             child: Text('Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.', style: TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
           ),
         ),
-        for (final i in q.items)
-          Card(
-            child: ListTile(
-              title: Text(i.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text([
-                '${i.quantity} ${i.unitLabel} × ${rupees(i.unitPrice)}',
-                if (i.isSubstitute) 'Mutabadil (wahi dawai, doosri company)',
-                if (!i.isAvailable) 'Is waqt maujood nahi',
-                if (i.note != null) i.note!,
-              ].join('\n')),
-              trailing: Text(i.isAvailable ? rupees(i.lineTotal) : '—', style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
+          child: Text('Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega.', style: TextStyle(color: Colors.black54)),
+        ),
+        for (var k = 0; k < q.items.length; k++) _BillLine(
+          item: q.items[k],
+          qty: _qty[k],
+          onChanged: (v) => setState(() => _qty[k] = v),
+        ),
+        if (widget.requestId != null && q.storeId != null)
+          OutlinedButton.icon(
+            onPressed: () => context.push('/rx/${widget.requestId}/chat/${q.storeId}', extra: q.storeName),
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: const Text('Pharmacy se baat karein (likh kar ya awaaz)'),
           ),
         if (q.note != null)
           Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('Pharmacist: ${q.note}'))),
@@ -68,10 +98,11 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(children: [
-              _row('Dawaiyan', rupees(q.subtotal)),
+              _row('Dawaiyan', rupees(_subtotal)),
               _row('Delivery', rupees(q.deliveryFee)),
               const Divider(),
-              _row('Kul', rupees(q.total), bold: true),
+              _row('Kul', rupees(total), bold: true),
+              if (_changed) const Align(alignment: Alignment.centerLeft, child: Text('Aap ne tadaad badli hai: order isi bill par lagega.', style: TextStyle(color: SkColors.ok))),
             ]),
           ),
         ),
@@ -87,8 +118,8 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 8),
         FilledButton(
-          onPressed: _busy ? null : _accept,
-          child: Text(_busy ? 'Order lag raha hai…' : 'Order lagayein · ${rupees(q.total)}'),
+          onPressed: _busy || empty ? null : _accept,
+          child: Text(_busy ? 'Order lag raha hai…' : empty ? 'Kam az kam aik dawai rakhein' : 'Order lagayein · ${rupees(total)}'),
         ),
       ]),
     );
@@ -101,4 +132,50 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           Text(b, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
         ]),
       );
+}
+
+/// One medicine on the bill with - / + (down to 0 = removed, with a way back).
+class _BillLine extends StatelessWidget {
+  const _BillLine({required this.item, required this.qty, required this.onChanged});
+  final QuotationItem item;
+  final int qty;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = item;
+    final removed = i.isAvailable && qty == 0;
+    return Card(
+      color: removed ? const Color(0xFFF2F0F5) : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(i.name, style: TextStyle(fontWeight: FontWeight.w700, decoration: removed ? TextDecoration.lineThrough : null)),
+              Text([
+                '${rupees(i.unitPrice)} fi ${i.unitLabel}',
+                if (i.isSubstitute) 'Mutabadil (wahi dawai, doosri company)',
+                if (!i.isAvailable) 'Is waqt maujood nahi',
+                if (i.note != null) i.note!,
+              ].join('\n'), style: const TextStyle(color: Colors.black54)),
+              if (i.isAvailable && !removed) Text(rupees(qty * i.unitPrice), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          if (i.isAvailable)
+            removed
+                ? TextButton(onPressed: () => onChanged(i.quantity), child: const Text('Wapas daalein'))
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: qty == 1 ? 'Hata dein' : 'Kam karein',
+                      onPressed: () => onChanged(qty - 1),
+                      icon: Icon(qty == 1 ? Icons.delete_outline : Icons.remove_circle_outline),
+                    ),
+                    Semantics(label: '${i.name} tadaad', child: Text('$qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                    IconButton(tooltip: 'Zyada karein', onPressed: qty >= 500 ? null : () => onChanged(qty + 1), icon: const Icon(Icons.add_circle_outline)),
+                  ]),
+        ]),
+      ),
+    );
+  }
 }

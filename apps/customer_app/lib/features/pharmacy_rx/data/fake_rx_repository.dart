@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../domain/models.dart';
 import 'rx_repository.dart';
 
@@ -45,7 +47,18 @@ class FakeRxRepository implements RxRepository {
       ];
 
   @override
-  Future<String> accept(String quotationId, PaymentMethod method) async {
+  Future<List<ChatMessage>> chat(String requestId, String storeId) async => _chat;
+  final List<ChatMessage> _chat = [];
+
+  @override
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec}) async {
+    final m = ChatMessage.fromJson({'id': '${_chat.length + 1}', 'sender': 'customer', 'body': text, 'audio_sec': audioSec, 'created_at': DateTime.now().toIso8601String()});
+    _chat.add(m);
+    return m;
+  }
+
+  @override
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _acceptedId = quotationId;
     return 'demo-order';
