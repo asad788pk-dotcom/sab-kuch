@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { DEMO, getSession, setSession, type AdminSession } from '@/lib/api';
 import { Dashboard } from './Dashboard';
 import { Orders } from './Orders';
+import { Prescriptions } from './Prescriptions';
 import { Verticals } from './Verticals';
 import { Stores } from './Stores';
 import { Riders } from './Riders';
@@ -14,12 +15,13 @@ import { Customers } from './Customers';
 import { Registry } from './Registry';
 import { adminApi } from '@/lib/admin';
 
-export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal' },
   { id: 'registry', label: 'Registration' },
   { id: 'applications', label: 'Nayi darkhwastein' },
   { id: 'customers', label: 'Customers' },
+  { id: 'prescriptions', label: 'Nuskhay' },
   { id: 'orders', label: 'Orders' },
   { id: 'verticals', label: 'Khaanay (on/off)' },
   { id: 'stores', label: 'Stores' },
@@ -76,6 +78,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'registry' && <Registry />}
         {tab === 'applications' && <Applications onCount={setPending} />}
         {tab === 'customers' && <Customers city={s.cityId} />}
+        {tab === 'prescriptions' && <Prescriptions city={s.cityId} />}
         {tab === 'orders' && <Orders city={s.cityId} />}
         {tab === 'verticals' && <Verticals city={s.cityId} />}
         {tab === 'stores' && <Stores city={s.cityId} />}

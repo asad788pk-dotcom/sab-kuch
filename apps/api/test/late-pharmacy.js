@@ -45,17 +45,25 @@ const sendList = (token, at) => { const fd = new FormData();
   const r1 = await sendList(cust.accessToken, NEAR);
   ok('customer sees "sent to nearby pharmacies" (another shop got it)', r1.status === 'broadcasted');
   ok('closed shop has nothing yet', !(await inbox()).some((x) => x.id === r1.id));
+  const list = await call('GET', '/admin/cities/1/prescriptions', admin);
+  ok('admin sees the prescription before any order', list.some((x) => x.id === r1.id && x.sent_to >= 1 && !x.order_number));
+  const why = (await call('GET', `/admin/prescriptions/${r1.id}/reach`, admin)).stores.find((x) => x.id === d.storeId);
+  ok('admin sees why this shop did not get it', !!why && !why.got && why.reason.startsWith('Dukaan band'), why?.reason);
 
   console.log('--- 2. Shop opens: the live prescription must appear');
   await call('PATCH', `/stores/${d.storeId}/open`, shop.accessToken, { isOpen: true });
   const got = await waitFor(async () => (await inbox()).find((x) => x.id === r1.id));
   ok('prescription appears after opening', !!got, got ? `${got.distance_m} m` : '');
+  const after = (await call('GET', `/admin/prescriptions/${r1.id}/reach`, admin)).stores.find((x) => x.id === d.storeId);
+  ok('admin now sees it reached the shop', !!after && after.got, after?.reason);
   if (got) ok('pharmacist can open it', !!(await call('GET', `/pharmacy/${d.storeId}/rx-requests/${r1.id}`, shop.accessToken)).id);
 
   console.log('--- 3. Customer 4.5 km away, shop delivers 3 km: admin widens the area');
   const r2 = await sendList(cust.accessToken, FAR);
   ok('far customer: other shop got it', r2.status === 'broadcasted');
   ok('far prescription not in this shop yet', !(await inbox()).some((x) => x.id === r2.id));
+  const far = (await call('GET', `/admin/prescriptions/${r2.id}/reach`, admin)).stores.find((x) => x.id === d.storeId);
+  ok('admin sees "too far" with the distance', !!far && far.reason.startsWith('Door hai'), far?.reason);
   await call('PATCH', `/admin/stores/${d.storeId}`, admin, { serviceRadiusM: 6000 });
   const got2 = await waitFor(async () => (await inbox()).find((x) => x.id === r2.id));
   ok('far prescription appears after the area is widened', !!got2);

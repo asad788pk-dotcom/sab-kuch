@@ -60,6 +60,70 @@ export class AdminController {
     return r.rows;
   }
 
+  /**
+   * Prescriptions (nuskhay) of the last 2 days, before and after they become orders:
+   * status, how many pharmacies got it, prices sent, and the order if one was placed.
+   */
+  @Roles('admin') @Get('cities/:cityId/prescriptions')
+  async prescriptions(@Param('cityId', ParseIntPipe) cityId: number) {
+    const r = await this.db.query(
+      `SELECT r.id, r.status, r.kind, r.created_at, r.expires_at, r.delivery_address, r.broadcast_radius_m,
+              cu.full_name AS customer_name, cu.phone AS customer_phone,
+              jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS lines,
+              (SELECT count(*) FROM prescription_broadcasts b WHERE b.request_id = r.id)::int AS sent_to,
+              (SELECT string_agg(s.store_name, ', ' ORDER BY b.distance_m) FROM prescription_broadcasts b JOIN stores s ON s.id = b.store_id
+                 WHERE b.request_id = r.id) AS sent_to_names,
+              (SELECT count(*) FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted'))::int AS quotes,
+              o.order_number
+       FROM prescription_requests r JOIN users cu ON cu.id = r.customer_id
+       LEFT JOIN quotations aq ON aq.id = r.accepted_quotation_id
+       LEFT JOIN orders o ON o.quotation_id = aq.id
+       WHERE r.city_id = $1 AND r.created_at > NOW() - INTERVAL '2 days'
+       ORDER BY r.created_at DESC LIMIT 100`, [cityId]);
+    return r.rows;
+  }
+
+  /**
+   * "Yeh nuskha kis pharmacy ko gaya, aur kis ko kyun nahi?" Every store of the city with its distance
+   * to the customer and the first reason it did not get the prescription.
+   */
+  @Roles('admin') @Get('prescriptions/:id/reach')
+  async reach(@Param('id', ParseUUIDPipe) id: string) {
+    const r = await this.db.one(
+      `SELECT id, city_id, status, expires_at, broadcast_radius_m, (status IN ('broadcasted','quoted') AND expires_at > NOW()) AS live
+       FROM prescription_requests WHERE id = $1`, [id]);
+    if (!r) return { stores: [] };
+    const s = await this.db.query(
+      `SELECT s.id, s.store_name, v.slug AS vertical, s.kyc_status, s.is_verified, s.is_open, s.service_radius_m,
+              ST_Distance(s.location, r.delivery_location)::int AS distance_m,
+              LEAST(r.broadcast_radius_m, s.service_radius_m) AS reach_m,
+              COALESCE(cv.is_active, FALSE) AND v.is_active AS vertical_on,
+              b.store_id IS NOT NULL AS got, b.seen_at, b.declined_at,
+              q.status AS quote_status, q.total_amount::float AS quote_total
+       FROM prescription_requests r
+       JOIN stores s ON s.city_id = r.city_id
+       JOIN verticals v ON v.id = s.vertical_id
+       LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
+       LEFT JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = s.id
+       LEFT JOIN quotations q ON q.request_id = r.id AND q.store_id = s.id
+       WHERE r.id = $1
+       ORDER BY (b.store_id IS NOT NULL) DESC, (v.slug = 'pharmacy') DESC, ST_Distance(s.location, r.delivery_location)`, [id]);
+    const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+    const stores = s.rows.map((x) => {
+      let reason: string;
+      if (x.got) reason = x.quote_status ? `Qeemat bheji (Rs ${x.quote_total})` : x.declined_at ? 'Mil gaya, pharmacy ne mana kiya' : 'Mil gaya, qeemat ka intezar';
+      else if (x.vertical !== 'pharmacy') reason = `Pharmacy nahi (category: ${x.vertical})`;
+      else if (!x.is_verified) reason = `Approve nahi hui (${x.kyc_status})`;
+      else if (!x.vertical_on) reason = 'Is shehar mein dawai ka khaana band hai';
+      else if (!x.is_open) reason = 'Dukaan band hai ("Dukaan kholein" nahi dabaya)';
+      else if (x.distance_m > x.reach_m) reason = `Door hai: customer ${km(x.distance_m)} par, dukaan sirf ${km(x.reach_m)} tak deliver karti hai`;
+      else if (r.live) reason = 'Ab pohanch jayega (20 second mein)';
+      else reason = 'Nuskha band ho chuka tha';
+      return { ...x, reason };
+    });
+    return { request: r, stores };
+  }
+
   @Roles('admin') @Get('cities/:cityId/riders')
   async riders(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(

@@ -96,7 +96,22 @@ const DEMO_APPS: Applications = {
     owner_cnic: '36302-1234567-1', vertical: 'Pharmacy', pharmacists: [{ name: 'Dr. Naveed Ahmed', phone: '+923031234567', reg_no: 'PPC-55123' }] }],
 };
 
+export interface RxRow {
+  id: string; status: string; kind: string; created_at: string; expires_at: string; delivery_address: string | null; broadcast_radius_m: number;
+  customer_name: string | null; customer_phone: string; lines: number; sent_to: number; sent_to_names: string | null; quotes: number; order_number: string | null;
+}
+export interface RxReachStore {
+  id: string; store_name: string; vertical: string; kyc_status: string; is_verified: boolean; is_open: boolean; service_radius_m: number;
+  distance_m: number; reach_m: number; got: boolean; reason: string;
+}
+export const RX_STATUS: Record<string, string> = {
+  uploaded: 'Photo aayi', ocr_processing: 'AI parh raha', ocr_done: 'AI ne parh liya', ocr_failed: 'AI parh nahi saka',
+  broadcasted: 'Pharmacies ko gaya', quoted: 'Qeemat aa gayi', accepted: 'Order ban gaya', expired: 'Band (waqt khatam)', cancelled: 'Cancel',
+};
+
 export const adminApi = {
+  prescriptions: (city: number): Promise<RxRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/cities/${city}/prescriptions`)),
+  rxReach: (id: string): Promise<{ stores: RxReachStore[] }> => (DEMO ? Promise.resolve({ stores: [] }) : api(`/admin/prescriptions/${id}/reach`)),
   applications: (status = 'pending'): Promise<Applications> =>
     DEMO ? Promise.resolve(status === 'pending' ? DEMO_APPS : { riders: [], stores: [] }) : api(`/admin/applications?status=${status}`),
   decide: (kind: 'rider' | 'store', id: string, approve: boolean, note?: string) =>
