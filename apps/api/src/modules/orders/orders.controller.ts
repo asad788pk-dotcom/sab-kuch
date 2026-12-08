@@ -4,6 +4,7 @@ import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { orderTimerSql } from './timers';
 import { OrdersService } from './orders.service';
 
 const Checkout = z.object({
@@ -32,7 +33,7 @@ export class OrdersController {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.total_amount, o.payment_method, o.order_flow, o.created_at,
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
-              s.store_name
+              s.store_name, ${orderTimerSql('o')}
        FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.customer_id = $1
        ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (Number(page) - 1) * 20]);
     return r.rows;
@@ -42,7 +43,7 @@ export class OrdersController {
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     // Coordinates and names are flattened so apps can draw the tracking map without parsing PostGIS.
     const o = await this.db.one(
-      `SELECT o.*, r.user_id AS rider_user_id,
+      `SELECT o.*, r.user_id AS rider_user_id, ${orderTimerSql('o')},
               ST_Y(o.delivery_location::geometry) AS drop_lat, ST_X(o.delivery_location::geometry) AS drop_lng,
               s.store_name, s.phone AS store_phone,
               ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
@@ -73,7 +74,7 @@ export class OrdersController {
   async storeOrders(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status: string | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT id, order_number, status, order_flow, total_amount, payment_method, delivery_mode, created_at
+      `SELECT id, order_number, status, order_flow, total_amount, payment_method, delivery_mode, created_at, ${orderTimerSql('orders')}
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
     return r.rows;

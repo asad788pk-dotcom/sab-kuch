@@ -32,6 +32,19 @@ const Env = z.object({
   /** Local testing only: keep recent codes in memory and show them at /v1/dev/otp. Never set on a live server. */
   DEV_OTP_INBOX: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   SMS_PROVIDER: z.string().default('console'),
+  // ---- Timers (shown as live countdowns in the apps and panels) ----
+  /** Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. */
+  RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(180),
+  /** Minutes a pharmacy has, after accepting, to send its prices. */
+  RX_QUOTE_MIN: z.coerce.number().int().min(1).default(10),
+  /** Minutes a pharmacy has to accept a placed order. */
+  ORDER_ACCEPT_MIN: z.coerce.number().int().min(1).default(3),
+  /** Minutes to pack an accepted order. */
+  ORDER_PACK_MIN: z.coerce.number().int().min(1).default(15),
+  /** Minutes for a rider to reach the pharmacy once assigned (or to be found). */
+  ORDER_PICKUP_MIN: z.coerce.number().int().min(1).default(10),
+  /** Gemini thinking level for reading prescriptions: low is much faster; high reads hard handwriting a bit better. */
+  OCR_THINKING: z.enum(['minimal', 'low', 'medium', 'high']).default('low'),
 });
 export type AppEnv = z.infer<typeof Env>;
 export const env: AppEnv = Env.parse(process.env);

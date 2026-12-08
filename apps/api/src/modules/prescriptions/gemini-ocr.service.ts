@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { z } from 'zod';
 import type { ExtractedMedicine, PrescriptionExtraction } from '@sab/shared';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { StorageService } from '../storage/storage.service';
+
+const THINKING = { minimal: ThinkingLevel.MINIMAL, low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH } as const;
 
 /**
  * Gemini Vision prescription reader.
@@ -114,7 +116,13 @@ export class GeminiOcrService {
     let lastErr: unknown;
     for (const model of this.models) {
       try {
-        return await this.extractWith(model, images, mode);
+        try {
+          return await this.extractWith(model, images, mode, true);
+        } catch (e: any) {
+          // A model that does not take the thinking setting still reads fine without it.
+          if (!/thinking/i.test(String(e?.message ?? e))) throw e;
+          return await this.extractWith(model, images, mode, false);
+        }
       } catch (e: any) {
         lastErr = e;
         // Move to the next model when this one is unknown / closed to this key, or busy right now
@@ -127,13 +135,13 @@ export class GeminiOcrService {
     throw lastErr;
   }
 
-  private async extractWith(model: string, images: { data: Buffer; mimeType: string }[], mode: 'prescription' | 'pack') {
+  private async extractWith(model: string, images: { data: Buffer; mimeType: string }[], mode: 'prescription' | 'pack', fast: boolean) {
     const ask = mode === 'pack'
       ? 'These photos show medicine packs the customer wants. List each different medicine and return the JSON.'
       : 'Read this prescription (all pages above belong to one prescription) and return the JSON.';
-    // A stuck call must not keep the customer waiting: give up after 50 s and try the next model.
+    // A stuck call must not keep the customer waiting: give up after 30 s and try the next model.
     let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('503 UNAVAILABLE: Gemini did not answer in 50 s')), 50_000); });
+    const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('503 UNAVAILABLE: Gemini did not answer in 30 s')), 30_000); });
     const res = await Promise.race([timeout, this.ai.models.generateContent({
       model,
       contents: [{
@@ -148,6 +156,8 @@ export class GeminiOcrService {
         responseMimeType: 'application/json',
         responseSchema: RESPONSE_SCHEMA,
         temperature: 0,
+        // Speed: a prescription needs careful reading, not long reasoning. "low" answers in a few seconds.
+        ...(fast ? { thinkingConfig: { thinkingLevel: THINKING[env.OCR_THINKING] } } : {}),
       },
     })]).finally(() => clearTimeout(timer));
 

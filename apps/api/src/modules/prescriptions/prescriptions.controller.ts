@@ -7,6 +7,7 @@ import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guar
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { PrescriptionsService } from './prescriptions.service';
 
 const CreateRx = z.object({
@@ -87,11 +88,15 @@ export class PrescriptionsController {
     const r = await this.db.query(
       `SELECT r.id, r.status, r.kind, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
               q.id AS my_quotation_id, q.status AS my_quotation_status,
+              r.ai_model IS NULL AS ai_reading, r.ai_error,
+              b.accepted_at, ${rxAcceptBy('b')} AS accept_by, ${rxQuoteBy('b')} AS quote_by,
               jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS ai_line_count
        FROM prescription_broadcasts b JOIN prescription_requests r ON r.id = b.request_id
        LEFT JOIN quotations q ON q.request_id = r.id AND q.store_id = b.store_id
        WHERE b.store_id = $1 AND b.declined_at IS NULL
-         AND ($2 <> 'open' OR (r.status IN ('broadcasted','quoted','ocr_failed') AND r.expires_at > NOW()))
+         AND ($2 <> 'open' OR (r.status IN ('broadcasted','quoted','ocr_failed') AND r.expires_at > NOW()
+              AND (q.id IS NOT NULL OR (b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW())
+                   OR (b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW()))))
        ORDER BY r.created_at DESC LIMIT 50`, [storeId, status]);
     return r.rows;
   }
@@ -109,6 +114,13 @@ export class PrescriptionsController {
     assertPharmacist(u, storeId);
     const b = SubmitQuote.parse(body);
     return this.rx.submitQuotation(storeId, u.sub, id, b.lines, b);
+  }
+
+  /** "Qubool karein" on the new-prescription popup (inside the accept timer). Starts the price timer. */
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/accept')
+  accept2(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return this.rx.acceptRequest(storeId, id);
   }
 
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/decline')

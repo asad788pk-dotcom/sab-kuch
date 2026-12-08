@@ -8,6 +8,7 @@ import type { PaymentMethod, PrescriptionExtraction, VerifiedLine } from '@sab/s
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
 import { quoteDelivery, round2 } from '../orders/pricing';
+import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { GeminiOcrService } from './gemini-ocr.service';
@@ -92,10 +93,14 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       await this.broadcast(req.id, extraction);
       return { ...req, status: 'broadcasted' };
     }
+    // Photos go to nearby pharmacies at once (they see the photo and can start), and the AI reading
+    // is added to their screen a few seconds later. Nobody waits for the AI.
+    // Send first, then start the AI: the AI worker must never see (and overwrite) the request before it went out.
+    const sent = await this.broadcast(req.id, null);
     await this.ocrQueue.add('extract', { requestId: req.id }, {
       attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true,
     });
-    return req;
+    return { ...req, status: sent ? 'broadcasted' : 'expired' };
   }
 
   /** Lines the customer typed, in the same shape as the AI draft so the pharmacist workbench treats them alike. */
@@ -112,11 +117,15 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Worker: run Gemini, persist, then broadcast (also on failure, after the last retry). */
+  /**
+   * Worker: run Gemini and add its reading to the request. The request was already sent to pharmacies
+   * with the photos; their screens and the customer's get the AI lines as soon as they are ready.
+   */
   async runOcr(requestId: string, isLastAttempt: boolean) {
     const r = await this.db.one(`SELECT * FROM prescription_requests WHERE id = $1`, [requestId]);
-    if (!r || !['uploaded', 'ocr_processing'].includes(r.status)) return;
-    await this.setStatus(r, 'ocr_processing');
+    if (!r || r.ai_model || ['accepted', 'expired', 'cancelled'].includes(r.status)) return;
+    if (r.status === 'uploaded') await this.setStatus(r, 'ocr_processing');
+    const started = Date.now();
     try {
       const { model, extraction } = await this.ocr.extract(r.image_urls, r.kind === 'prescription' ? 'prescription' : 'pack');
       // Typed lines sent together with photos are added after the AI lines.
@@ -125,38 +134,54 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         const extra = this.typedExtraction(typed, extraction.medicines.length).medicines;
         extraction.medicines.push(...extra);
       }
-      await this.db.query(
-        `UPDATE prescription_requests SET ai_model=$2, ai_extracted_data=$3, ai_overall_confidence=$4, ai_flags=$5,
-           status='ocr_done', updated_at=NOW() WHERE id=$1`,
-        [requestId, model, extraction, extraction.overall_confidence, extraction.flags]);
-      this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_done', extraction });
-
-      if (r.kind === 'prescription' && !extraction.is_prescription) {
-        // AI can be wrong on handwritten slips: the pharmacist decides, with a clear warning on the card.
-        if (!extraction.flags.includes('not_a_prescription')) extraction.flags.push('not_a_prescription');
-        await this.db.query(
-          `UPDATE prescription_requests SET status='ocr_failed', ai_error='not_a_prescription', ai_flags=$2 WHERE id=$1`,
-          [requestId, extraction.flags]);
-        this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'ocr_failed', extraction });
+      // AI can be wrong on handwritten slips: the pharmacist decides, with a clear warning on the card.
+      if (r.kind === 'prescription' && !extraction.is_prescription && !extraction.flags.includes('not_a_prescription')) {
+        extraction.flags.push('not_a_prescription');
       }
-      await this.broadcast(requestId, extraction);
+      const now = await this.db.one(
+        `UPDATE prescription_requests SET ai_model=$2, ai_extracted_data=$3, ai_overall_confidence=$4, ai_flags=$5, ai_error=$6,
+           status = CASE WHEN status IN ('uploaded','ocr_processing') THEN 'ocr_done' ELSE status END, updated_at=NOW()
+         WHERE id=$1 RETURNING status`,
+        [requestId, model, extraction, extraction.overall_confidence, extraction.flags,
+         extraction.flags.includes('not_a_prescription') ? 'not_a_prescription' : null]);
+      this.log.log(`AI read ${requestId} in ${((Date.now() - started) / 1000).toFixed(1)} s (${model})`);
+      this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: now.status, extraction });
+      await this.afterReading(requestId, extraction);
     } catch (e: any) {
       this.log.error(`OCR failed for ${requestId}: ${e.message}`);
       if (!isLastAttempt) throw e; // let BullMQ retry
-      await this.db.query(
-        `UPDATE prescription_requests SET status='ocr_failed', ai_error=$2, updated_at=NOW() WHERE id=$1`, [requestId, String(e.message).slice(0, 500)]);
-      // Pharmacists read the image manually; anything the customer typed still shows as lines.
+      // Pharmacists read the image themselves; anything the customer typed still shows as lines.
       const typed = r.customer_items?.length ? this.typedExtraction(r.customer_items) : null;
-      if (typed) {
-        typed.kind = r.kind;
-        await this.db.query(`UPDATE prescription_requests SET ai_extracted_data=$2 WHERE id=$1`, [requestId, typed]);
-      }
-      await this.broadcast(requestId, typed);
+      if (typed) typed.kind = r.kind;
+      const now = await this.db.one(
+        `UPDATE prescription_requests SET ai_model='failed', ai_error=$2, ai_extracted_data=COALESCE($3, ai_extracted_data),
+           status = CASE WHEN status IN ('uploaded','ocr_processing') THEN 'ocr_failed' ELSE status END, updated_at=NOW()
+         WHERE id=$1 RETURNING status`, [requestId, String(e.message).slice(0, 500), typed]);
+      this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: now.status, extraction: typed ?? undefined });
+      await this.afterReading(requestId, typed);
+    }
+  }
+
+  /** The AI reading is ready: refresh the pharmacies that already have the request (or send it now if it never went out). */
+  private async afterReading(requestId: string, extraction: PrescriptionExtraction | null) {
+    const r = await this.db.one(`SELECT status, expires_at, image_urls FROM prescription_requests WHERE id=$1`, [requestId]);
+    if (['ocr_done', 'ocr_failed'].includes(r.status)) { await this.broadcast(requestId, extraction); return; }
+    if (!['broadcasted', 'quoted'].includes(r.status)) return;
+    const stores = await this.db.query(
+      `SELECT store_id, distance_m FROM prescription_broadcasts WHERE request_id=$1 AND declined_at IS NULL`, [requestId]);
+    const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
+    for (const s of stores.rows) {
+      this.rt.toStore(s.store_id, 'rx.new_request', {
+        requestId, distanceM: s.distance_m, imageUrls, extraction, expiresAt: new Date(r.expires_at).toISOString(),
+      });
     }
   }
 
   private async setStatus(r: { id: string; customer_id: string }, status: 'ocr_processing') {
-    await this.db.query(`UPDATE prescription_requests SET status = $2, updated_at = NOW() WHERE id = $1`, [r.id, status]);
+    // Only a request that has not moved on yet: never pull a sent request back to "reading".
+    const u = await this.db.query(
+      `UPDATE prescription_requests SET status = $2, updated_at = NOW() WHERE id = $1 AND status = 'uploaded'`, [r.id, status]);
+    if (!u.rowCount) return;
     this.rt.toUser(r.customer_id, 'rx.status', { requestId: r.id, status });
   }
 
@@ -172,7 +197,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     if (!stores.length) {
       await this.db.query(`UPDATE prescription_requests SET status='expired', updated_at=NOW() WHERE id=$1`, [requestId]);
       this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'expired' });
-      return;
+      return 0;
     }
     for (const s of stores) {
       await this.db.query(
@@ -190,6 +215,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       });
     }
     this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'broadcasted' });
+    return stores.length;
   }
 
   /**
@@ -199,6 +225,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
    * while the customer was told it had gone to nearby pharmacies.
    */
   async offerLiveRequests(storeId?: string) {
+    if (!storeId) await this.closeUnanswered();
     const added = await this.db.query<{ request_id: string; store_id: string; distance_m: number }>(
       `INSERT INTO prescription_broadcasts (request_id, store_id, distance_m)
        SELECT r.id, n.store_id, n.distance_m
@@ -229,6 +256,44 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     }
     this.log.log(`late offer: ${added.rows.length} prescription(s) sent to pharmacies that came in reach`);
     return added.rows.length;
+  }
+
+  /**
+   * Every pharmacy that got the request missed its accept or price timer (or said no), and no price
+   * came: tell the customer now instead of leaving them waiting until the 45 minutes run out.
+   */
+  private async closeUnanswered() {
+    const r = await this.db.query<{ id: string; customer_id: string }>(
+      `UPDATE prescription_requests r SET status='expired', updated_at=NOW()
+       WHERE r.status = 'broadcasted' AND r.expires_at > NOW()
+         AND EXISTS (SELECT 1 FROM prescription_broadcasts b WHERE b.request_id = r.id)
+         AND NOT EXISTS (SELECT 1 FROM prescription_broadcasts b WHERE b.request_id = r.id AND b.declined_at IS NULL
+               AND ((b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW()) OR (b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW())))
+         AND NOT EXISTS (SELECT 1 FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted'))
+       RETURNING r.id, r.customer_id`);
+    for (const x of r.rows) {
+      this.rt.toUser(x.customer_id, 'rx.status', { requestId: x.id, status: 'expired' });
+      const stores = await this.db.query(`SELECT store_id FROM prescription_broadcasts WHERE request_id = $1`, [x.id]);
+      for (const s of stores.rows) this.rt.toStore(s.store_id, 'rx.request_closed', { requestId: x.id, reason: 'expired' });
+    }
+  }
+
+  /** Pharmacy pressed "Qubool karein" on the popup, inside the accept timer. */
+  async acceptRequest(storeId: string, requestId: string) {
+    const b = await this.db.one(
+      `SELECT b.accepted_at, b.declined_at, ${rxAcceptBy('b')} < NOW() AS late, r.status, r.expires_at < NOW() AS expired, r.customer_id
+       FROM prescription_broadcasts b JOIN prescription_requests r ON r.id = b.request_id
+       WHERE b.request_id=$1 AND b.store_id=$2`, [requestId, storeId]);
+    if (!b) throw new NotFoundException();
+    if (b.accepted_at) return { ok: true };
+    if (b.declined_at || b.late || b.expired || !['broadcasted', 'quoted'].includes(b.status)) {
+      throw new ConflictException('Qubool karne ka waqt khatam ho gaya.');
+    }
+    const a = await this.db.one(
+      `UPDATE prescription_broadcasts SET accepted_at = NOW(), seen_at = COALESCE(seen_at, NOW())
+       WHERE request_id=$1 AND store_id=$2 RETURNING ${rxQuoteBy('prescription_broadcasts')} AS quote_by`, [requestId, storeId]);
+    this.rt.toUser(b.customer_id, 'rx.status', { requestId, status: b.status });
+    return { ok: true, quoteBy: a.quote_by };
   }
 
   private async nearbyPharmacies(lng: number, lat: number, radius: number) {
@@ -279,6 +344,18 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       if (!r) throw new NotFoundException();
       if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
         throw new ConflictException('Yeh nuskha band ho chuka.');
+      }
+      // Timers: accept (popup) then send prices. Sending prices inside the accept time counts as accepting.
+      const t = await this.db.one(
+        `SELECT b.accepted_at, ${rxAcceptBy('b')} < NOW() AS accept_late, ${rxQuoteBy('b')} < NOW() AS quote_late,
+                EXISTS (SELECT 1 FROM quotations q WHERE q.request_id = b.request_id AND q.store_id = b.store_id) AS has_quote
+         FROM prescription_broadcasts b WHERE b.request_id=$1 AND b.store_id=$2`, [requestId, storeId], c);
+      if (!t.has_quote) {
+        if (!t.accepted_at && t.accept_late) throw new ConflictException('Qubool karne ka waqt khatam ho gaya.');
+        if (t.accepted_at && t.quote_late) throw new ConflictException('Qeemat bhejne ka waqt khatam ho gaya.');
+      }
+      if (!t.accepted_at) {
+        await this.db.query(`UPDATE prescription_broadcasts SET accepted_at = NOW() WHERE request_id=$1 AND store_id=$2`, [requestId, storeId], c);
       }
 
       const aiLines: number[] = (r.ai_extracted_data?.medicines ?? []).map((m: any) => m.line_index);
@@ -392,7 +469,27 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        FROM quotations q JOIN stores s ON s.id=q.store_id
        JOIN prescription_broadcasts b ON b.request_id=q.request_id AND b.store_id=q.store_id
        WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId]);
-    return { ...r, quotations: q.rows };
+    // What each pharmacy is doing right now, with its own deadline, so the customer sees live progress.
+    const p = await this.db.query(
+      `SELECT s.store_name, b.distance_m,
+              CASE WHEN q.id IS NOT NULL THEN 'quoted' WHEN b.declined_at IS NOT NULL THEN 'declined'
+                   WHEN b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW() THEN 'pricing'
+                   WHEN b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW() THEN 'waiting'
+                   ELSE 'missed' END AS state,
+              CASE WHEN b.accepted_at IS NULL THEN ${rxAcceptBy('b')} ELSE ${rxQuoteBy('b')} END AS due_at
+       FROM prescription_broadcasts b JOIN stores s ON s.id = b.store_id
+       LEFT JOIN quotations q ON q.request_id = b.request_id AND q.store_id = b.store_id AND q.status IN ('sent','accepted')
+       WHERE b.request_id = $1 ORDER BY b.distance_m`, [requestId]);
+    const live = p.rows.filter((x) => x.state === 'waiting' || x.state === 'pricing');
+    let timer: { label: string; due_at: string } | null = null;
+    if (r.status === 'quoted' && q.rows.length) {
+      timer = { label: 'Qeemat chunein, warna yeh khatam ho jayegi', due_at: q.rows.map((x) => x.valid_until).sort()[0] };
+    } else if (['broadcasted', 'quoted'].includes(r.status) && live.length) {
+      const pricing = live.some((x) => x.state === 'pricing');
+      const due = live.map((x) => new Date(x.due_at).getTime()).reduce((m, v) => Math.max(m, v), 0);
+      timer = { label: pricing ? 'Pharmacy qeemat laga rahi hai' : 'Pharmacy ke qubool karne ka intezar', due_at: new Date(due).toISOString() };
+    }
+    return { ...r, quotations: q.rows, pharmacies: p.rows, timer };
   }
 
   /** Customer accepts one quotation: others are closed, order is created atomically. */

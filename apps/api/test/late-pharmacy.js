@@ -38,6 +38,8 @@ const sendList = (token, at) => { const fd = new FormData();
   const d = await call('POST', '/admin/stores', admin, { storeName: 'Late Opener Pharmacy', ownerName: 'Owner Late', ownerCnic: '3630212345679', licenseNo: 'DSL-LATE-1',
     address: 'Shah Rukn-e-Alam Colony, Multan', lat: SHOP.lat, lng: SHOP.lng, is24Hours: false, hasOwnRiders: false,
     ownerIsPharmacist: true, pharmacistRegNo: 'PPC-77001', ownerPhone: shopPhone });
+  // Live servers give a new pharmacy 3 km (local test gives 15 km): test the live size.
+  await call('PATCH', `/admin/stores/${d.storeId}`, admin, { serviceRadiusM: 3000 });
   const shop = await login(shopPhone);
   const inbox = () => call('GET', `/pharmacy/${d.storeId}/rx-requests`, shop.accessToken);
 

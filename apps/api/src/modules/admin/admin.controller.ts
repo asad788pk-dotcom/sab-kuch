@@ -29,7 +29,7 @@ export class AdminController {
        FROM orders WHERE city_id = $1 AND (created_at AT TIME ZONE 'Asia/Karachi')::date = ${today}`, [cityId]);
     const rx = await this.db.one(
       `SELECT count(*)::int AS rx_today,
-              count(*) FILTER (WHERE status = 'ocr_failed')::int AS ocr_failed,
+              count(*) FILTER (WHERE status = 'ocr_failed' OR ai_model = 'failed')::int AS ocr_failed,
               count(*) FILTER (WHERE ai_overall_confidence >= 0.85)::int AS ocr_confident,
               count(*) FILTER (WHERE status = 'accepted')::int AS rx_converted,
               count(*) FILTER (WHERE status = 'expired')::int AS rx_expired
