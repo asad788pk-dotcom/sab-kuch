@@ -134,6 +134,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 ),
               Text(o.status.label, style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
+              if (o.timerDue != null && o.timerLabel != null && !o.status.isClosed)
+                LiveCountdown(key: ValueKey('${o.status}'), label: o.timerLabel!, due: o.timerDue!, start: o.timerStart),
               if (o.drop != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),

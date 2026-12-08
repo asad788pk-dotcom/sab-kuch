@@ -5,6 +5,7 @@ import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { rupees } from '@/lib/rx';
 import { ACTIVE, ordersApi, STATUS_UR, type OrderDetail, type StoreOrder } from '@/lib/orders';
+import { Countdown, useNow } from '@/lib/timer';
 import { Shell } from './Shell';
 
 /** Live order board: accept / reject / packed (calls a rider) / own-rider delivery with the customer's OTP. */
@@ -14,6 +15,7 @@ export function OrdersBoard() {
   const [details, setDetails] = useState<Record<string, OrderDetail>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const now = useNow();
 
   useEffect(() => {
     const s = getSession();
@@ -71,6 +73,9 @@ export function OrdersBoard() {
                   <b className="text-lg">{o.order_number}</b>
                   <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-sm font-semibold text-brand">{STATUS_UR[o.status] ?? o.status}</span>
                 </div>
+                {o.timer_due_at && o.timer_label && (
+                  <div className="mt-2"><Countdown label={o.timer_label} start={o.timer_started_at} due={o.timer_due_at} now={now} done="Der ho gayi" /></div>
+                )}
                 <div className="mt-1 text-sm text-black/60">
                   {rupees(Number(o.total_amount))} · {o.payment_method === 'COD' ? 'Cash on delivery' : o.payment_method} ·{' '}
                   {o.delivery_mode === 'platform_rider' ? 'SAB KUCH rider' : o.delivery_mode === 'store_rider' ? 'Apna rider' : 'Customer khud lega'}

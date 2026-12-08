@@ -107,6 +107,9 @@ export async function inbox(): Promise<InboxRow[]> {
       my_quotation_id: r.quoted,
       my_quotation_status: r.quoted ? 'sent' : null,
       ai_line_count: r.detail.ai_extracted_data?.medicines.length ?? 0,
+      accepted_at: new Date(loaded).toISOString(),
+      accept_by: new Date(loaded + 180_000).toISOString(),
+      quote_by: new Date(loaded + 30 * 60_000).toISOString(),
     }))
     .sort((a, b) => (a.my_quotation_id ? 1 : 0) - (b.my_quotation_id ? 1 : 0));
 }

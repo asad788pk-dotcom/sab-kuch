@@ -10,6 +10,10 @@ export interface StoreOrder {
   payment_method: string;
   delivery_mode: string;
   created_at: string;
+  /** Live countdown for the current step (accept / pack / rider / delivery). */
+  timer_label?: string | null;
+  timer_started_at?: string | null;
+  timer_due_at?: string | null;
 }
 export interface OrderItem { id: string; product_name: string; variant_label: string; quantity: number; line_total: string }
 export interface OrderDetail extends StoreOrder { items: OrderItem[]; delivery_address?: string; rider_name?: string | null; rider_phone?: string | null }

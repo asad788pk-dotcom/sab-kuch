@@ -56,6 +56,9 @@ class OrderDetail {
         drop = _pt(j['drop_lat'], j['drop_lng']),
         store = _pt(j['store_lat'], j['store_lng']),
         rider = _pt(j['rider_lat'], j['rider_lng']),
+        timerLabel = j['timer_label'] as String?,
+        timerStart = DateTime.tryParse('${j['timer_started_at']}')?.toLocal(),
+        timerDue = DateTime.tryParse('${j['timer_due_at']}')?.toLocal(),
         items = [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))];
 
   final String id, number, paymentMethod, storeName, address;
@@ -64,6 +67,9 @@ class OrderDetail {
   final String? otp, storePhone, riderName, riderPhone, riderVehicle;
   final LatLng? drop, store, rider;
   final List<OrderItem> items;
+  /// Live countdown for the current step (pharmacy accepts / packs, rider comes / delivers).
+  final String? timerLabel;
+  final DateTime? timerStart, timerDue;
 }
 
 class OrderSummary {

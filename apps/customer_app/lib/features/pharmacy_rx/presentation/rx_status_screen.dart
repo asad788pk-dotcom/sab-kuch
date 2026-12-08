@@ -9,7 +9,7 @@ import '../../../app/providers.dart';
 import '../domain/models.dart';
 
 /// Live status of one prescription: AI reading -> pharmacies -> quotations.
-/// Refreshes every 4 seconds until the request is closed.
+/// Refreshes every 2 seconds until the request is closed.
 /// (The server also pushes rx.status / rx.quotation_received on the socket;
 /// wiring that in will make updates instant, polling is the safe fallback.)
 class RxStatusScreen extends ConsumerStatefulWidget {
@@ -28,7 +28,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _load());
   }
 
   @override
@@ -65,7 +65,9 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-                _Timeline(status: rx.status, kind: rx.kind, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null),
+                _Timeline(status: rx.status, kind: rx.kind, quotes: rx.quotations.length, aiFailed: rx.aiError != null && rx.extraction == null, aiReading: rx.aiReading),
+                if (rx.timer != null && !rx.status.isFinal) LiveCountdown(label: rx.timer!.label, due: rx.timer!.due, lateText: 'Bas thori der'),
+                if (rx.pharmacies.isNotEmpty && !rx.status.isFinal) _Pharmacies(list: rx.pharmacies),
                 if (rx.notAPrescription && rx.status != RxStatus.expired)
                   const _Banner(
                     color: SkColors.warn,
@@ -103,11 +105,13 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
 }
 
 class _Timeline extends StatelessWidget {
-  const _Timeline({required this.status, required this.quotes, this.kind = RxKind.prescription, this.aiFailed = false});
+  const _Timeline({required this.status, required this.quotes, this.kind = RxKind.prescription, this.aiFailed = false, this.aiReading = false});
   final RxStatus status;
   final RxKind kind;
   final int quotes;
   final bool aiFailed;
+  /// Sent to pharmacies already; the AI lines are still coming.
+  final bool aiReading;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +126,7 @@ class _Timeline extends StatelessWidget {
       kind == RxKind.medicineList ? 'List mil gayi' : 'Photo mil gayi',
       kind == RxKind.medicineList
           ? 'Aap ne khud likha, AI ki zaroorat nahi'
-          : stage <= 1 ? 'AI $what parh raha hai' : (aiFailed ? 'AI parh nahi saka, pharmacist khud parhega' : 'AI ne $what parh liya'),
+          : stage <= 1 || aiReading ? 'AI $what parh raha hai' : (aiFailed ? 'AI parh nahi saka, pharmacist khud parhega' : 'AI ne $what parh liya'),
       'Qareeb ki pharmacies ko bheja',
       'Qeematein aa gayin',
     ];
@@ -134,7 +138,9 @@ class _Timeline extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
-                if (i == 1 && aiFailed && stage > 1)
+                if (i == 1 && aiReading && stage > 1)
+                  const SizedBox(width: 24, height: 24, child: Padding(padding: EdgeInsets.all(3), child: CircularProgressIndicator(strokeWidth: 2.5)))
+                else if (i == 1 && aiFailed && stage > 1)
                   const Icon(Icons.info, color: SkColors.warn)
                 else
                 Icon(
@@ -151,6 +157,37 @@ class _Timeline extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Live list: each pharmacy that got the request and what it is doing right now.
+class _Pharmacies extends StatelessWidget {
+  const _Pharmacies({required this.list});
+  final List<RxPharmacy> list;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${list.length} qareeb ki pharmacy ko bheja', style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            for (final p in list.take(6))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Icon(
+                    switch (p.state) { 'quoted' => Icons.check_circle, 'pricing' => Icons.edit_note, 'waiting' => Icons.hourglass_top, _ => Icons.cancel_outlined },
+                    size: 20,
+                    color: switch (p.state) { 'quoted' => SkColors.ok, 'pricing' || 'waiting' => SkColors.brand, _ => Colors.black38 },
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('${p.name} · ${(p.distanceM / 1000).toStringAsFixed(1)} km', overflow: TextOverflow.ellipsis)),
+                  Text(p.stateLabel, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                ]),
+              ),
+          ]),
+        ),
+      );
 }
 
 class _MedicineTile extends StatelessWidget {

@@ -458,7 +458,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
 
   async customerView(customerId: string, requestId: string) {
     const r = await this.db.one(
-      `SELECT id, status, kind, customer_items, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at
+      `SELECT id, status, kind, customer_items, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at,
+              ai_model IS NULL AND kind <> 'medicine_list' AS ai_reading
        FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
       [requestId, customerId]);
     if (!r) throw new NotFoundException();

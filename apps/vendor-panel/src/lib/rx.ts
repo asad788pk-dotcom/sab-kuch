@@ -17,6 +17,14 @@ export interface InboxRow {
   my_quotation_id: string | null;
   my_quotation_status: string | null;
   ai_line_count: number;
+  /** The AI is still reading the photo (lines arrive in a few seconds). */
+  ai_reading?: boolean;
+  ai_error?: string | null;
+  /** Timers: press "Qubool karein" before accept_by, then send prices before quote_by. */
+  notified_at?: string;
+  accepted_at?: string | null;
+  accept_by: string;
+  quote_by?: string | null;
 }
 
 export interface CatalogSuggestion {
@@ -68,6 +76,8 @@ export const rxApi = {
       variant_id: v.id, name: p.name, label: v.label, price: v.discountPrice ?? v.price, stock_quantity: v.inStock ? null : 0, score: 1,
     }))).slice(0, 8);
   },
+  accept: (storeId: string, id: string): Promise<{ ok: true; quoteBy?: string }> =>
+    DEMO ? Promise.resolve({ ok: true }) : api(`/pharmacy/${storeId}/rx-requests/${id}/accept`, { method: 'POST' }),
   decline: (storeId: string, id: string, reason: string): Promise<{ ok: true }> =>
     DEMO ? demo.decline(id) : api(`/pharmacy/${storeId}/rx-requests/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }),
 };

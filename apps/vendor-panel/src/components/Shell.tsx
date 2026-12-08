@@ -1,5 +1,6 @@
 'use client';
 import { DEMO } from '@/lib/api';
+import { NewWorkAlert } from './NewWorkAlert';
 import { OpenSwitch } from './OpenSwitch';
 
 type Page = 'rx' | 'orders';
@@ -42,6 +43,7 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
         </div>
       </aside>
       <div className="min-w-0">{children}</div>
+      <NewWorkAlert />
     </div>
   );
 }

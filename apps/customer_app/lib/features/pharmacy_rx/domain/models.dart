@@ -161,6 +161,9 @@ class RxRequest {
         expiresAt = DateTime.tryParse('${j['expires_at']}')?.toLocal(),
         aiError = j['ai_error'] as String?,
         sentToPharmacies = (j['broadcast_count'] as num?)?.toInt() ?? 0,
+        aiReading = j['ai_reading'] == true,
+        pharmacies = [for (final p in (j['pharmacies'] as List? ?? const [])) RxPharmacy.fromJson(Map<String, dynamic>.from(p as Map))],
+        timer = j['timer'] is Map ? RxTimer.fromJson(Map<String, dynamic>.from(j['timer'] as Map)) : null,
         quotations = [for (final q in (j['quotations'] as List? ?? const [])) Quotation.fromJson(Map<String, dynamic>.from(q as Map))];
 
   final String id;
@@ -173,6 +176,37 @@ class RxRequest {
   bool get notAPrescription => aiError == 'not_a_prescription';
   final DateTime? expiresAt;
   final List<Quotation> quotations;
+  /// The AI is still reading the photo (the pharmacies already have it).
+  final bool aiReading;
+  /// Each pharmacy that got it and what it is doing now.
+  final List<RxPharmacy> pharmacies;
+  /// One live countdown for the current step, or null.
+  final RxTimer? timer;
+}
+
+/// A pharmacy that got the request: waiting (to accept) | pricing | quoted | declined | missed.
+class RxPharmacy {
+  RxPharmacy.fromJson(Map<String, dynamic> j)
+      : name = j['store_name'] as String? ?? 'Pharmacy',
+        distanceM = _int(j['distance_m']) ?? 0,
+        state = j['state'] as String? ?? 'waiting';
+  final String name, state;
+  final int distanceM;
+  String get stateLabel => switch (state) {
+        'waiting' => 'Qubool karne ka intezar',
+        'pricing' => 'Qeemat laga rahi hai',
+        'quoted' => 'Qeemat bhej di',
+        'declined' => 'Dawai nahi hai',
+        _ => 'Waqt par jawab nahi diya',
+      };
+}
+
+class RxTimer {
+  RxTimer.fromJson(Map<String, dynamic> j)
+      : label = j['label'] as String? ?? '',
+        due = DateTime.parse('${j['due_at']}').toLocal();
+  final String label;
+  final DateTime due;
 }
 
 /// One row of GET /prescriptions (the customer's recent nuskhay).
