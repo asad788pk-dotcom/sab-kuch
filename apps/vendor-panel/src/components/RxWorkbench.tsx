@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO } from '@/lib/api';
-import { requireApprovedStore } from '@/lib/me';
+import { getMe, requireApprovedStore } from '@/lib/me';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { kindLabel, num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
@@ -21,6 +21,7 @@ export function RxWorkbench() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [closed, setClosed] = useState(false);
 
   useEffect(() => {
     const s = getSession();
@@ -39,6 +40,7 @@ export function RxWorkbench() {
       setRows(r);
       setError(null);
       setSelected((cur) => cur ?? r.find((x) => !x.my_quotation_id)?.id ?? null);
+      if (!DEMO) getMe().then((me) => setClosed(me.stores.find((x) => x.id === session.storeId)?.is_open === false)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -91,6 +93,11 @@ export function RxWorkbench() {
             <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white">{open.length}</span>
           </header>
           {error && <p className="mx-5 mb-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+          {closed && (
+            <p className="mx-5 mb-2 rounded-lg bg-warnbg p-2 text-sm font-semibold text-warn">
+              Dukaan band hai, is liye naye nuskhay nahi aa rahe. Menu mein &quot;Dukaan kholein&quot; dabayein: qareeb ke abhi wale nuskhay foran yahan aa jayenge.
+            </p>
+          )}
           <ul className="flex gap-2 overflow-x-auto px-3 pb-3 lg:block lg:space-y-2 lg:overflow-visible">
             {open.length === 0 && <li className="px-2 py-6 text-black/50">Abhi koi naya nuskha nahi.</li>}
             {open.map((r) => {

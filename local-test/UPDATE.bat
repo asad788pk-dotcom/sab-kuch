@@ -9,7 +9,7 @@ if /i not "%~1"=="--copy" (
 set "HERE=%~f2"
 cd /d "%HERE%\.."
 rem Branch with the latest tested work. (This file updates itself, so this line can change later.)
-set BRANCH=claude/project-thread-llmo68
+set BRANCH=claude/project-thread-7ba6l5
 set REPO=https://github.com/asad788pk-dotcom/sab-kuch.git
 echo.
 echo  ===== SAB KUCH: naya code GitHub se =====

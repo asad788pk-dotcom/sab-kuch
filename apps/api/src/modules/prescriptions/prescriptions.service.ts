@@ -1,6 +1,7 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,
+  OnModuleDestroy, OnModuleInit,
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import type { PaymentMethod, PrescriptionExtraction, VerifiedLine } from '@sab/shared';
@@ -21,10 +22,26 @@ import { GeminiOcrService } from './gemini-ocr.service';
  *
  * OCR failure never blocks the flow: the request is still broadcast with the images,
  * and the pharmacist reads it manually.
+ *
+ * The broadcast is not a one-time snapshot: a pharmacy that opens its shop, is approved, moves or
+ * widens its delivery area while a prescription is still live gets it too (offerLiveRequests).
  */
+const LATE_OFFER_EVERY_MS = 20_000;
+const MAX_STORES_PER_REQUEST = 25;
+
 @Injectable()
-export class PrescriptionsService {
+export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger(PrescriptionsService.name);
+  private sweeper?: NodeJS.Timeout;
+
+  onModuleInit() {
+    this.sweeper = setInterval(
+      () => this.offerLiveRequests().catch((e) => this.log.warn(`rx late offer: ${e}`)), LATE_OFFER_EVERY_MS);
+  }
+
+  onModuleDestroy() {
+    if (this.sweeper) clearInterval(this.sweeper);
+  }
 
   constructor(
     private db: DatabaseService,
@@ -173,6 +190,45 @@ export class PrescriptionsService {
       });
     }
     this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'broadcasted' });
+  }
+
+  /**
+   * Prescriptions still waiting for prices are offered to every open, approved pharmacy now in reach
+   * that has not had them yet. Runs every 20 s, and at once for one shop when it opens.
+   * Without this a shop that opened (or was approved) a minute after the customer sent never saw it,
+   * while the customer was told it had gone to nearby pharmacies.
+   */
+  async offerLiveRequests(storeId?: string) {
+    const added = await this.db.query<{ request_id: string; store_id: string; distance_m: number }>(
+      `INSERT INTO prescription_broadcasts (request_id, store_id, distance_m)
+       SELECT r.id, n.store_id, n.distance_m
+       FROM prescription_requests r
+       JOIN verticals v ON v.slug = 'pharmacy'
+       CROSS JOIN LATERAL stores_near(ST_X(r.delivery_location::geometry), ST_Y(r.delivery_location::geometry), v.id, r.broadcast_radius_m) n
+       WHERE r.status IN ('broadcasted', 'quoted') AND r.expires_at > NOW()
+         AND ($1::uuid IS NULL OR n.store_id = $1)
+         AND NOT EXISTS (SELECT 1 FROM prescription_broadcasts b WHERE b.request_id = r.id AND b.store_id = n.store_id)
+         AND (SELECT count(*) FROM prescription_broadcasts b WHERE b.request_id = r.id) < ${MAX_STORES_PER_REQUEST}
+       ON CONFLICT DO NOTHING
+       RETURNING request_id, store_id, distance_m`, [storeId ?? null]);
+    if (!added.rows.length) return 0;
+
+    const byRequest = new Map<string, typeof added.rows>();
+    for (const a of added.rows) byRequest.set(a.request_id, [...(byRequest.get(a.request_id) ?? []), a]);
+    for (const [requestId, rows] of byRequest) {
+      const r = await this.db.one(
+        `UPDATE prescription_requests SET broadcast_count = (SELECT count(*) FROM prescription_broadcasts WHERE request_id = $1)
+         WHERE id = $1 RETURNING image_urls, ai_extracted_data, expires_at`, [requestId]);
+      const imageUrls = await Promise.all((r.image_urls ?? []).map((k: string) => this.storage.signedUrl(k)));
+      for (const a of rows) {
+        this.rt.toStore(a.store_id, 'rx.new_request', {
+          requestId, distanceM: a.distance_m, imageUrls, extraction: r.ai_extracted_data ?? null,
+          expiresAt: new Date(r.expires_at).toISOString(),
+        });
+      }
+    }
+    this.log.log(`late offer: ${added.rows.length} prescription(s) sent to pharmacies that came in reach`);
+    return added.rows.length;
   }
 
   private async nearbyPharmacies(lng: number, lat: number, radius: number) {
