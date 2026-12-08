@@ -325,8 +325,27 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
          ORDER BY score DESC LIMIT 5`, [storeId, q]);
       suggestions[m.line_index] = s.rows;
     }
+    // This pharmacy's own last price for each medicine, so a repeat medicine is priced by itself.
+    const keys = (extraction?.medicines ?? []).map((m) => priceKey(m.brand_name ?? m.generic_name ?? m.raw_text, m.strength));
+    const mem = keys.length ? await this.db.query(
+      `SELECT name_key, unit_label, unit_price::float AS unit_price FROM store_price_memory WHERE store_id = $1 AND name_key = ANY($2)`,
+      [storeId, keys]) : { rows: [] as { name_key: string; unit_label: string; unit_price: number }[] };
+    const memory: Record<number, { unit_label: string; unit_price: number }> = {};
+    (extraction?.medicines ?? []).forEach((m, i) => {
+      const hit = mem.rows.find((x) => x.name_key === keys[i]);
+      if (hit) memory[m.line_index] = { unit_label: hit.unit_label, unit_price: hit.unit_price };
+    });
     const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
-    return { ...r, image_urls: imageUrls, distance_m: b.distance_m, suggestions };
+    return { ...r, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory };
+  }
+
+  /** Medicines this pharmacy priced before, matching what the pharmacist is typing. */
+  async priceMemory(storeId: string, q: string) {
+    const r = await this.db.query(
+      `SELECT name_key AS name, unit_label, unit_price::float AS unit_price FROM store_price_memory
+       WHERE store_id = $1 AND name_key LIKE '%' || $2 || '%' ORDER BY used_count DESC, updated_at DESC LIMIT 8`,
+      [storeId, priceKey(q, null)]);
+    return r.rows;
   }
 
   /**
@@ -421,6 +440,14 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
            l.ai_line_index !== null ? aiByIndex.get(l.ai_line_index) ?? null : null,
            { medicine_name: l.medicine_name, strength: l.strength, dosage_form: l.dosage_form, quantity: l.quantity }], c);
       }
+      for (const l of priced) {
+        if (!(l.unit_price > 0) || l.is_available === false) continue;
+        await this.db.query(
+          `INSERT INTO store_price_memory (store_id, name_key, unit_label, unit_price) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (store_id, name_key) DO UPDATE SET unit_label = EXCLUDED.unit_label, unit_price = EXCLUDED.unit_price,
+             used_count = store_price_memory.used_count + 1, updated_at = NOW()`,
+          [storeId, priceKey(l.medicine_name, l.strength ?? null), l.unit_label, l.unit_price], c);
+      }
       await this.db.query(`UPDATE prescription_requests SET status='quoted', updated_at=NOW() WHERE id=$1`, [requestId], c);
       const b = await this.db.one(
         `SELECT b.distance_m, s.store_name FROM prescription_broadcasts b JOIN stores s ON s.id=b.store_id
@@ -472,7 +499,9 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId]);
     // What each pharmacy is doing right now, with its own deadline, so the customer sees live progress.
     const p = await this.db.query(
-      `SELECT s.store_name, b.distance_m,
+      `SELECT b.store_id, s.store_name, b.distance_m, b.accepted_at IS NOT NULL AS can_chat,
+              (SELECT count(*)::int FROM rx_messages m WHERE m.request_id = b.request_id AND m.store_id = b.store_id
+                 AND m.sender = 'store' AND m.read_at IS NULL) AS unread,
               CASE WHEN q.id IS NOT NULL THEN 'quoted' WHEN b.declined_at IS NOT NULL THEN 'declined'
                    WHEN b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW() THEN 'pricing'
                    WHEN b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW() THEN 'waiting'
@@ -494,7 +523,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Customer accepts one quotation: others are closed, order is created atomically. */
-  async acceptQuotation(customerId: string, quotationId: string, paymentMethod: PaymentMethod) {
+  async acceptQuotation(customerId: string, quotationId: string, paymentMethod: PaymentMethod, edits?: { id: string; quantity: number }[]) {
     const res = await this.db.tx(async (c) => {
       const q = await this.db.one(
         `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
@@ -510,7 +539,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       await this.db.query(
         `UPDATE prescription_requests SET status='accepted', accepted_quotation_id=$2, updated_at=NOW() WHERE id=$1`,
         [q.request_id, quotationId], c);
-      const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod);
+      const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod, edits);
       const notQuoted = await this.db.query(
         `SELECT store_id FROM prescription_broadcasts WHERE request_id=$1 AND store_id<>$2`, [q.request_id, q.store_id], c);
       return { order, q, closedStores: notQuoted.rows.map((x) => x.store_id) };
@@ -530,4 +559,10 @@ export class OcrProcessor extends WorkerHost {
     const last = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
     await this.rx.runOcr(job.data.requestId, last);
   }
+}
+
+/** "Panadol  500mg" + null -> "panadol 500mg": one key per medicine for the price memory. */
+export function priceKey(name: string | null | undefined, strength: string | null | undefined) {
+  const n = `${name ?? ''} ${strength && !(name ?? '').toLowerCase().includes(strength.toLowerCase()) ? strength : ''}`;
+  return n.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 260);
 }

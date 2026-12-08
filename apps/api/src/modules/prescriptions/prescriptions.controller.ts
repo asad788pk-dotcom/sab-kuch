@@ -76,8 +76,12 @@ export class PrescriptionsController {
 
   @Roles('customer') @Post('quotations/:id/accept')
   accept(@Param('id', ParseUUIDPipe) id: string, @Body() b: unknown, @CurrentUser() u: AuthUser) {
-    const { paymentMethod } = z.object({ paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']) }).parse(b);
-    return this.rx.acceptQuotation(u.sub, id, paymentMethod);
+    const { paymentMethod, items } = z.object({
+      paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']),
+      /** The customer's edits to the bill: quotation item id -> quantity (0 = remove). */
+      items: z.array(z.object({ id: z.string().uuid(), quantity: z.number().int().min(0).max(500) })).max(40).optional(),
+    }).parse(b);
+    return this.rx.acceptQuotation(u.sub, id, paymentMethod, items);
   }
 
   // ---------------- Pharmacy (vendor panel) ----------------
@@ -99,6 +103,13 @@ export class PrescriptionsController {
                    OR (b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW()))))
        ORDER BY r.created_at DESC LIMIT 50`, [storeId, status]);
     return r.rows;
+  }
+
+  /** This pharmacy's remembered prices for medicines matching q (for medicines added by hand). */
+  @Roles('vendor') @Get('pharmacy/:storeId/price-memory')
+  priceMemory(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('q') q = '', @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return q.trim().length < 2 ? [] : this.rx.priceMemory(storeId, q);
   }
 
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id')

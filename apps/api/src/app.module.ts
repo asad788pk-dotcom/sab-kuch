@@ -20,6 +20,7 @@ import { PaymentsController } from './modules/payments/payments.controller';
 import { RxExpiryCron } from './modules/prescriptions/expiry.cron';
 import { GeminiOcrService } from './modules/prescriptions/gemini-ocr.service';
 import { PrescriptionsController } from './modules/prescriptions/prescriptions.controller';
+import { RxChatController } from './modules/prescriptions/rx-chat.controller';
 import { OcrProcessor, PrescriptionsService } from './modules/prescriptions/prescriptions.service';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
@@ -49,7 +50,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
   ],
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
+    OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController,
   ],
   providers: [

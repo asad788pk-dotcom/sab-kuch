@@ -10,12 +10,19 @@ import { env } from '../../config/env';
  * Images are shown through short-lived signed links served by FilesController (/v1/files/...).
  * Later: swap the body for S3 / Cloudflare R2 and return their presigned URLs from signedUrl().
  */
+/** Stored file types: photos, documents, and voice messages from browsers (webm/ogg) and phones (m4a/aac). */
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
+  'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/wav': 'wav',
+};
+export const AUDIO_TYPES = Object.keys(EXT).filter((m) => m.startsWith('audio/'));
+
 @Injectable()
 export class StorageService {
   private root = env.STORAGE_DIR || join(process.cwd(), '.storage');
 
   async put(prefix: string, data: Buffer, mimeType: string): Promise<string> {
-    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'application/pdf' ? 'pdf' : 'jpg';
+    const ext = EXT[mimeType.split(';')[0].trim()] ?? 'jpg';
     const key = `${prefix}/${randomUUID()}.${ext}`;
     const path = join(this.root, key);
     await mkdir(dirname(path), { recursive: true });
@@ -25,7 +32,8 @@ export class StorageService {
 
   async get(key: string): Promise<{ data: Buffer; mimeType: string }> {
     const data = await readFile(this.pathFor(key));
-    const mimeType = key.endsWith('.png') ? 'image/png' : key.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg';
+    const ext = key.slice(key.lastIndexOf('.') + 1);
+    const mimeType = Object.entries(EXT).find(([, e]) => e === ext)?.[0] ?? 'image/jpeg';
     return { data, mimeType };
   }
 

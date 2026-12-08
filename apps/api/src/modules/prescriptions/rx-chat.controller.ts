@@ -1,0 +1,108 @@
+import {
+  BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post,
+  UploadedFile, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { assertStoreAccess } from '../../common/auth/auth.guard';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { DatabaseService } from '../../database/database.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { AUDIO_TYPES, StorageService } from '../storage/storage.service';
+
+type Sender = 'customer' | 'store';
+const MAX_AUDIO = 3 * 1024 * 1024; // about 3 minutes of voice
+
+/**
+ * Chat about one prescription between the customer and one pharmacy (text and voice messages),
+ * e.g. "poora course chahiye ya 3 din ka?". Opens once the pharmacy has accepted the prescription.
+ *   customer: GET/POST /prescriptions/:id/chat/:storeId
+ *   pharmacy: GET/POST /pharmacy/:storeId/rx-requests/:id/chat
+ * POST is multipart/form-data: body (text) and/or audio (file) + audioSec.
+ */
+@Controller()
+export class RxChatController {
+  constructor(private db: DatabaseService, private rt: RealtimeService, private storage: StorageService) {}
+
+  @Roles('customer') @Get('prescriptions/:id/chat/:storeId')
+  async customerRead(@Param('id', ParseUUIDPipe) id: string, @Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser) {
+    await this.thread(id, storeId, { customerId: u.sub });
+    return this.list(id, storeId, 'customer');
+  }
+
+  @Roles('customer') @Post('prescriptions/:id/chat/:storeId')
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO } }))
+  async customerSend(@Param('id', ParseUUIDPipe) id: string, @Param('storeId', ParseUUIDPipe) storeId: string,
+                     @Body() b: { body?: string; audioSec?: string }, @UploadedFile() audio: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
+    const t = await this.thread(id, storeId, { customerId: u.sub });
+    return this.send(t, 'customer', u.sub, b, audio);
+  }
+
+  @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id/chat')
+  async storeRead(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    await this.thread(id, storeId, {});
+    return this.list(id, storeId, 'store');
+  }
+
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/chat')
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO } }))
+  async storeSend(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
+                  @Body() b: { body?: string; audioSec?: string }, @UploadedFile() audio: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    const t = await this.thread(id, storeId, {});
+    return this.send(t, 'store', u.sub, b, audio);
+  }
+
+  /** The pharmacy must have this prescription and have accepted it; the customer must own it. */
+  private async thread(requestId: string, storeId: string, who: { customerId?: string }) {
+    const t = await this.db.one(
+      `SELECT r.id AS request_id, r.customer_id, b.store_id, b.accepted_at, s.store_name
+       FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
+       JOIN stores s ON s.id = b.store_id WHERE r.id = $1`, [requestId, storeId]);
+    if (!t) throw new NotFoundException();
+    if (who.customerId && t.customer_id !== who.customerId) throw new ForbiddenException();
+    if (!t.accepted_at) throw new ForbiddenException('Pharmacy ne abhi nuskha qubool nahi kiya.');
+    return t as { request_id: string; customer_id: string; store_id: string; store_name: string };
+  }
+
+  private async list(requestId: string, storeId: string, reader: Sender) {
+    // Opening the chat marks the other side's messages as read.
+    await this.db.query(
+      `UPDATE rx_messages SET read_at = NOW() WHERE request_id = $1 AND store_id = $2 AND sender <> $3 AND read_at IS NULL`,
+      [requestId, storeId, reader]);
+    const r = await this.db.query(
+      `SELECT id::text, sender, body, audio_key, audio_sec, created_at FROM rx_messages
+       WHERE request_id = $1 AND store_id = $2 ORDER BY id LIMIT 200`, [requestId, storeId]);
+    return Promise.all(r.rows.map((m) => this.out(m)));
+  }
+
+  private async send(t: { request_id: string; customer_id: string; store_id: string }, sender: Sender, userId: string,
+                     b: { body?: string; audioSec?: string }, audio?: Express.Multer.File) {
+    const body = (b.body ?? '').trim().slice(0, 1000) || null;
+    if (!body && !audio) throw new BadRequestException('Kuch likhein ya awaaz ka paigham bhejein.');
+    let audioKey: string | null = null;
+    if (audio) {
+      const mime = audio.mimetype.split(';')[0].trim();
+      if (!AUDIO_TYPES.includes(mime)) throw new BadRequestException('Yeh awaaz ki file nahi chal sakti.');
+      audioKey = await this.storage.put(`chat/${t.request_id}`, audio.buffer, mime);
+    }
+    const sec = Math.max(0, Math.min(600, Math.round(Number(b.audioSec) || 0))) || null;
+    const m = await this.db.one(
+      `INSERT INTO rx_messages (request_id, store_id, sender, user_id, body, audio_key, audio_sec)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text, sender, body, audio_key, audio_sec, created_at`,
+      [t.request_id, t.store_id, sender, userId, body, audioKey, audio ? sec : null]);
+    const message = await this.out(m);
+    this.rt.toUser(t.customer_id, 'rx.chat', { requestId: t.request_id, storeId: t.store_id, message });
+    this.rt.toStore(t.store_id, 'rx.chat', { requestId: t.request_id, storeId: t.store_id, message });
+    return message;
+  }
+
+  private async out(m: { id: string; sender: Sender; body: string | null; audio_key: string | null; audio_sec: number | null; created_at: Date | string }) {
+    return {
+      id: m.id, sender: m.sender, body: m.body, audio_sec: m.audio_sec,
+      audio_url: m.audio_key ? await this.storage.signedUrl(m.audio_key, 3600) : null,
+      created_at: new Date(m.created_at).toISOString(),
+    };
+  }
+}

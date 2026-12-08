@@ -76,7 +76,12 @@ export class OrdersService {
   // ------------------------------------------------------------------
   // FLOW 1: accepted pharmacist quotation -> order (called inside the accept tx)
   // ------------------------------------------------------------------
-  async createFromQuotation(c: PoolClient, customerId: string, quotationId: string, paymentMethod: PaymentMethod) {
+  /**
+   * edits: the customer's changes to the bill (quotation item id -> new quantity, 0 = remove).
+   * Prices stay the pharmacy's; only quantities change. At least one medicine must remain.
+   */
+  async createFromQuotation(c: PoolClient, customerId: string, quotationId: string, paymentMethod: PaymentMethod,
+                            edits?: { id: string; quantity: number }[]) {
     const q = await this.db.one(
       `SELECT q.*, r.delivery_address, ST_X(r.delivery_location::geometry) AS lng, ST_Y(r.delivery_location::geometry) AS lat,
               r.id AS request_id
@@ -86,7 +91,12 @@ export class OrdersService {
       `SELECT qi.*, v.unit_type, v.unit_value FROM quotation_items qi
        LEFT JOIN product_variants v ON v.id = qi.variant_id
        WHERE qi.quotation_id = $1 AND qi.is_available`, [quotationId], c);
-    const lines: LineIn[] = qi.rows.map((i) => ({
+    const want = new Map((edits ?? []).map((e) => [e.id, e.quantity]));
+    const kept = qi.rows
+      .map((i) => (want.has(i.id) ? { ...i, quantity: want.get(i.id)! } : i))
+      .filter((i) => i.quantity > 0);
+    if (!kept.length) throw new BadRequestException('Kam az kam aik dawai rakhein.');
+    const lines: LineIn[] = kept.map((i) => ({
       variantId: i.variant_id, productName: [i.medicine_name, i.strength].filter(Boolean).join(' '),
       variantLabel: i.unit_label, unitType: i.unit_type ?? 'pack', unitValue: Number(i.unit_value ?? 1),
       quantity: i.quantity, unitPrice: Number(i.unit_price),

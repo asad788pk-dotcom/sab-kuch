@@ -24,6 +24,10 @@ export interface ServerToClientEvents {
     distanceM: number; total: number; etaMinutes: number | null; validUntil: string;
   }) => void;
   'rx.quotation_accepted': (p: { quotationId: string; orderId: string }) => void; // -> store
+  'rx.chat': (p: {                              // -> user:{customerId} and store:{id}
+    requestId: string; storeId: string;
+    message: { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string };
+  }) => void;
 
   // ---- Orders (both flows) ----
   'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number }) => void; // -> store
