@@ -5,6 +5,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { orderTimerSql } from './timers';
+import { pageNo } from '../../common/paging';
 import { OrdersService } from './orders.service';
 
 const Checkout = z.object({
@@ -35,7 +36,7 @@ export class OrdersController {
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
               s.store_name, ${orderTimerSql('o')}
        FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.customer_id = $1
-       ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (Number(page) - 1) * 20]);
+       ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (pageNo(page) - 1) * 20]);
     return r.rows;
   }
 

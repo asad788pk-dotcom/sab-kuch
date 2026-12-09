@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
@@ -14,19 +16,25 @@ export class WalletController {
   @Roles('vendor') @Get('stores/:storeId/wallet')
   async storeWallet(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser, @Query('page') page = '1') {
     assertStoreAccess(u, storeId);
-    return this.statement('store', storeId, Number(page));
+    return this.statement('store', storeId, pageNo(page));
   }
 
   /** Rider: earnings + COD cash in hand */
   @Roles('rider') @Get('rider/wallet')
   async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
     const r = await this.db.one(`SELECT cash_in_hand, cod_limit, is_online FROM riders WHERE id = $1`, [u.riderId]);
-    return { ...r, ...(await this.statement('rider', u.riderId!, Number(page))) };
+    return { ...r, ...(await this.statement('rider', u.riderId!, pageNo(page))) };
   }
 
   /** Rider: "I deposited Rs X at the office / via Raast" (admin verifies) */
   @Roles('rider') @Post('rider/cod-deposits')
-  async createDeposit(@CurrentUser() u: AuthUser, @Body() b: { amount: number; method: string; referenceNo?: string; proofUrl?: string }) {
+  async createDeposit(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = z.object({
+      amount: z.number().positive().max(1_000_000),
+      method: z.string().trim().min(2).max(30),
+      referenceNo: z.string().trim().max(60).optional(),
+      proofUrl: z.string().trim().max(500).optional(),
+    }).parse(body);
     return this.db.one(
       `INSERT INTO cod_deposits (rider_id, amount, method, reference_no, proof_url) VALUES ($1,$2,$3,$4,$5) RETURNING id, status`,
       [u.riderId, b.amount, b.method, b.referenceNo ?? null, b.proofUrl ?? null]);

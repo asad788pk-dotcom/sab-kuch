@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
@@ -37,7 +38,7 @@ export class CatalogController {
   async list(@Param('storeId', ParseUUIDPipe) storeId: string,
              @Query('categoryId') categoryId?: string, @Query('q') q?: string,
              @Query('page') page = '1') {
-    const limit = 30, offset = (Math.max(1, Number(page)) - 1) * limit;
+    const limit = 30, offset = (pageNo(page) - 1) * limit;
     const r = await this.db.query(
       `SELECT p.id, p.name, p.image_urls, p.category_id, p.is_rx_only,
               json_agg(json_build_object(
@@ -52,7 +53,7 @@ export class CatalogController {
        GROUP BY p.id
        ORDER BY ${q ? 'similarity(p.search_text, lower($3)) DESC,' : ''} p.name
        LIMIT ${limit} OFFSET ${offset}`,
-      [storeId, categoryId ? Number(categoryId) : null, q ?? null]);
+      [storeId, categoryId && /^\d+$/.test(categoryId) ? Number(categoryId) : null, q ? String(q).slice(0, 100) : null]);
     return r.rows;
   }
 

@@ -19,7 +19,7 @@ const CreateRx = z.object({
   /** prescription (doctor's slip photo) | medicine_list (typed names) | medicine_photo (photos of packs/strips) */
   kind: z.enum(['prescription', 'medicine_list', 'medicine_photo']).default('prescription'),
   /** Typed medicines. In multipart forms this arrives as a JSON string. */
-  items: z.preprocess((v) => (typeof v === 'string' && v.trim() ? JSON.parse(v) : v), z.array(z.object({
+  items: z.preprocess((v) => { if (typeof v !== 'string' || !v.trim()) return v; try { return JSON.parse(v); } catch { return 'bad'; } }, z.array(z.object({
     name: z.string().trim().min(2).max(120),
     quantity: z.coerce.number().int().min(1).max(500),
     unit: z.string().trim().max(30).optional(),
