@@ -9,6 +9,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
+import { forgetUser } from '../../common/auth/active-users';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -300,6 +301,13 @@ export class RegistrationController {
       if (d.approve) {
         await this.db.query(
           `INSERT INTO wallets (owner_type, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [kind, id], c);
+        if (kind === 'store') {
+          // The pharmacist named in the application gets panel access only now, after the admin checked it.
+          await this.db.query(
+            `UPDATE users SET role = 'vendor' WHERE role = 'customer'
+               AND id IN (SELECT user_id FROM store_staff WHERE store_id = $1 AND role = 'pharmacist')`, [id], c);
+          await this.db.query(`UPDATE store_staff SET is_active = TRUE WHERE store_id = $1 AND role = 'pharmacist'`, [id], c);
+        }
       }
       await this.audit(c, u.sub, `${kind}.${d.approve ? 'approve' : 'reject'}`, kind, id, before,
         { kyc_status: status, is_verified: d.approve, note: d.note ?? null });
@@ -445,6 +453,10 @@ export class RegistrationController {
       await this.audit(c, u.sub, e.isActive === false ? 'user.deactivate' : e.isActive === true ? 'user.activate' : 'user.update', 'user', id, before,
         { ...e, address: e.address ? e.address.addressLine : undefined });
     });
+    if (e.isActive !== undefined) {
+      forgetUser(id);
+      if (e.isActive === false) this.rt.disconnectUser(id);
+    }
     return this.adminUser(id);
   }
 
@@ -566,23 +578,25 @@ export class RegistrationController {
       await this.db.query(
         `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no) VALUES ($1,$2,'pharmacist',$3)`, [s.id, ownerId, a.pharmacistRegNo], c);
     } else {
-      const ph = await this.userFor(c, a.pharmacistPhone!, a.pharmacistName ?? 'Pharmacist', 'vendor', city);
-      if (ph.role === 'rider' || ph.role === 'customer') {
-        // A number that has only shopped before can become this store's pharmacist; riders cannot.
-        if (ph.role === 'rider') throw new ConflictException('Pharmacist ka number rider account hai. Doosra number dein.');
+      // Someone signing up a shop can type ANY number here. Until an admin approves the shop that number's
+      // account is not changed and is not linked to the shop (before, it was turned into a store account at once).
+      const ph = await this.userFor(c, a.pharmacistPhone!, a.pharmacistName ?? 'Pharmacist', approved ? 'vendor' : 'customer', city);
+      if (ph.role === 'rider') throw new ConflictException('Pharmacist ka number rider account hai. Doosra number dein.');
+      if (approved && ph.role === 'customer') {
+        // A number that has only shopped before can become this store's pharmacist.
         await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [ph.id], c);
       }
       await this.db.query(
-        `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no) VALUES ($1,$2,'pharmacist',$3)
-         ON CONFLICT (store_id, user_id) DO UPDATE SET role = 'pharmacist', pharmacist_reg_no = EXCLUDED.pharmacist_reg_no, is_active = TRUE`,
-        [s.id, ph.id, a.pharmacistRegNo], c);
+        `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no, is_active) VALUES ($1,$2,'pharmacist',$3,$4)
+         ON CONFLICT (store_id, user_id) DO UPDATE SET role = 'pharmacist', pharmacist_reg_no = EXCLUDED.pharmacist_reg_no, is_active = EXCLUDED.is_active`,
+        [s.id, ph.id, a.pharmacistRegNo, approved], c);
     }
     if (approved) await this.db.query(`INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [s.id], c);
     return s.id;
   }
 
   /** Existing user for this phone, or a new one (they log in later with an SMS code). */
-  private async userFor(c: PoolClient, phoneE164: string, name: string, role: 'rider' | 'vendor', city: number) {
+  private async userFor(c: PoolClient, phoneE164: string, name: string, role: 'rider' | 'vendor' | 'customer', city: number) {
     return (await this.db.one(
       `INSERT INTO users (phone, full_name, role, city_id, registered_at) VALUES ($1, $2, $3, $4, NOW())
        ON CONFLICT (phone) DO UPDATE SET full_name = COALESCE(users.full_name, EXCLUDED.full_name),
