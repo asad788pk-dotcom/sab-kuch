@@ -32,8 +32,8 @@ https://railway.com/pricing before deciding.
 |---|---|
 | `DATABASE_URL` | `${{PostGIS.DATABASE_URL}}` (reference; name must match the DB service) |
 | `REDIS_URL` | `${{Redis.REDIS_URL}}` |
-| `JWT_SECRET` | random, 32+ characters, set once (changing it logs everyone out) |
-| `OTP_PEPPER` | random, 6+ characters, set once |
+| `JWT_SECRET` | random, 32+ characters, set once (changing it logs everyone out). Make it with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. The API **refuses to start** with the example values from this repo |
+| `OTP_PEPPER` | random, 16+ characters, set once (same command) |
 | `ADMIN_PHONE` | owner's mobile (`03xxxxxxxxx`, comma-separated for more): made admin of Multan on start |
 | `GEMINI_API_KEY` | owner pastes it here (never in chat or git) |
 | `GEMINI_MODEL` | `gemini-3.8-flash` (falls back through `GEMINI_FALLBACK_MODELS` if not open to the key) |
@@ -42,7 +42,9 @@ https://railway.com/pricing before deciding.
 | `PUBLIC_API_URL` | leave empty on Railway (uses its domain); elsewhere `https://<api-domain>` |
 | `OTP_RESEND_COOLDOWN_SEC` / `OTP_MAX_PER_PHONE_HOUR` / `OTP_MAX_PER_PHONE_DAY` / `OTP_MAX_PER_IP_HOUR` | leave unset for the live defaults 60 s / 5 / 15 / 100 (see below) |
 | `DEV_OTP_INBOX` | **never set on a live server** (local testing only: shows login codes at `/v1/auth/dev/otp`) |
-| `CORS_ORIGINS` | optional: the two panel URLs, comma-separated |
+| `CORS_ORIGINS` | the two panel URLs, comma-separated (empty = any website may call the API; a warning is logged) |
+| `TRUST_PROXY` | leave unset on Railway (1 automatically). Elsewhere: number of proxies in front of the API, 0 if none |
+| `RATE_LIMIT_PER_MIN` / `OTP_VERIFY_PER_IP_10MIN` | leave unset: 600 requests per address per minute, 60 login-code checks per address per 10 minutes |
 
 ## Login code (OTP) policy
 
@@ -77,3 +79,10 @@ Flutter apps read the API address at build time:
 - Real SMS gateway instead of `SMS_PROVIDER=console`.
 - Prescription images: move from the volume to private S3/R2 storage (`StorageService`).
 - Daily database backups (Railway volume backups or `pg_dump` cron).
+
+## Security alarms
+
+Possible attacks are written to the api log as lines starting with `[SECURITY]` (fake or tampered login tokens,
+too many wrong login codes, rate-limit hits, forged payment messages, a user reaching an area of another role).
+Search the Deploy Logs for `[SECURITY]`; once the Sentry SDK is added, alert on them there.
+Before the public launch, replace `SMS_PROVIDER=console`: with it, anyone who can read the logs can read login codes.
