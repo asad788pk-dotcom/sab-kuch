@@ -45,6 +45,49 @@ const Env = z.object({
   ORDER_PICKUP_MIN: z.coerce.number().int().min(1).default(10),
   /** Gemini thinking level for reading prescriptions: low is much faster; high reads hard handwriting a bit better. */
   OCR_THINKING: z.enum(['minimal', 'low', 'medium', 'high']).default('low'),
+  // ---- Security ----
+  /**
+   * Proxy hops in front of the API whose X-Forwarded-For can be trusted (Railway = 1).
+   * 0 = use the real connection address, so nobody can fake their IP with a header.
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(process.env.RAILWAY_PUBLIC_DOMAIN ? 1 : 0),
+  /** Requests per network address per minute, all endpoints together. */
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).default(600),
+  /** Login code checks per network address per 10 minutes (on top of the 5 tries per code). */
+  OTP_VERIFY_PER_IP_10MIN: z.coerce.number().int().min(5).default(60),
 });
 export type AppEnv = z.infer<typeof Env>;
+
+/** Secrets that are written in this repository. Anyone can read them, so a live server must never use them. */
+const PUBLIC_SECRETS = new Set([
+  'change-me-32-chars-minimum-xxxxxxxx', 'local-only-secret-change-me-32-chars-min', 'change-me', 'local-pepper',
+]);
+
+/**
+ * Refuse to start with a known or weak secret. With JWT_SECRET known, anyone can mint an admin login.
+ * Local testing (DEV_OTP_INBOX=true, local-test kit only) may use the built-in ones.
+ */
+export function checkSecrets(e: AppEnv): string[] {
+  const problems: string[] = [];
+  const weak = (v: string) => PUBLIC_SECRETS.has(v) || /change-?me/i.test(v) || new Set(v).size < 8;
+  if (!e.DEV_OTP_INBOX) {
+    if (weak(e.JWT_SECRET)) problems.push('JWT_SECRET is a public/default or weak value. Set 32+ random characters.');
+    if (weak(e.OTP_PEPPER) || e.OTP_PEPPER.length < 16) problems.push('OTP_PEPPER is a public/default or weak value. Set 16+ random characters.');
+  }
+  // The local code inbox shows everyone's login codes: it must never run on a public address.
+  if (e.DEV_OTP_INBOX && /^https:\/\//.test(e.PUBLIC_API_URL) && !/localhost|127\.0\.0\.1/.test(e.PUBLIC_API_URL)) {
+    problems.push('DEV_OTP_INBOX=true on a public server would show every login code. Remove it.');
+  }
+  return problems;
+}
+
 export const env: AppEnv = Env.parse(process.env);
+/** Web addresses allowed to call the API and open the live socket. Empty = any (local testing). */
+export const corsOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+const secretProblems = checkSecrets(env);
+if (secretProblems.length) {
+  // eslint-disable-next-line no-console
+  console.error(`\n[SECURITY] API will not start:\n - ${secretProblems.join('\n - ')}\n` +
+    `Make random values with: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"\n`);
+  process.exit(1);
+}
