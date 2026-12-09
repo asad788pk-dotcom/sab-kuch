@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { dirname, join, normalize } from 'path';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
@@ -17,12 +17,38 @@ const EXT: Record<string, string> = {
 };
 export const AUDIO_TYPES = Object.keys(EXT).filter((m) => m.startsWith('audio/'));
 
+/**
+ * What the file really is, from its first bytes (the type a phone or browser *says* can be anything).
+ * Returns a key of EXT, or null for anything we don't store.
+ */
+export function sniffType(b: Buffer): string | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x);
+  const ascii = (i: number, t: string) => b.length >= i + t.length && b.toString('latin1', i, i + t.length) === t;
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp';
+  if (ascii(0, '%PDF-')) return 'application/pdf';
+  if (at(0, 0x1a, 0x45, 0xdf, 0xa3)) return 'audio/webm';
+  if (ascii(0, 'OggS')) return 'audio/ogg';
+  if (ascii(4, 'ftyp')) return 'audio/mp4';
+  if (ascii(0, 'RIFF') && ascii(8, 'WAVE')) return 'audio/wav';
+  if (ascii(0, 'ID3')) return 'audio/mpeg';
+  if (b[0] === 0xff && (b[1] === 0xf1 || b[1] === 0xf9)) return 'audio/aac';
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  return null;
+}
+
 @Injectable()
 export class StorageService {
   private root = env.STORAGE_DIR || join(process.cwd(), '.storage');
 
   async put(prefix: string, data: Buffer, mimeType: string): Promise<string> {
-    const ext = EXT[mimeType.split(';')[0].trim()] ?? 'jpg';
+    // Keep the file only if its content is the kind it claims to be (a photo is a photo, a voice note is audio).
+    const said = mimeType.split(';')[0].trim();
+    const real = sniffType(data);
+    const sameKind = real && (real === said || (real.startsWith('audio/') && said.startsWith('audio/')));
+    if (!sameKind) throw new BadRequestException('Yeh file kharab hai ya is qisam ki file nahi lag sakti.');
+    const ext = EXT[real];
     const key = `${prefix}/${randomUUID()}.${ext}`;
     const path = join(this.root, key);
     await mkdir(dirname(path), { recursive: true });

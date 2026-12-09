@@ -66,7 +66,7 @@ const sendList = (token, items) => { const fd = new FormData();
   const me = view.pharmacies.find((p) => p.store_id === st.storeId);
   ok('customer sees 1 unread message from this pharmacy', me && me.can_chat && me.unread === 1);
   const voice = new FormData(); voice.append('audioSec', '4');
-  voice.append('audio', new Blob([Buffer.alloc(2048, 1)], { type: 'audio/webm' }), 'voice.webm');
+  voice.append('audio', new Blob([Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(2044, 1)])], { type: 'audio/webm' }), 'voice.webm');
   const vm = await call('POST', `/prescriptions/${r2.id}/chat/${st.storeId}`, cust.accessToken, voice);
   ok('customer voice message saved', !!vm.audio_url && vm.audio_sec === 4);
   const audio = await fetch(vm.audio_url);
