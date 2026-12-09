@@ -1,4 +1,6 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Logger, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { securityEvent } from '../../common/security/security-log';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
@@ -15,11 +17,16 @@ import { OrdersService } from '../orders/orders.service';
  */
 export interface PaymentGateway {
   initiate(p: { txnRef: string; orderNumber: string; amount: number; customerPhone: string }): Promise<Record<string, unknown>>;
-  verifyCallback(body: Record<string, string>): { ok: boolean; success: boolean; txnRef: string };
+  /** False until the merchant keys are set: a gateway with an empty secret would accept forged callbacks. */
+  readonly enabled: boolean;
+  verifyCallback(body: Record<string, string>): { ok: boolean; success: boolean; txnRef: string; amountPaisa: number };
 }
 
 export class JazzCashGateway implements PaymentGateway {
-  constructor(private salt = process.env.JAZZCASH_INTEGRITY_SALT ?? '', private merchantId = process.env.JAZZCASH_MERCHANT_ID ?? '') {}
+  readonly enabled: boolean;
+  constructor(private salt = process.env.JAZZCASH_INTEGRITY_SALT ?? '', private merchantId = process.env.JAZZCASH_MERCHANT_ID ?? '') {
+    this.enabled = salt.length >= 8 && merchantId.length > 0;
+  }
 
   private sign(fields: Record<string, string>) {
     const values = Object.keys(fields).filter((k) => k.startsWith('pp_') && k !== 'pp_SecureHash' && fields[k] !== '')
@@ -41,17 +48,20 @@ export class JazzCashGateway implements PaymentGateway {
   }
 
   verifyCallback(body: Record<string, string>) {
+    if (!this.enabled || typeof body !== 'object' || !body) return { ok: false, success: false, txnRef: '', amountPaisa: NaN };
     const expected = Buffer.from(this.sign(body));
     const got = Buffer.from(String(body.pp_SecureHash ?? '').toUpperCase());
     const ok = expected.length === got.length && timingSafeEqual(expected, got);
-    return { ok, success: body.pp_ResponseCode === '000', txnRef: body.pp_TxnRefNo };
+    return { ok, success: body.pp_ResponseCode === '000', txnRef: String(body.pp_TxnRefNo ?? ''), amountPaisa: Number(body.pp_Amount) };
   }
 }
 
 @Controller('payments')
 export class PaymentsController {
-  private log = new Logger(PaymentsController.name);
-  private gateways: Record<string, PaymentGateway> = { JAZZCASH: new JazzCashGateway() /*, EASYPAISA, RAAST, CARD */ };
+  /** Only gateways whose merchant keys are set. */
+  private gateways: Record<string, PaymentGateway> = Object.fromEntries(
+    Object.entries({ JAZZCASH: new JazzCashGateway() /*, EASYPAISA, RAAST, CARD */ } as Record<string, PaymentGateway>)
+      .filter(([, g]) => g.enabled));
 
   constructor(private db: DatabaseService, private orders: OrdersService) {}
 
@@ -73,18 +83,23 @@ export class PaymentsController {
 
   /** Server-to-server callback (IPN). Idempotent. */
   @Public() @Post('callback/:gateway')
-  async callback(@Param('gateway') gateway: string, @Body() body: Record<string, string>) {
+  async callback(@Param('gateway') gateway: string, @Body() body: Record<string, string>, @Req() req: Request) {
     const gw = this.gateways[gateway.toUpperCase()];
-    if (!gw) throw new BadRequestException();
+    if (!gw) { securityEvent('payment.callback_unknown_gateway', req.ip, gateway.slice(0, 20)); throw new BadRequestException(); }
     const v = gw.verifyCallback(body);
-    if (!v.ok) { this.log.warn(`Bad signature from ${gateway}`); throw new ForbiddenException(); }
+    if (!v.ok) { securityEvent('payment.bad_signature', req.ip, gateway.slice(0, 20)); throw new ForbiddenException(); }
 
     const order = await this.db.tx(async (c) => {
+      const p = await this.db.one(`SELECT id, amount FROM payments WHERE gateway_txn_ref = $1 AND status = 'pending' FOR UPDATE`, [v.txnRef], c);
+      if (!p) return null;
+      // A correctly signed message for a different amount is still not this payment.
+      const amountOk = Math.round(Number(p.amount) * 100) === v.amountPaisa;
+      if (!amountOk) securityEvent('payment.amount_mismatch', req.ip, `txn ${v.txnRef}`);
+      const paid = v.success && amountOk;
       const pay = await this.db.one(
-        `UPDATE payments SET status = $2, gateway_response = $3, updated_at = NOW()
-         WHERE gateway_txn_ref = $1 AND status = 'pending' RETURNING order_id`,
-        [v.txnRef, v.success ? 'paid' : 'failed', body], c);
-      if (!pay || !v.success) return null;
+        `UPDATE payments SET status = $2, gateway_response = $3, updated_at = NOW() WHERE id = $1 RETURNING order_id`,
+        [p.id, paid ? 'paid' : 'failed', body], c);
+      if (!pay || !paid) return null;
       await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [pay.order_id], c);
       await this.orders.transition(pay.order_id, 'placed', null, 'payment received', c);
       return this.db.one(
