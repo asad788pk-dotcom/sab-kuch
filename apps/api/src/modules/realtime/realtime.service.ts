@@ -19,6 +19,11 @@ export class RealtimeService {
     this.server?.to(room).emit(event, ...(args as any[]));
   }
 
+  /** Close every live connection of this user (their login was closed). */
+  disconnectUser(userId: string) {
+    this.server?.in(`user:${userId}`).disconnectSockets(true);
+  }
+
   toUser<E extends keyof ServerToClientEvents>(userId: string, e: E, ...a: Parameters<ServerToClientEvents[E]>) {
     this.emit(`user:${userId}`, e, ...a);
   }
