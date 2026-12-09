@@ -1,6 +1,7 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes, randomInt } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
+import { securityEvent } from '../../common/security/security-log';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthUser } from '../../common/auth/auth.types';
@@ -74,17 +75,30 @@ export class AuthService {
   }
 
   /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
-  async verifyOtp(rawPhone: string, code: string, deviceId?: string) {
+  async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
     const phone = normalisePkPhone(rawPhone);
-    const otp = await this.db.one(
-      `SELECT * FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
-       ORDER BY created_at DESC LIMIT 1`, [phone]);
-    if (!otp || otp.attempts >= otp.max_attempts) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
-    if (otp.code_hash !== hash(code)) {
-      await this.db.query(`UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1`, [otp.id]);
+    // Count the try and check the limit in ONE statement. Reading the count first and adding to it later
+    // let hundreds of guesses sent at the same moment all pass the "5 tries" check (found in the audit).
+    const otp = await this.db.one<{ id: string; code_hash: string; attempts: number; max_attempts: number }>(
+      `UPDATE otp_codes SET attempts = attempts + 1
+       WHERE id = (SELECT id FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
+                   ORDER BY created_at DESC LIMIT 1)
+         AND attempts < max_attempts
+       RETURNING id, code_hash, attempts, max_attempts`, [phone]);
+    if (!otp) {
+      securityEvent('otp.locked_or_expired', ip, `phone ${phone.slice(0, 6)}***`);
+      throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
+    }
+    const want = Buffer.from(otp.code_hash);
+    const got = Buffer.from(hash(code));
+    if (want.length !== got.length || !timingSafeEqual(want, got)) {
+      if (otp.attempts >= otp.max_attempts) securityEvent('otp.max_wrong_codes', ip, `phone ${phone.slice(0, 6)}***`);
       throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
     }
-    await this.db.query(`UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1`, [otp.id]);
+    // Only one request can use a code, even if two arrive together.
+    const used = await this.db.one(
+      `UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [otp.id]);
+    if (!used) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
 
     const user = await this.db.one(
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())
@@ -104,12 +118,13 @@ export class AuthService {
     return { accessToken, refreshToken, user: claims };
   }
 
-  async refresh(refreshToken: string) {
+  async refresh(refreshToken: unknown, ip?: string) {
+    if (typeof refreshToken !== 'string' || refreshToken.length < 20 || refreshToken.length > 200) throw new UnauthorizedException();
     const row = await this.db.one(
       `UPDATE refresh_tokens SET revoked_at = NOW()
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW() RETURNING user_id, device_id`,
       [hash(refreshToken)]);
-    if (!row) throw new UnauthorizedException();
+    if (!row) { securityEvent('auth.bad_refresh_token', ip); throw new UnauthorizedException(); }
     const active = await this.db.one(`SELECT is_active FROM users WHERE id = $1`, [row.user_id]);
     if (!active?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     return this.issueTokens(row.user_id, row.device_id); // rotate

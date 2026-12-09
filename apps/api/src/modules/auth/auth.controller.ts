@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { Public } from '../../common/auth/decorators';
 import { AuthService } from './auth.service';
 
-const RequestOtp = z.object({ phone: z.string() });
-const VerifyOtp = z.object({ phone: z.string(), code: z.string().regex(/^\d{6}$/), deviceId: z.string().optional() });
+const RequestOtp = z.object({ phone: z.string().max(20) });
+const VerifyOtp = z.object({ phone: z.string().max(20), code: z.string().regex(/^\d{6}$/), deviceId: z.string().max(200).optional() });
 
 @Controller('auth')
 export class AuthController {
@@ -31,13 +31,13 @@ export class AuthController {
   }
 
   @Public() @Post('otp/verify')
-  verify(@Body() body: unknown) {
+  verify(@Body() body: unknown, @Req() req: Request) {
     const b = VerifyOtp.parse(body);
-    return this.auth.verifyOtp(b.phone, b.code, b.deviceId);
+    return this.auth.verifyOtp(b.phone, b.code, b.deviceId, req.ip);
   }
 
   @Public() @Post('refresh')
-  refresh(@Body() body: { refreshToken: string }) {
-    return this.auth.refresh(body.refreshToken);
+  refresh(@Body() body: { refreshToken?: unknown } | undefined, @Req() req: Request) {
+    return this.auth.refresh(body?.refreshToken, req.ip);
   }
 }
