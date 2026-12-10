@@ -94,3 +94,7 @@ Stock is decremented with a conditional `UPDATE ... WHERE stock_quantity >= qty`
 - Pharmacy compliance: DRAP / Punjab drug rules on online sale, prescription retention period, controlled-drug list in `master_products.is_controlled`.
 - Replace dev `StorageService` with S3/R2/GCS + signed URLs; add rate limiting, Sentry, and the Socket.IO redis adapter.
 - Partition `rider_location_log` by month.
+
+## Design
+
+Screens and design system: [docs/design](docs/design/README.md) (Figma: https://www.figma.com/design/6kiitjky18aHTqhJ6UwQOD)
