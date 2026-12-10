@@ -119,6 +119,10 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   const q = await call('POST', `/pharmacy/${SHOP_ID}/rx-requests/${list.id}/quotation`, shop.accessToken, { deliveryMode: 'platform_rider', etaMinutes: 30, lines });
   ok('quotation sent', q.total > 350, `Rs ${q.total}`);
   ok('customer got the price live', !!(await waitFor(() => ev.find((e) => e[0] === 'customer' && e[1] === 'rx.quotation_received' && e[2].requestId === list.id))));
+  const methods = await call('GET', '/payments/methods');
+  ok('only cash on delivery offered (no gateway keys)', JSON.stringify(methods.methods) === '["COD"]', JSON.stringify(methods));
+  const jc = await fetch(`${B}/quotations/${q.quotationId}/accept`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${cust.accessToken}` }, body: JSON.stringify({ paymentMethod: 'JAZZCASH' }) });
+  ok('JazzCash order refused with a clear message', jc.status === 400 && /Cash on Delivery/.test(await jc.text()), `HTTP ${jc.status}`);
   const acc = await call('POST', `/quotations/${q.quotationId}/accept`, cust.accessToken, { paymentMethod: 'COD' });
   ok('order placed', !!acc.orderId, acc.orderNumber);
 
@@ -132,7 +136,12 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   if (offer) {
     await call('POST', `/rider/offers/${offer[2].offerId}/respond`, rid.accessToken, { accept: true });
     custSock.emit('order.subscribe', { orderId: acc.orderId });
+    const j1 = (await call('GET', '/rider/jobs', rid.accessToken)).find((j) => j.id === acc.orderId);
+    ok('rider job has a live timer + pack count', !!j1?.timer_due_at && j1.item_count > 0 && j1.delivery_otp_attempts === 0,
+      j1 ? `${j1.status}: due ${j1.timer_due_at}, ${j1.item_count} items` : 'no job');
     await call('POST', `/rider/orders/${acc.orderId}/picked-up`, rid.accessToken);
+    const j2 = (await call('GET', '/rider/jobs', rid.accessToken)).find((j) => j.id === acc.orderId);
+    ok('timer restarts for the ride to the customer', !!j2?.timer_due_at && j2.timer_due_at !== j1?.timer_due_at, j2 ? `due ${j2.timer_due_at}` : '');
     await call('POST', '/rider/location', rid.accessToken, { points: [{ lat: 30.2210, lng: 71.4830, orderId: acc.orderId }] });
     const otp = (await call('GET', '/orders/mine', cust.accessToken)).find((o) => o.id === acc.orderId).delivery_otp;
     const done = await call('POST', `/rider/orders/${acc.orderId}/deliver`, rid.accessToken, { otp });

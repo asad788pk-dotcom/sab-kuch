@@ -73,11 +73,13 @@ export class RealtimeGateway implements OnGatewayConnection {
 
   /** Rider GPS ping, every ~5 s while online, every ~3 s on a job. */
   @SubscribeMessage('rider.location')
-  async riderLocation(@ConnectedSocket() c: S, @MessageBody() p: { lat: number; lng: number; heading?: number; orderId?: string }) {
+  async riderLocation(@ConnectedSocket() c: S, @MessageBody() p: { lat: number; lng: number; heading?: number; orderId?: string | null }) {
     const riderId = c.data.user.riderId;
     if (!riderId || !validPoint(p)) return;
-    if (p.orderId !== undefined && !isUuid(p.orderId)) return;
-    const activeOrderId = await this.riders.updateLocation(riderId, p.lat, p.lng, p.orderId);
+    // The app sends orderId: null while the rider has no job (waiting for offers); that point must still count,
+    // or dispatch never finds an idle rider.
+    if (p.orderId != null && !isUuid(p.orderId)) return;
+    const activeOrderId = await this.riders.updateLocation(riderId, p.lat, p.lng, p.orderId ?? undefined);
     if (activeOrderId) {
       this.server.to(`order:${activeOrderId}`).emit('order.rider_location', {
         orderId: activeOrderId, lat: p.lat, lng: p.lng, heading: p.heading, at: new Date().toISOString(),
