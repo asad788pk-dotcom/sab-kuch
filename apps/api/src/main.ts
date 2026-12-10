@@ -33,6 +33,10 @@ async function bootstrap() {
     name: 'otp_verify', max: env.OTP_VERIFY_PER_IP_10MIN, windowSec: 600,
     match: (r) => r.method === 'POST' && r.path === '/v1/auth/otp/verify',
   }));
+  app.use(rateLimit({
+    name: 'staff_login', max: env.STAFF_LOGIN_PER_IP_10MIN, windowSec: 600,
+    match: (r) => r.method === 'POST' && /^\/v1\/staff\/(login|setup)/.test(r.path),
+  }));
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();

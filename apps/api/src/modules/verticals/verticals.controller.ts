@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Public, Roles, Perm } from '../../common/auth/decorators';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { DatabaseService } from '../../database/database.service';
 
@@ -37,7 +37,7 @@ export class VerticalsController {
       [Number(lng), Number(lat)]);
   }
 
-  @Roles('admin') @Get('admin/cities/:cityId/verticals')
+  @Perm('settings.manage') @Get('admin/cities/:cityId/verticals')
   async adminList(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(
       `SELECT v.*, cv.is_active AS city_active, cv.search_radius_m, cv.commission_rate, cv.min_order_amount, cv.launched_at
@@ -47,7 +47,7 @@ export class VerticalsController {
   }
 
   /** PATCH /admin/cities/1/verticals/2 { isActive: true }  -> Grocery goes live in Multan */
-  @Roles('admin') @Patch('admin/cities/:cityId/verticals/:verticalId')
+  @Perm('settings.manage') @Patch('admin/cities/:cityId/verticals/:verticalId')
   async toggle(
     @Param('cityId', ParseIntPipe) cityId: number,
     @Param('verticalId', ParseIntPipe) verticalId: number,

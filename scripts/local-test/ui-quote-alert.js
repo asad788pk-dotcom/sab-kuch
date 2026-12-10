@@ -1,6 +1,7 @@
 // Real-screen test: when a pharmacy price arrives, the customer app pops up "Nayi qeemat aa gayi!" with a blinking
 // store/amount row; tapping "Bill dekhein" opens the bill. Run with API 4000 + customer web (CUSTOMER_WEB, SERVER for ASK_SERVER builds).
 const { chromium } = require('playwright');
+const { staffLogin } = require('../../apps/api/test/lib/staff'); // admin panel login: password + authenticator
 const API = 'http://localhost:4000/v1';
 const WEB = process.env.CUSTOMER_WEB || 'http://localhost:8081/';
 const OUT = process.argv[2] || '/tmp/e2e/quote-alert';
@@ -17,7 +18,7 @@ const CUST = { latitude: 30.2010, longitude: 71.4712 };
 
 (async () => {
   require('fs').mkdirSync(OUT, { recursive: true });
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(API.replace(/\/v1$/, ''), '03005555555')).accessToken;
   const shopPhone = '0303' + rand(), custPhone = '0301' + rand();
   const st = await call('POST', '/admin/stores', admin, { storeName: 'Chamak Medical (test)', ownerName: 'Chamak', ownerCnic: '3630212345671', licenseNo: 'DSL-CH-1',
     address: 'Hussain Agahi, Multan', lat: 30.1985, lng: 71.47, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: 'PPC-90011', ownerPhone: shopPhone });

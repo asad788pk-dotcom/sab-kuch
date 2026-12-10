@@ -22,8 +22,10 @@
     "@nestjs/schedule": "^4.1.0",
     "@nestjs/websockets": "^10.4.0",
     "@sab/shared": "workspace:*",
+    "argon2": "^0.45.2",
     "bullmq": "^5.12.0",
     "pg": "^8.13.0",
+    "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.0",
@@ -35,7 +37,8 @@
     "@types/multer": "^1.4.12",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",
-    "typescript": "^5.6.0",
-    "socket.io-client": "^4.8.1"
+    "@types/qrcode": "^1.5.6",
+    "socket.io-client": "^4.8.1",
+    "typescript": "^5.6.0"
   }
 }

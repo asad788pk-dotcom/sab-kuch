@@ -138,7 +138,8 @@ export class PrescriptionsController {
 
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/decline')
   decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
-          @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
+          @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ reason: z.string().trim().max(200).optional() }).parse(raw ?? {});
     assertStoreAccess(u, storeId);
     return this.rx.decline(storeId, id, b.reason ?? 'not_available');
   }

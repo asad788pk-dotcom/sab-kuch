@@ -4,6 +4,7 @@
 // (API 4000 with DEV_OTP_INBOX, pharmacy panel 3001, psql via sudo -u postgres)
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
+const { staffLogin } = require('../../apps/api/test/lib/staff'); // admin panel login: password + authenticator
 const API = 'http://localhost:4000/v1';
 const WEB = process.env.CUSTOMER_WEB || 'http://localhost:8081/';
 const OUT = process.argv[2] || '/tmp/e2e/handover';
@@ -21,7 +22,7 @@ const CUST = { latitude: 30.0500, longitude: 71.2500 };
 
 (async () => {
   require('fs').mkdirSync(OUT, { recursive: true });
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(API.replace(/\/v1$/, ''), '03005555555')).accessToken;
   sql(`update stores set is_open = false where store_name like 'Handover Pharmacy %'`);
   const shops = [];
   for (const [i, dLat] of [[1, 0.0027], [2, 0.0072]]) {

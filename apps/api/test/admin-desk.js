@@ -1,6 +1,7 @@
 // Admin registration desk (API level): admin registers a customer, a rider and a pharmacy (with documents),
 // finds them, edits their records, closes/opens a login, and each person then logs in with their own number.
 // Needs the API running with DEV_OTP_INBOX=true and DEMO_DATA=true (local-test setup).
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
 let failures = 0;
 const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!cond) failures++; };
@@ -26,7 +27,7 @@ const docs = (n) => { const fd = new FormData(); for (let i = 0; i < n; i++) fd.
 
 (async () => {
   const custPhone = '0311' + rand(), riderPhone = '0312' + rand(), ownerPhone = '0313' + rand();
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(BASE, '03005555555')).accessToken;
 
   console.log('--- 1. Admin registers a customer');
   const c = await call('POST', '/admin/customers', admin, { phone: custPhone, fullName: 'Rukhsana Bibi', gender: 'female',

@@ -4,7 +4,8 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { securityEvent } from '../../common/security/security-log';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
-import type { AuthUser } from '../../common/auth/auth.types';
+import type { AuthUser, Role } from '../../common/auth/auth.types';
+import { isStaffRole } from '../../common/auth/permissions';
 
 /** 429 with a message people can act on: how long to wait, in Roman Urdu. */
 function tooMany(waitSec: number) {
@@ -74,11 +75,12 @@ export class AuthService {
     return { phone, expiresInSec: 300, resendAfterSec: env.OTP_RESEND_COOLDOWN_SEC };
   }
 
-  /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
-  async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
+  /**
+   * Check a login code and use it up (one statement counts the try, so parallel guesses can't skip the
+   * 5-try limit). Throws on a wrong / old code. Shared by app login and the staff first-time setup.
+   */
+  async consumeOtp(rawPhone: string, code: string, ip?: string): Promise<string> {
     const phone = normalisePkPhone(rawPhone);
-    // Count the try and check the limit in ONE statement. Reading the count first and adding to it later
-    // let hundreds of guesses sent at the same moment all pass the "5 tries" check (found in the audit).
     const otp = await this.db.one<{ id: string; code_hash: string; attempts: number; max_attempts: number }>(
       `UPDATE otp_codes SET attempts = attempts + 1
        WHERE id = (SELECT id FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
@@ -99,7 +101,12 @@ export class AuthService {
     const used = await this.db.one(
       `UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [otp.id]);
     if (!used) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
+    return phone;
+  }
 
+  /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
+  async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
+    const phone = await this.consumeOtp(rawPhone, code, ip);
     const user = await this.db.one(
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())
        ON CONFLICT (phone) DO UPDATE SET is_phone_verified = TRUE, last_login_at = NOW()
@@ -108,40 +115,69 @@ export class AuthService {
     return this.issueTokens(user.id, deviceId);
   }
 
-  async issueTokens(userId: string, deviceId?: string) {
-    const claims = await this.buildClaims(userId);
-    const accessToken = this.jwt.sign(claims, { expiresIn: env.JWT_ACCESS_TTL });
+  /**
+   * kind 'app'  : SMS-code login of the apps and the pharmacy panel. 60-day refresh.
+   * kind 'staff': admin panel, opened only by password + authenticator code (StaffAuthService).
+   *               Short access token, refresh expires after STAFF_IDLE_MIN idle and STAFF_SESSION_MAX_HOURS total.
+   */
+  async issueTokens(userId: string, deviceId?: string, kind: 'app' | 'staff' = 'app', sessionStartedAt?: Date) {
+    const claims = await this.buildClaims(userId, kind);
+    const accessToken = this.jwt.sign(claims, { expiresIn: kind === 'staff' ? env.STAFF_ACCESS_TTL : env.JWT_ACCESS_TTL });
     const refreshToken = randomBytes(32).toString('base64url');
     await this.db.query(
-      `INSERT INTO refresh_tokens (user_id, token_hash, device_id, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '60 days')`,
-      [userId, hash(refreshToken), deviceId ?? null]);
+      `INSERT INTO refresh_tokens (user_id, token_hash, device_id, expires_at, kind, session_started_at)
+       VALUES ($1, $2, $3, CASE WHEN $4 = 'staff' THEN NOW() + make_interval(mins => $5) ELSE NOW() + INTERVAL '60 days' END,
+               $4, COALESCE($6, NOW()))`,
+      [userId, hash(refreshToken), deviceId ?? null, kind, env.STAFF_IDLE_MIN, sessionStartedAt ?? null]);
     return { accessToken, refreshToken, user: claims };
   }
 
   async refresh(refreshToken: unknown, ip?: string) {
     if (typeof refreshToken !== 'string' || refreshToken.length < 20 || refreshToken.length > 200) throw new UnauthorizedException();
-    const row = await this.db.one(
+    const row = await this.db.one<{ user_id: string; device_id: string | null; kind: 'app' | 'staff'; session_started_at: Date }>(
       `UPDATE refresh_tokens SET revoked_at = NOW()
-       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW() RETURNING user_id, device_id`,
+       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
+       RETURNING user_id, device_id, kind, session_started_at`,
       [hash(refreshToken)]);
     if (!row) { securityEvent('auth.bad_refresh_token', ip); throw new UnauthorizedException(); }
-    const active = await this.db.one(`SELECT is_active FROM users WHERE id = $1`, [row.user_id]);
-    if (!active?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
-    return this.issueTokens(row.user_id, row.device_id); // rotate
+    const u = await this.db.one(`SELECT is_active, role FROM users WHERE id = $1`, [row.user_id]);
+    if (!u?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    if (row.kind === 'staff') {
+      // Staff sessions end after a fixed time, however busy, and when the account is no longer staff.
+      const ageH = (Date.now() - new Date(row.session_started_at).getTime()) / 3_600_000;
+      if (ageH > env.STAFF_SESSION_MAX_HOURS || !isStaffRole(u.role)) throw new UnauthorizedException('Session khatam. Dobara login karein.');
+    }
+    return this.issueTokens(row.user_id, row.device_id ?? undefined, row.kind, row.session_started_at); // rotate
+  }
+
+  /** Logout: this refresh token stops working at once. */
+  async revoke(refreshToken: unknown) {
+    if (typeof refreshToken !== 'string' || refreshToken.length < 20 || refreshToken.length > 200) return { ok: true };
+    await this.db.query(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`, [hash(refreshToken)]);
+    return { ok: true };
   }
 
   /** Store/rider membership is baked into the JWT so guards and socket rooms need no DB hit. */
-  private async buildClaims(userId: string): Promise<AuthUser> {
+  private async buildClaims(userId: string, kind: 'app' | 'staff'): Promise<AuthUser> {
     const u = await this.db.one(`SELECT id, role, city_id FROM users WHERE id = $1`, [userId]);
+    if (kind === 'staff') {
+      if (!isStaffRole(u.role)) throw new UnauthorizedException();
+      return { sub: u.id, role: u.role, cityId: u.city_id ?? 1, amr: 'mfa' };
+    }
     const staff = await this.db.query(
       `SELECT store_id, role FROM store_staff WHERE user_id = $1 AND is_active
        UNION SELECT id, 'owner' FROM stores WHERE owner_user_id = $1`, [userId]);
     const rider = await this.db.one(`SELECT id FROM riders WHERE user_id = $1`, [userId]);
+    const storeIds = [...new Set(staff.rows.map((r) => r.store_id as string))];
+    // The SMS code alone never gives admin power: a staff member logging in to an app (or the owner
+    // testing the pharmacy panel) gets the plain role that fits, and the admin panel needs the staff login.
+    const role: Role = isStaffRole(u.role) ? (storeIds.length ? 'vendor' : rider ? 'rider' : 'customer') : u.role;
     return {
       sub: u.id,
-      role: u.role,
+      role,
+      amr: 'otp',
       cityId: u.city_id ?? undefined,
-      storeIds: [...new Set(staff.rows.map((r) => r.store_id as string))],
+      storeIds,
       pharmacistStoreIds: staff.rows.filter((r) => r.role === 'pharmacist').map((r) => r.store_id),
       riderId: rider?.id,
     };

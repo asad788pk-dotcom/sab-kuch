@@ -5,6 +5,7 @@
 // Flow: rider logs in + goes online -> a COD order is made through the API -> offer card with timer ->
 // accept -> pickup checklist (button locked until all 3 ticked) -> ride timer + cash -> wrong code
 // (tries left) -> right code -> delivered summary.
+const { staffLogin } = require('../../apps/api/test/lib/staff'); // admin panel login: password + authenticator
 const { chromium } = require('playwright');
 const API = 'http://localhost:4000/v1';
 const RIDER_WEB = process.env.RIDER_WEB || 'http://localhost:8082/';
@@ -28,7 +29,7 @@ const see = (t) => page.getByText(t).or(page.getByLabel(t)).first();
 const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!cond) failures++; };
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(API.replace(/\/v1$/, ''), '03005555555')).accessToken;
   const shopPhone = '0303' + rand(), custPhone = '0301' + rand(), riderPhone = '0304' + rand();
   const st = await call('POST', '/admin/stores', admin, { storeName: 'Rider Test Medical', ownerName: 'Bilal', ownerCnic: '3630212345671', licenseNo: 'DSL-RT-1',
     address: 'Bosan Road, Multan', lat: SHOP.lat, lng: SHOP.lng, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: 'PPC-90011', ownerPhone: shopPhone });

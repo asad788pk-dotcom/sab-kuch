@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
-import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 
 const Verify = z.object({ isVerified: z.boolean() });
@@ -15,7 +15,7 @@ export class AdminController {
   constructor(private db: DatabaseService) {}
 
   /** Today's numbers for the dashboard. "Today" is Pakistan time. */
-  @Roles('admin') @Get('cities/:cityId/overview')
+  @Perm('dashboard.view') @Get('cities/:cityId/overview')
   async overview(@Param('cityId', ParseIntPipe) cityId: number) {
     const today = `(NOW() AT TIME ZONE 'Asia/Karachi')::date`;
     const o = await this.db.one(
@@ -48,7 +48,7 @@ export class AdminController {
     return { orders: o, prescriptions: rx, riders, stores, hourly: hourly.rows };
   }
 
-  @Roles('admin') @Get('cities/:cityId/orders')
+  @Perm('orders.view') @Get('cities/:cityId/orders')
   async orders(@Param('cityId', ParseIntPipe) cityId: number, @Query('status') status?: string) {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.order_flow, o.total_amount::float AS total_amount, o.payment_method,
@@ -67,7 +67,7 @@ export class AdminController {
    * Prescriptions (nuskhay) of the last 2 days, before and after they become orders:
    * status, how many pharmacies got it, prices sent, and the order if one was placed.
    */
-  @Roles('admin') @Get('cities/:cityId/prescriptions')
+  @Perm('rx.view') @Get('cities/:cityId/prescriptions')
   async prescriptions(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(
       `SELECT r.id, r.status, r.kind, r.created_at, r.expires_at, r.delivery_address, r.broadcast_radius_m,
@@ -90,7 +90,7 @@ export class AdminController {
    * "Yeh nuskha kis pharmacy ko gaya, aur kis ko kyun nahi?" Every store of the city with its distance
    * to the customer and the first reason it did not get the prescription.
    */
-  @Roles('admin') @Get('prescriptions/:id/reach')
+  @Perm('rx.view') @Get('prescriptions/:id/reach')
   async reach(@Param('id', ParseUUIDPipe) id: string) {
     const r = await this.db.one(
       `SELECT id, city_id, status, expires_at, broadcast_radius_m, (status IN ('broadcasted','quoted') AND expires_at > NOW()) AS live
@@ -127,7 +127,7 @@ export class AdminController {
     return { request: r, stores };
   }
 
-  @Roles('admin') @Get('cities/:cityId/riders')
+  @Perm('people.view') @Get('cities/:cityId/riders')
   async riders(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(
       `SELECT r.id, u.full_name, u.phone, r.rider_type, r.vehicle_type, r.is_verified, r.is_online, r.is_busy,
@@ -141,7 +141,7 @@ export class AdminController {
     return r.rows;
   }
 
-  @Roles('admin') @Get('cities/:cityId/stores')
+  @Perm('people.view') @Get('cities/:cityId/stores')
   async stores(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(
       `SELECT s.id, s.store_name, v.name AS vertical, s.phone, s.address, s.license_or_reg_no, s.license_expiry,
@@ -153,12 +153,12 @@ export class AdminController {
     return r.rows;
   }
 
-  @Roles('admin') @Patch('stores/:id/verify')
+  @Perm('kyc.decide') @Patch('stores/:id/verify')
   verifyStore(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     return this.setVerified('stores', 'store', id, Verify.parse(body).isVerified, u);
   }
 
-  @Roles('admin') @Patch('riders/:id/verify')
+  @Perm('kyc.decide') @Patch('riders/:id/verify')
   verifyRider(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     return this.setVerified('riders', 'rider', id, Verify.parse(body).isVerified, u);
   }
@@ -167,7 +167,7 @@ export class AdminController {
    * Audit log, newest first, keyset-paged by id (pass the last id as beforeId).
    * Filters: entityType (zone, store, rider, city_vertical, payout...), action prefix, actor phone/name.
    */
-  @Roles('admin') @Get('audit')
+  @Perm('audit.view') @Get('audit')
   async audit(
     @Query('entityType') entityType?: string, @Query('action') action?: string, @Query('actor') actor?: string,
     @Query('beforeId') beforeId?: string, @Query('limit') limit?: string,

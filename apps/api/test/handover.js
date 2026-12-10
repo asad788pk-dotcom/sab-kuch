@@ -4,6 +4,7 @@
 // (sudo -u postgres) to fake an expired timer.
 // Usage: node test/handover.js
 const { execSync } = require('child_process');
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const B = (process.env.API_URL ?? 'http://localhost:4000') + '/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -34,7 +35,7 @@ const sendList = (token) => { const fd = new FormData();
   return call('POST', '/prescriptions', token, fd); };
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(B.replace(/\/v1$/, ''), '03005555555')).accessToken;
   sql(`update stores set is_open = false where store_name like 'Handover Pharmacy %'`); // shops left open by earlier runs
   const shops = [];
   for (const [i, dLat] of [[1, 0.0027], [2, 0.0072], [3, 0.0135]]) { // ~300 m, ~800 m, ~1.5 km

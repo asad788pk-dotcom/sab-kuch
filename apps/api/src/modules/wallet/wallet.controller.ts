@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
-import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { LedgerService } from './ledger.service';
 import { PayoutsService } from './payouts.service';
@@ -90,7 +90,7 @@ export class WalletController {
   }
 
   // ---------------- Admin ----------------
-  @Roles('admin') @Get('admin/cod/riders')
+  @Perm('finance.view') @Get('admin/cod/riders')
   async codBoard() {
     const r = await this.db.query(
       `SELECT r.id, u.full_name, u.phone, r.cash_in_hand, r.cod_limit,
@@ -99,18 +99,18 @@ export class WalletController {
     return r.rows;
   }
 
-  @Roles('admin') @Post('admin/cod-deposits/:id/verify')
+  @Perm('finance.act') @Post('admin/cod-deposits/:id/verify')
   verifyDeposit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.ledger.verifyCodDeposit(id, u.sub);
   }
 
-  @Roles('admin') @Get('admin/payouts')
+  @Perm('finance.view') @Get('admin/payouts')
   sheet(@Query('periodStart') periodStart: string) {
     return this.payouts.sheet(periodStart);
   }
 
   /** Same as the Monday 06:00 job, on demand (e.g. the server was off on Monday morning). Safe to repeat. */
-  @Roles('admin') @Post('admin/payouts/generate')
+  @Perm('finance.act') @Post('admin/payouts/generate')
   async generate(@CurrentUser() u: AuthUser) {
     const r = await this.payouts.generateWeeklyDrafts();
     await this.db.query(
@@ -119,13 +119,14 @@ export class WalletController {
     return r;
   }
 
-  @Roles('admin') @Post('admin/payouts/:id/approve')
+  @Perm('finance.act') @Post('admin/payouts/:id/approve')
   approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     return this.payouts.approve(id, u.sub);
   }
 
-  @Roles('admin') @Post('admin/payouts/:id/paid')
-  paid(@Param('id', ParseUUIDPipe) id: string, @Body() b: { transferRef: string }, @CurrentUser() u: AuthUser) {
+  @Perm('finance.act') @Post('admin/payouts/:id/paid')
+  paid(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ transferRef: z.string().trim().min(3).max(80) }).parse(raw ?? {});
     return this.payouts.markPaid(id, u.sub, b.transferRef);
   }
 
