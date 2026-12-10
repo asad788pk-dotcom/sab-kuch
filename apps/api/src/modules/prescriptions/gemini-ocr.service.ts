@@ -128,6 +128,10 @@ export class GeminiOcrService {
         // Move to the next model when this one is unknown / closed to this key, or busy right now
         // (Google answers 503 "high demand" at peak times; a sibling model usually still answers).
         const msg = String(e?.message ?? e);
+        if (/\b401\b|UNAUTHENTICATED|API key not valid|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(msg)) {
+          this.log.error('Gemini refused the GEMINI_API_KEY (401). Check the key in .env (whole key, no spaces) or make a new one in Google AI Studio. Run AI-CHECK.bat to test it.');
+          throw e;
+        }
         if (!/\b(404|403|429|500|503|504)\b|NOT_FOUND|PERMISSION_DENIED|UNAVAILABLE|DEADLINE_EXCEEDED|RESOURCE_EXHAUSTED|overloaded|high demand|not found|not supported|no longer available/i.test(msg)) throw e;
         this.log.warn(`Gemini model ${model} not usable (${msg.slice(0, 120)}); trying next`);
       }

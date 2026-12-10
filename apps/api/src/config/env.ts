@@ -8,7 +8,12 @@ const Env = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_ACCESS_TTL: z.string().default('15m'),
   OTP_PEPPER: z.string().min(6),
-  GEMINI_API_KEY: z.string().default(''),
+  /**
+   * Works with both key formats from Google AI Studio: old "AIza..." and new "AQ...." (sent in the
+   * x-goog-api-key header by @google/genai). Spaces, quotes and a Windows line end around a pasted
+   * key are removed, because they make Google answer 401 "API key not valid".
+   */
+  GEMINI_API_KEY: z.string().default('').transform((k) => k.trim().replace(/^['"]+|['"]+$/g, '').trim()),
   GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
   /** Tried in order if GEMINI_MODEL is unknown or closed to this key. */
   GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite'),
