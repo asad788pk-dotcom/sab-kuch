@@ -1,0 +1,34 @@
+# Builds the rider app for a real Android phone test against the owner's own computer (home Wi-Fi).
+# Runs by itself when the rider app changes (or: Actions > "Rider phone test APK" > Run workflow).
+# Free within GitHub's monthly minutes; with no spending limit set, GitHub never charges for it.
+# The APK appears under the run's "Artifacts" as rider-phone-test (a zip with app-release.apk inside).
+# The app asks for the computer's address on the login screen (PHONE-TEST.bat shows it).
+name: Rider phone test APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/rider_app/**', 'packages/flutter_core/**', '.github/workflows/rider-phone-test-apk.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Build APK
+        working-directory: apps/rider_app
+        env:
+          SK_CLEARTEXT: 'true'
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=ASK_SERVER=true --dart-define=API_BASE=http://192.168.1.2:4000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rider-phone-test
+          path: apps/rider_app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

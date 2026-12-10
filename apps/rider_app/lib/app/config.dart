@@ -1,7 +1,23 @@
 /// Build-time settings, passed with --dart-define.
 ///   flutter run --dart-define=API_BASE=https://api.sabkuch.pk
 ///   flutter run --dart-define=DEMO=true   (no server needed, fake jobs)
-const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:4000');
+const _builtInApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:4000');
+
+/// Phone test build (owner's PC on home Wi-Fi): the login screen asks for the PC's address, e.g. 192.168.1.5.
+///   flutter build apk --dart-define=ASK_SERVER=true
+const askServer = bool.fromEnvironment('ASK_SERVER');
+
+/// Server address in use. Fixed at build time, except in an ASK_SERVER build where the rider types it once.
+String apiBase = _builtInApiBase;
+
+/// "192.168.1.5", "192.168.1.5:4000" or "http://..." -> "http://192.168.1.5:4000".
+String normaliseServer(String s) {
+  var v = s.trim().replaceAll(RegExp(r'/+$'), '');
+  if (v.isEmpty) return _builtInApiBase;
+  if (!v.startsWith('http://') && !v.startsWith('https://')) v = 'http://$v';
+  if (!RegExp(r':\d+$').hasMatch(v.replaceFirst(RegExp(r'^https?://'), ''))) v = '$v:4000';
+  return v;
+}
 const demoMode = bool.fromEnvironment('DEMO');
 
 /// Local testing on a laptop: rider position is simulated around Multan (like DEMO) but sent to the real API,

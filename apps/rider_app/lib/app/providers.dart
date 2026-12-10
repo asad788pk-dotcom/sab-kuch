@@ -52,8 +52,21 @@ class SessionNotifier extends StateNotifier<Session?> {
   }
 
   Future<void> signOut() async {
-    await _store.deleteAll();
+    for (final k in ['access', 'phone', 'refresh']) {
+      await _store.delete(key: k);
+    }
     state = null;
+  }
+
+  /// ASK_SERVER builds: the PC address typed on the login screen, kept across restarts.
+  Future<void> restoreServer() async {
+    final s = await _store.read(key: 'server');
+    if (askServer && s != null && s.isNotEmpty) apiBase = s;
+  }
+
+  Future<void> saveServer(String s) async {
+    apiBase = normaliseServer(s);
+    await _store.write(key: 'server', value: apiBase);
   }
 }
 

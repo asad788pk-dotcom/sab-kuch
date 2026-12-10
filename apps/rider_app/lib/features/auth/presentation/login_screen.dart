@@ -15,6 +15,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phone = TextEditingController(text: demoMode ? '0301 4445566' : '');
   final _code = TextEditingController();
+  final _server = TextEditingController(text: apiBase.replaceFirst(RegExp(r'^http://'), '').replaceFirst(RegExp(r':4000$'), ''));
   String? _sentTo, _error;
   int _wait = 0; // seconds until "Code dobara bhejein" works
   int _sends = 0; // restarts the countdown on every send
@@ -23,6 +24,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   RiderAuth get _auth => RiderAuth(ref.read(apiClientProvider));
 
   Future<void> _send() => _run(() async {
+        if (askServer) {
+          await ref.read(sessionProvider.notifier).saveServer(_server.text);
+          ref.invalidate(apiClientProvider);
+        }
         final sent = await _auth.requestOtp(_phone.text.trim());
         setState(() {
           _sentTo = sent.phone;
@@ -69,6 +74,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               padding: const EdgeInsets.all(18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (_sentTo == null) ...[
+                  if (askServer) ...[
+                    TextField(
+                      controller: _server,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(labelText: 'Computer ka address', helperText: 'PHONE-TEST.bat jo number dikhaye, jaise 192.168.1.5'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
                   const SizedBox(height: 14),
                   FilledButton(

@@ -27,6 +27,9 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Plain http:// is only allowed in the home-Wi-Fi phone test build (SK_CLEARTEXT=true, see
+        // .github/workflows/rider-phone-test-apk.yml). Store builds use https only.
+        manifestPlaceholders["cleartext"] = System.getenv("SK_CLEARTEXT") ?: "false"
     }
 
     buildTypes {
