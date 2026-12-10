@@ -1,0 +1,52 @@
+SAB KUCH - GHAR KE WI-FI PAR PHONES (5-6 phones)
+=================================================
+
+ZAROORAT: Windows computer par Docker Desktop (pehle se lagaya hua hai). Aur kuch install nahi karna.
+Sab phones aur computer EK HI Wi-Fi par hon. Computer chalta rahe (sleep na ho).
+
+1. SHURU
+   local-test folder mein WIFI-START.bat par double-click.
+   - Pehli dafa ek window "Yes / Haan" poochegi (firewall): Yes dabayein.
+   - Akhir mein bade harfon mein aik address aayega, jaise:  http://192.168.1.5:8090
+   - Computer par Pharmacy panel aur Admin panel khud khul jayenge,
+     aur "login codes" ki window bhi (usay khula rakhein).
+
+2. HAR PHONE PAR APP
+   - Phone ke Chrome mein woh address kholein (http://192.168.1.5:8090).
+   - Customer wale phone par "Customer app download", rider wale phone par "Rider app download".
+   - Chrome "harmful ho sakti hai" kahe: "Download anyway". Phone "Unknown apps" kahe: Chrome ke
+     liye allow karein, wapas aa kar Install.
+   - App kholein. "Server ka address" mein sirf number likhein, jaise 192.168.1.5
+
+3. KAUN KYA HAI (test numbers, code "login codes" window mein aata hai)
+   Customer phones:  03001111111, ya koi bhi naya number (0301..., naam aur pata form)
+   Rider phone:      03003333333  (dusra rider 03007777777)
+   Pharmacy panel:   computer par http://localhost:3001  number 03002222222
+                     baayein taraf "Dukaan kholein" zaroor dabayein
+   Admin panel:      computer par http://localhost:3002  number 03005555555 (ya aap ka apna)
+   Naya rider/pharmacy: Admin panel > Registration > "+ Naya rider" / "+ Nayi pharmacy".
+   Agar pharmacy aap ke ghar se bohat door hai to rider ko order nahi milega: Admin panel >
+   Registration > "+ Nayi pharmacy" se apne ghar ke paas aik test pharmacy bana lein.
+
+4. AIK POORA ORDER
+   Customer phone: nuskhay ki photo / dawai ka naam likh kar bhejein, ghar ka cash.
+   Pharmacy panel: popup > qubool > qeemat > bhejein. Customer: bill > Order lagayein.
+   Pharmacy: order qubool > "Pack ho gaya, rider bulayein". Rider phone (online ho): naya order >
+   Accept > pharmacy par 3 cheezein tick > utha liya > customer ka 4 hindson ka code > Deliver.
+
+5. RIDER GPS (phone lock hone par bhi?)
+   Rider app online karein, location "App use karte waqt" allow. Admin panel > Riders >
+   "Aakhri GPS" har 10 sec "x sec pehle". Phone lock karke 2-3 minute ghoomein: taaza rahe
+   (1 minute se kam) to theek. "Naqshay par" se jagah dekhein.
+
+AGAR PHONE PAR ADDRESS NA KHULE
+   a) Phone aur computer aik hi Wi-Fi par hain? (Phone ka mobile data band kar dein.)
+   b) WIFI-START.bat ki window mein peela "ZAROORI: Public" likha ho to:
+      Start > Settings > Network & internet > Wi-Fi > apne Wi-Fi ke naam par click >
+      "Network profile type" > "Private network". Phir WIFI-START.bat dobara.
+   c) "Yes" nahi dabaya tha: WIFI-START.bat dobara chalayein aur Yes dabayein.
+   d) Phir bhi nahi: window ka screenshot Claude ko bhejein.
+
+BAND KARNA: STOP.bat.  Sirf computer wala mode (phones band): START.bat.
+Naya code: UPDATE.bat (apps ke naye APK bhi saath aate hain, phones par dobara install).
+Ghar se bahar ke log is tarah nahi chala sakte: us ke liye online server (phase 2).

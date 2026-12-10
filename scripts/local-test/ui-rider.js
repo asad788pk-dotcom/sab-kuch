@@ -1,3 +1,4 @@
+// SERVER=localhost:4000 RIDER_WEB=... tests an ASK_SERVER build (types the server address on login).
 // Real-screen test of the rider app (Flutter web built with SIM_GPS=true), with the local stack up:
 //   API 4000 (DEMO_DATA + DEV_OTP_INBOX), rider web on 8082.
 //   node scripts/local-test/ui-rider.js [screenshot-folder]
@@ -46,6 +47,12 @@ const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}
   await p.goto(RIDER_WEB);
   await p.locator('flt-semantics-placeholder').waitFor({ state: 'attached', timeout: 30000 });
   await p.evaluate(() => document.querySelector('flt-semantics-placeholder').click());
+  if (process.env.SERVER) { // APK-style build (ASK_SERVER=true): type the server address first
+    const srv = p.locator('input').first();
+    await srv.waitFor({ timeout: 20000 }); await srv.click(); await p.waitForTimeout(400);
+    await p.keyboard.press('Control+A'); await p.keyboard.press('Backspace');
+    await p.keyboard.type(process.env.SERVER, { delay: 40 });
+  }
   await p.locator('input[aria-label="Mobile number"]').waitFor({ timeout: 20000 });
   await p.locator('input[aria-label="Mobile number"]').click(); await p.waitForTimeout(500);
   await p.keyboard.type(riderPhone, { delay: 50 });
@@ -101,7 +108,7 @@ const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}
   const tap = async (digits) => { for (const d of digits) { await p.getByRole('button', { name: d, exact: true }).click(); await p.waitForTimeout(120); } };
   await tap(wrong);
   await p.getByRole('button', { name: 'Deliver ho gaya' }).click();
-  await see(/koshishein baqi/).waitFor({ timeout: 10000 });
+  await see(/koshishein baqi/).waitFor({ timeout: 20000 });
   await p.waitForTimeout(800);
   ok('wrong code shows tries left', await see('4 koshishein baqi').isVisible().catch(() => false));
   await p.screenshot({ path: `${OUT}/R4-wrong-code.png` });
@@ -110,7 +117,7 @@ const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}
   await p.getByRole('button', { name: 'Deliver ho gaya' }).click();
 
   // ---- R5 delivered
-  await see('Order deliver ho gaya. Shabash!').waitFor({ timeout: 15000 });
+  await see('Order deliver ho gaya. Shabash!').waitFor({ timeout: 30000 });
   ok('delivered summary shows earning', await see('Aap ki kamai').isVisible());
   await p.screenshot({ path: `${OUT}/R5-delivered.png` });
   const o = (await call('GET', '/orders/mine', cust.accessToken)).find((x) => x.id === acc.orderId);

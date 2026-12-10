@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAB KUCH - phone apps</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#F7F5FA;color:#1E1B33}
+ header{background:#241A3A;color:#fff;padding:20px} h1{margin:0;color:#E8461E;font-size:28px}
+ main{padding:16px;max-width:520px;margin:auto} a.btn{display:block;background:#E8461E;color:#fff;text-decoration:none;
+ font-weight:800;font-size:20px;padding:18px;border-radius:14px;margin:14px 0;text-align:center}
+ a.rider{background:#241A3A} .card{background:#fff;border:1px solid #E7E2EE;border-radius:14px;padding:14px;margin:12px 0;line-height:1.5}
+ code{background:#FFF1EE;padding:2px 6px;border-radius:6px;font-size:18px}
+</style></head>
+<body><header><h1>SAB KUCH</h1><div>Test apps (sirf ghar ka Wi-Fi)</div></header>
+<main>
+ <a class="btn" href="SAB-KUCH-customer_app-phone-test.apk">Customer app download</a>
+ <a class="btn rider" href="SAB-KUCH-rider_app-phone-test.apk">Rider app download</a>
+ <div class="card"><b>Install:</b> download ke baad file kholein. Chrome "file harmful ho sakti hai" kahe to
+  "Download anyway / Phir bhi download". Phone "Unknown apps" ki ijazat maange to Settings mein Chrome ke liye on karein,
+  wapas aa kar Install.</div>
+ <div class="card"><b>Login:</b> app mein "Server ka address" mein yeh likhein:<br><code id="ip" style="font-size:26px;display:inline-block;margin:8px 0">192.168.1.5</code><br>
+  Phir apna mobile number. Code computer par "login codes" wali window mein aata hai.</div>
+</main>
+<script>document.getElementById('ip').textContent = location.hostname;</script>
+</body></html>

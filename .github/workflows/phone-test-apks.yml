@@ -37,3 +37,29 @@ jobs:
           name: ${{ matrix.app }}-phone-test
           path: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/SAB-KUCH-${{ matrix.app }}-phone-test.apk
           retention-days: 30
+  # Put both APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
+  # computer and WIFI-START.bat serves them to phones on the home Wi-Fi (http://<computer>:8090).
+  publish:
+    needs: build
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Commit APKs to local-test/apk
+        run: |
+          mkdir -p local-test/apk
+          cp dl/*/SAB-KUCH-*.apk local-test/apk/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add local-test/apk/*.apk
+          git diff --cached --quiet && exit 0
+          git commit -m "Phone test APKs for WIFI-START.bat (built from ${GITHUB_SHA::7})"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 10))
+          done
+          exit 1
