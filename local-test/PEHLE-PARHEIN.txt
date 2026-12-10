@@ -34,5 +34,29 @@ NAYA CODE LENA (har dafa naya zip download karne ki zaroorat nahi):
    Pehli dafa: "Git" install karne ko kahega (muft, git-scm.com) aur browser mein
    aik dafa GitHub login maangega.
 
+AI (GEMINI) KEY CHECK:
+   Server chalte hue AI-CHECK.bat chalayein. "HAAN: AI chal raha hai" aaye to key theek hai.
+   Nayi "AQ." wali key bhi chalti hai. "NAHI (401)" aaye to .env mein key dobara paste karein.
+
+PAYMENT: abhi sirf "Ghar par cash" (Cash on Delivery). JazzCash/Easypaisa baad mein.
+
+RIDER APP (naya, 10 Dec): har step par timer. Pharmacy par 3 cheezein check (seal, bill, tadaad)
+   ke baghair "utha liya" nahi dab sakta. Customer ka 4 hindson ka code bade keypad par;
+   ghalat code par "X koshishein baqi". Deliver ke baad kamai + cash ka hisaab.
+
+ASLI ANDROID PHONE PAR GPS TEST:
+   1. APK: Claude ka bheja "SAB-KUCH-Rider-phone-test.apk" phone par bhejein (WhatsApp/USB) aur
+      install karein ("Unknown apps" ki ijazat maange to dein).
+   2. Computer par pehle START.bat, phir PHONE-TEST.bat. Woh computer ka address dikhayega
+      (jaise 192.168.1.5). Phone aur computer ek hi Wi-Fi par hon.
+   3. Phone ki rider app: "Computer ka address" mein woh likhein, rider number (03003333333)
+      se login, code OTP-DEKHEIN.bat mein. Location ki ijazat "App use karte waqt" dein.
+   4. "Aap offline hain" dabayein -> online. Upar "SAB KUCH Rider online hai" notification aayega.
+   5. Computer par Admin panel -> Riders: "Aakhri GPS" har 10 second mein "x sec pehle" hona chahiye.
+   6. Ab phone LOCK kar dein ya dusri app kholein, 2-3 minute ghoomein. Admin panel mein
+      "Aakhri GPS" ab bhi taaza (1 minute se kam) rahe to background GPS theek hai.
+      "Naqshay par" daba kar dekhein ke jagah sahi hai.
+   7. Khatam ho to START.bat dobara chalayein (server phir sirf is computer tak).
+
 Band karna: STOP.bat     Sab data mita kar shuru se: RESET-DATA.bat
 Poori guide: Claude ki bheji hui "Windows par local testing" guide dekhein.

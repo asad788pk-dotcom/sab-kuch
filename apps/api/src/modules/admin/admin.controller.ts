@@ -130,6 +130,7 @@ export class AdminController {
       `SELECT r.id, u.full_name, u.phone, r.rider_type, r.vehicle_type, r.is_verified, r.is_online, r.is_busy,
               r.cash_in_hand::float AS cash_in_hand, r.cod_limit::float AS cod_limit, r.rating_avg::float AS rating_avg,
               r.location_updated_at,
+              ST_Y(r.current_location::geometry) AS lat, ST_X(r.current_location::geometry) AS lng,
               (SELECT count(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered'
                  AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date = (NOW() AT TIME ZONE 'Asia/Karachi')::date)::int AS delivered_today
        FROM riders r JOIN users u ON u.id = r.user_id WHERE r.city_id = $1

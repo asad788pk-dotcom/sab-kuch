@@ -1,0 +1,5 @@
+# Used only by PHONE-TEST.bat: lets a phone on the same home Wi-Fi reach the API (port 4000).
+# Everything else stays on this computer only. Run START.bat afterwards to close it again.
+services:
+  api:
+    ports: !override ["4000:4000"]
