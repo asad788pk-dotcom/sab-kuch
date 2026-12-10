@@ -19,6 +19,55 @@ export class WalletController {
     return this.statement('store', storeId, pageNo(page));
   }
 
+  /**
+   * Vendor "Hisaab": per delivered order what part is the pharmacy's (bill minus commission; delivery only when
+   * its own rider delivered), where the customer's cash is now (rider / company / the shop itself),
+   * and how much the company owes the shop (= wallet balance, paid out weekly).
+   */
+  @Roles('vendor') @Get('stores/:storeId/account')
+  async storeAccount(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    const rows = await this.db.query(
+      `SELECT o.id, o.order_number, o.delivered_at, o.delivery_mode, o.payment_method,
+              (o.subtotal - o.discount_amount)::float AS bill, o.delivery_fee::float AS delivery_fee,
+              o.total_amount::float AS customer_paid, o.commission_amount::float AS commission,
+              (o.subtotal - o.discount_amount - o.commission_amount
+                 + CASE WHEN o.delivery_mode = 'platform_rider' AND o.rider_id IS NOT NULL THEN 0 ELSE o.delivery_fee END)::float AS your_share,
+              CASE WHEN o.payment_method <> 'COD' THEN 'company'
+                   WHEN cc.rider_id IS NULL THEN 'shop'
+                   WHEN cc.deposit_id IS NULL THEN 'rider'
+                   ELSE 'company' END AS cash_with
+       FROM orders o LEFT JOIN cod_collections cc ON cc.order_id = o.id
+       WHERE o.store_id = $1 AND o.status = 'delivered'
+       ORDER BY o.delivered_at DESC LIMIT 200`, [storeId]);
+    const w = await this.db.one(`SELECT balance FROM wallets WHERE owner_type = 'store' AND owner_id = $1`, [storeId]);
+    const paid = await this.db.one(
+      `SELECT COALESCE(SUM(p.net_amount), 0)::float AS paid FROM payouts p JOIN wallets w ON w.id = p.wallet_id
+       WHERE w.owner_type = 'store' AND w.owner_id = $1 AND p.status = 'paid'`, [storeId]);
+    const sum = (f: (r: any) => number) => Math.round(rows.rows.reduce((a, r) => a + f(r), 0) * 100) / 100;
+    const platform = (r: any) => r.cash_with !== 'shop';
+    return {
+      summary: {
+        orders: rows.rows.length,
+        bills: sum((r) => r.bill),
+        commission: sum((r) => r.commission),
+        yourShare: sum((r) => r.your_share),
+        /** Your share of orders whose cash is still with a SAB KUCH rider (not yet deposited). */
+        withRiders: sum((r) => (r.cash_with === 'rider' ? r.your_share : 0)),
+        /** Your share of orders whose cash reached the company (or was paid online). */
+        withCompany: sum((r) => (r.cash_with === 'company' ? r.your_share : 0)),
+        /** Own-rider COD: the shop collected the customer's money itself. */
+        cashAtShop: sum((r) => (r.cash_with === 'shop' ? r.customer_paid : 0)),
+        /** Delivery charges collected by SAB KUCH riders: not the shop's money. */
+        deliveryNotYours: sum((r) => (platform(r) && r.delivery_mode === 'platform_rider' ? r.delivery_fee : 0)),
+        /** What the company owes the shop now (negative = shop owes commission on own-rider cash). */
+        pendingPayout: Number(w?.balance ?? 0),
+        paidOut: Number(paid?.paid ?? 0),
+      },
+      orders: rows.rows,
+    };
+  }
+
   /** Rider: earnings + COD cash in hand */
   @Roles('rider') @Get('rider/wallet')
   async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {

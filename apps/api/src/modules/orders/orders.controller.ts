@@ -116,7 +116,7 @@ export class OrdersController {
   async storeOrders(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status: string | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT id, order_number, status, order_flow, total_amount, payment_method, delivery_mode, created_at,
+      `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
               handover_count, change_status, ${orderTimerSql('orders')}
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);

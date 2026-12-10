@@ -78,7 +78,9 @@ export function OrdersBoard() {
                   <div className="mt-2"><Countdown label={o.timer_label} start={o.timer_started_at} due={o.timer_due_at} now={now} done="Der ho gayi" /></div>
                 )}
                 <div className="mt-1 text-sm text-black/60">
-                  {rupees(Number(o.total_amount))} · {o.payment_method === 'COD' ? 'Cash on delivery' : o.payment_method} ·{' '}
+                  {d?.subtotal != null && o.delivery_mode === 'platform_rider'
+                    ? <>Aap ka bill <b className="text-black">{rupees(Number(d.subtotal))}</b> · delivery {rupees(Number(d.delivery_fee))} rider ki · customer dega {rupees(Number(o.total_amount))}</>
+                    : rupees(Number(o.total_amount))} · {o.payment_method === 'COD' ? 'Cash on delivery' : o.payment_method} ·{' '}
                   {o.delivery_mode === 'platform_rider' ? 'SAB KUCH rider' : o.delivery_mode === 'store_rider' ? 'Apna rider' : 'Customer khud lega'}
                 </div>
                 {o.status === 'placed' && (o.handover_count ?? 0) > 0 && (
@@ -146,7 +148,7 @@ export function OrdersBoard() {
             <div className="rounded-2xl border border-line bg-white">
               {past.map((o) => (
                 <div key={o.id} className="flex justify-between border-b border-line px-4 py-2 text-sm last:border-0">
-                  <span>{o.order_number}</span><span>{rupees(Number(o.total_amount))}</span><span className="font-semibold">{STATUS_UR[o.status] ?? o.status}</span>
+                  <span>{o.order_number}</span><span>{o.delivery_mode === 'platform_rider' && o.subtotal != null ? `Bill ${rupees(Number(o.subtotal))}` : rupees(Number(o.total_amount))}</span><span className="font-semibold">{STATUS_UR[o.status] ?? o.status}</span>
                 </div>
               ))}
             </div>

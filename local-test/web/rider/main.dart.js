@@ -104295,9 +104295,9 @@ $0(){return this.a.uq(!1)},
 $S:0}
 A.a5U.prototype={
 K(a){var s=null,r=this.c,q=r.b,p=q<=0?0:B.e.cu(r.a/q,0,1),o=r.a,n=t.p
-o=A.ik(A.b([A.jA(new A.J3("Aap ki kamai",A.vA(r.c+o),s)),A.jA(new A.J3("Jeb mein cash (COD)",A.vA(o),s))],n),B.a8,B.a0,B.a7,0)
+o=A.ik(A.b([A.jA(new A.J3("Company ko jama karwana hai",A.vA(o),s)),A.jA(new A.J3("Aap ki apni kamai",A.vA(r.c+o),s))],n),B.a8,B.a0,B.a7,0)
 r=A.lk(9)
-return A.oQ(new A.c4(B.i_,A.h5(A.b([o,B.dy,A.Pj(r,A.aV8(B.dT,p>0.8?B.bj:B.bv,8,p)),B.n8,A.bz("Cash ki hadd "+A.vA(q)+". Hadd poori ho to office mein jama karwayein.",s,s,s,B.nk,s,s)],n),B.bw,B.a0,B.a7),s),s,s)}}
+return A.oQ(new A.c4(B.i_,A.h5(A.b([o,B.dy,A.Pj(r,A.aV8(B.dT,p>0.8?B.bj:B.bv,8,p)),B.n8,A.bz("Customers se liya poora cash company ka hai: hadd "+A.vA(q)+". Hadd poori ho to office mein jama karwayein. Aap ki kamai is se alag hai, har hafte aap ko milti hai.",s,s,s,B.nk,s,s)],n),B.bw,B.a0,B.a7),s),s,s)}}
 A.J3.prototype={
 K(a){var s=null
 return A.h5(A.b([A.bz(this.c,s,s,s,B.nk,s,s),A.bz(this.d,s,s,s,B.C0,s,s)],t.p),B.bw,B.a0,B.a7)}}
