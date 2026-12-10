@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { securityEvent } from '../../common/security/security-log';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
@@ -56,6 +56,15 @@ export class JazzCashGateway implements PaymentGateway {
   }
 }
 
+/**
+ * Ways to pay that work right now. Cash on delivery always; an online gateway only once its merchant
+ * keys are set (owner decision 2026-12-10: COD only until JazzCash/Easypaisa are signed up).
+ */
+export function enabledPaymentMethods(): string[] {
+  return ['COD', ...(new JazzCashGateway().enabled ? ['JAZZCASH'] : [])];
+}
+export const ONLY_COD_MESSAGE = 'Abhi sirf ghar par cash (Cash on Delivery) chalta hai. JazzCash / Easypaisa jald aa rahe hain.';
+
 @Controller('payments')
 export class PaymentsController {
   /** Only gateways whose merchant keys are set. */
@@ -64,6 +73,12 @@ export class PaymentsController {
       .filter(([, g]) => g.enabled));
 
   constructor(private db: DatabaseService, private orders: OrdersService) {}
+
+  /** The apps ask which ways to pay to show. */
+  @Public() @Get('methods')
+  methods() {
+    return { methods: enabledPaymentMethods() };
+  }
 
   @Roles('customer') @Post('orders/:orderId/initiate')
   async initiate(@Param('orderId', ParseUUIDPipe) orderId: string, @CurrentUser() u: AuthUser) {

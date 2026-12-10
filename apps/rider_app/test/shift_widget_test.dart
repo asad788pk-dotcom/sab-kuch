@@ -30,7 +30,38 @@ void main() {
     final job = container.read(shiftProvider).jobs.single;
     await t.pumpWidget(UncontrolledProviderScope(container: container, child: MaterialApp(theme: skTheme(), home: DeliveryScreen(jobId: job.id))));
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Dawai le li, order utha liya'), findsOneWidget);
+    // R2: pickup checklist must be ticked before the pickup button works.
+    expect(find.text('Pehle teeno cheezein check karein'), findsOneWidget);
+    expect(find.text('Pharmacy pohanch kar pack uthayein'), findsOneWidget); // live timer
+    for (final cb in find.byType(Checkbox).evaluate().toList()) {
+      await t.tap(find.byWidget(cb.widget));
+      await t.pump();
+    }
+    await t.tap(find.text('Pack utha liya, customer ki taraf'));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    // R3/R4: cash + keypad. Wrong code first.
+    expect(find.text('Customer tak pohanchein'), findsOneWidget);
+    expect(find.text('Rs 1,266'), findsOneWidget);
+    for (final k in ['1', '2', '3', '4']) {
+      await t.tap(find.widgetWithText(OutlinedButton, k));
+      await t.pump();
+    }
+    await t.tap(find.text('Deliver ho gaya'));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Ghalat code. 4 koshishein baqi.'), findsOneWidget);
+    expect(find.text('4 koshishein baqi'), findsOneWidget);
+    for (final k in ['4', '8', '1', '7']) {
+      await t.tap(find.widgetWithText(OutlinedButton, k));
+      await t.pump();
+    }
+    await t.tap(find.text('Deliver ho gaya'));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    // R5: summary with earning and cash.
+    expect(find.text('Order deliver ho gaya. Shabash!'), findsOneWidget);
+    expect(find.text('Rs 112'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.runAsync(() => container.read(shiftProvider.notifier).setOnline(false));
     await t.pumpWidget(const SizedBox());

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
@@ -7,6 +7,7 @@ import { DatabaseService } from '../../database/database.service';
 import { orderTimerSql } from './timers';
 import { pageNo } from '../../common/paging';
 import { OrdersService } from './orders.service';
+import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
 const Checkout = z.object({
   storeId: z.string().uuid(),
@@ -25,7 +26,9 @@ export class OrdersController {
   /** Flow 2 checkout from the cart of one store. */
   @Roles('customer') @Post('checkout')
   checkout(@Body() body: unknown, @CurrentUser() u: AuthUser) {
-    return this.orders.checkoutCart(u.sub, Checkout.parse(body));
+    const inp = Checkout.parse(body);
+    if (!enabledPaymentMethods().includes(inp.paymentMethod)) throw new BadRequestException(ONLY_COD_MESSAGE);
+    return this.orders.checkoutCart(u.sub, inp);
   }
 
   /** Customer order list; the delivery OTP is only ever returned to the customer. */

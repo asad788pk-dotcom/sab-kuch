@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
+  BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { PrescriptionsService } from './prescriptions.service';
+import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
 const CreateRx = z.object({
   lat: z.coerce.number().min(23).max(38),
@@ -81,6 +82,7 @@ export class PrescriptionsController {
       /** The customer's edits to the bill: quotation item id -> quantity (0 = remove). */
       items: z.array(z.object({ id: z.string().uuid(), quantity: z.number().int().min(0).max(500) })).max(40).optional(),
     }).parse(b);
+    if (!enabledPaymentMethods().includes(paymentMethod)) throw new BadRequestException(ONLY_COD_MESSAGE);
     return this.rx.acceptQuotation(u.sub, id, paymentMethod, items);
   }
 

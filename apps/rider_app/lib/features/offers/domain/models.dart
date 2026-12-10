@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
+
 double _n(Object? v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
 
 /// dispatch.offer from the server: the rider has [ttlSec] seconds to accept.
@@ -40,14 +42,27 @@ class Job {
         storeName = j['store_name'] as String? ?? '',
         storeAddress = j['store_address'] as String? ?? '',
         storePhone = j['store_phone'] as String?,
-        store = LatLng(_n(j['store_lat']), _n(j['store_lng']));
+        store = LatLng(_n(j['store_lat']), _n(j['store_lng'])),
+        itemCount = (_n(j['item_count'])).toInt(),
+        otpTriesLeft = (5 - _n(j['delivery_otp_attempts']).toInt()).clamp(0, 5),
+        timerStart = _t(j['timer_started_at']),
+        timerDue = _t(j['timer_due_at']);
 
   final String id, number, status, paymentMethod, address, storeName, storeAddress;
   final String? storePhone;
   final double total, riderFee;
   final LatLng drop, store;
+  /// Medicines in the sealed pack (0 = not sent by an older server).
+  final int itemCount;
+  /// Wrong delivery codes left before the order locks (server allows 5).
+  final int otpTriesLeft;
+  /// Same deadline the customer and pharmacy see for this step.
+  final DateTime? timerStart, timerDue;
 
   bool get pickedUp => status == 'picked_up';
+
+  /// What the rider must do before the timer runs out.
+  String get timerLabel => pickedUp ? 'Customer tak pohanchein' : 'Pharmacy pohanch kar pack uthayein';
   double get cashToCollect => paymentMethod == 'COD' ? total : 0;
 }
 

@@ -18,7 +18,7 @@ class QuotationScreen extends ConsumerStatefulWidget {
 }
 
 class _QuotationScreenState extends ConsumerState<QuotationScreen> {
-  PaymentMethod _pay = PaymentMethod.cod;
+  final PaymentMethod _pay = PaymentMethod.cod;
   /// The customer's own quantities (index -> quantity, 0 = removed). Prices stay the pharmacy's.
   late final List<int> _qty = [for (final i in widget.quote.items) i.isAvailable ? i.quantity : 0];
 
@@ -108,12 +108,14 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
         ),
         const SizedBox(height: 16),
         Text('Payment', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
-        RadioGroup<PaymentMethod>(
-          groupValue: _pay,
-          onChanged: (v) => setState(() => _pay = v ?? _pay),
-          child: Column(children: [
-            for (final m in PaymentMethod.values) RadioListTile<PaymentMethod>(value: m, title: Text(m.label)),
-          ]),
+        // Cash on delivery only for now (JazzCash / Easypaisa come once their merchant accounts are ready).
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.payments_outlined, color: SkColors.ok),
+            title: Text(_pay.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Dawai milne par rider ko cash dein. JazzCash / Easypaisa jald aa rahe hain.'),
+            trailing: const Icon(Icons.check_circle, color: SkColors.ok),
+          ),
         ),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 8),
