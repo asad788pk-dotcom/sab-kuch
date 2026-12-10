@@ -17,6 +17,8 @@ Sab phones aur computer EK HI Wi-Fi par hon. Computer chalta rahe (sleep na ho).
    - Chrome "harmful ho sakti hai" kahe: "Download anyway". Phone "Unknown apps" kahe: Chrome ke
      liye allow karein, wapas aa kar Install.
    - App kholein. "Server ka address" mein sirf number likhein, jaise 192.168.1.5
+     (khana khali aata hai; ghalat address par app saaf bata degi "server nahi mila").
+   - Login code computer ki window ke ilawa phone ke download page (…:8090) par bhi neeche aata hai.
 
 3. KAUN KYA HAI (test numbers, code "login codes" window mein aata hai)
    Customer phones:  03001111111, ya koi bhi naya number (0301..., naam aur pata form)

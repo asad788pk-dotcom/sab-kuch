@@ -61,11 +61,15 @@ class SessionNotifier extends StateNotifier<Session?> {
   /// ASK_SERVER builds: the PC address typed on the login screen, kept across restarts.
   Future<void> restoreServer() async {
     final s = await _store.read(key: 'server');
-    if (askServer && s != null && s.isNotEmpty) apiBase = s;
+    if (askServer && s != null && s.isNotEmpty) {
+      apiBase = s;
+      serverChosen = true;
+    }
   }
 
   Future<void> saveServer(String s) async {
     apiBase = normaliseServer(s);
+    serverChosen = true;
     await _store.write(key: 'server', value: apiBase);
   }
 }

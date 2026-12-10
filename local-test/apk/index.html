@@ -18,6 +18,24 @@
   wapas aa kar Install.</div>
  <div class="card"><b>Login:</b> app mein "Server ka address" mein yeh likhein:<br><code id="ip" style="font-size:26px;display:inline-block;margin:8px 0">192.168.1.5</code><br>
   Phir apna mobile number. Code computer par "login codes" wali window mein aata hai.</div>
+ <div class="card"><b>Login codes</b> (yahan bhi aate hain, har 3 second):
+  <div id="codes" style="margin-top:8px">Intezar…</div></div>
 </main>
-<script>document.getElementById('ip').textContent = location.hostname;</script>
+<script>
+document.getElementById('ip').textContent = location.hostname;
+// Local test only: the server's code inbox (WIFI-START.bat). Shows codes from the last 5 minutes.
+async function codes() {
+  const box = document.getElementById('codes');
+  try {
+    const r = await fetch('http://' + location.hostname + ':4000/v1/auth/dev/otp', { cache: 'no-store' });
+    const list = (await r.json()).filter((c) => Date.now() - new Date(c.at).getTime() < 300000).reverse();
+    box.innerHTML = list.length ? list.map((c) => '<div style="font-size:20px;margin:6px 0">0' + c.phone.slice(3) +
+      ' &rarr; <b style="color:#0F8A5F;font-size:26px;letter-spacing:2px">' + c.code + '</b></div>').join('')
+      : 'Abhi koi code nahi. App mein "Code bhejein" dabayein.';
+  } catch (e) {
+    box.textContent = 'Server se rabta nahi (port 4000). Computer par WIFI-START.bat chalayein, aur Wi-Fi "Private" ho.';
+  }
+}
+codes(); setInterval(codes, 3000);
+</script>
 </body></html>

@@ -11,6 +11,9 @@ const askServer = bool.fromEnvironment('ASK_SERVER');
 /// Server address in use. Fixed at build time, except in an ASK_SERVER build where it is typed once.
 String apiBase = _builtInApiBase;
 
+/// True once the tester has typed a server address on this phone (ASK_SERVER builds).
+bool serverChosen = false;
+
 /// "192.168.1.5" or "192.168.1.5:4000" -> "http://192.168.1.5:4000"; a full http(s):// address is kept as typed.
 String normaliseServer(String s) {
   var v = s.trim().replaceAll(RegExp(r'/+$'), '');

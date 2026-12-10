@@ -15,7 +15,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phone = TextEditingController(text: demoMode ? '0301 4445566' : '');
   final _code = TextEditingController();
-  final _server = TextEditingController(text: apiBase.replaceFirst(RegExp(r'^http://'), '').replaceFirst(RegExp(r':4000$'), ''));
+  final _server = TextEditingController(text: serverChosen ? apiBase.replaceFirst(RegExp(r'^http://'), '').replaceFirst(RegExp(r':4000$'), '') : '');
   String? _sentTo, _error;
   int _wait = 0; // seconds until "Code dobara bhejein" works
   int _sends = 0; // restarts the countdown on every send
@@ -25,7 +25,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _send() => _run(() async {
         if (askServer) {
-          await ref.read(sessionProvider.notifier).saveServer(_server.text);
+          final typed = _server.text.trim();
+          if (typed.isEmpty) throw Exception('Pehle "Server ka address" likhein: computer par WIFI-START.bat ki window mein bade harfon mein likha hai.');
+          if (!await serverReachable(normaliseServer(typed))) {
+            throw Exception('"$typed" par server nahi mila. Computer par WIFI-START.bat chal raha ho, phone usi Wi-Fi par ho, '
+                'aur address wohi likhein jo computer ki window mein hai.');
+          }
+          await ref.read(sessionProvider.notifier).saveServer(typed);
           ref.invalidate(apiClientProvider);
         }
         final bad = phoneProblem(_phone.text);
@@ -80,7 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     TextField(
                       controller: _server,
                       keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(labelText: 'Server ka address', helperText: 'PHONE-TEST.bat jo address dikhaye, jaise 192.168.1.5'),
+                      decoration: const InputDecoration(labelText: 'Server ka address', hintText: 'jaise 192.168.1.7', helperText: 'Computer ki WIFI-START window mein likha hai'),
                     ),
                     const SizedBox(height: 12),
                   ],

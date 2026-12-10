@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 /// Pakistani mobile number check on the phone itself, so a short or long number gets a clear message
 /// at once (the server checks again). Accepts 03xxxxxxxxx, 923xxxxxxxxx and +923xxxxxxxxx.
 String? phoneProblem(String input) {
@@ -14,4 +16,16 @@ String? phoneCounter(String input) {
   final d = input.replaceAll(RegExp(r'\D'), '');
   if (d.isEmpty || d.startsWith('92')) return null;
   return d.length == 11 ? null : '${d.length} / 11 hindsay';
+}
+
+/// Quick check (5 s) that a SAB KUCH server answers at [base], used before the first login on the
+/// phone test build so a wrong address gives a clear message instead of a long wait.
+Future<bool> serverReachable(String base) async {
+  try {
+    final r = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 5), receiveTimeout: const Duration(seconds: 5)))
+        .get<dynamic>('$base/v1/health');
+    return r.statusCode == 200;
+  } catch (_) {
+    return false;
+  }
 }
