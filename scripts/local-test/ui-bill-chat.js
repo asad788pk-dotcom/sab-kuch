@@ -1,5 +1,6 @@
 // Real-screen test: fast pricing (price memory), chat text + voice both sides, customer edits the bill, order = edited bill.
 // Run: node scripts/local-test/ui-bill-chat.js [screenshot dir]  (API 4000, panel 3001, customer web 8081 running)
+const { staffLogin } = require('../../apps/api/test/lib/staff'); // admin panel login: password + authenticator
 const { chromium } = require('playwright');
 const API = 'http://localhost:4000/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,7 +24,7 @@ const check = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); 
   require('fs').mkdirSync(OUT, { recursive: true });
   // sandbox only (RESET_OPEN_RX=1): close requests left open by earlier test runs so their popups don't queue up
   if (process.env.RESET_OPEN_RX) require('child_process').execSync(`sudo -u postgres psql -d sab_kuch -qc "update prescription_requests set status='expired' where status in ('uploaded','ocr_processing','broadcasted','quoted')"`);
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(API.replace(/\/v1$/, ''), '03005555555')).accessToken;
   const shopPhone = '0303' + rand(), custPhone = '0301' + rand();
   const st = await call('POST', '/admin/stores', admin, { storeName: 'Ahsan Medical (test)', ownerName: 'Ahsan', ownerCnic: '3630212345679', licenseNo: 'DSL-AH-1',
     address: 'Hussain Agahi, Multan', lat: SHOP.lat, lng: SHOP.lng, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: 'PPC-90001', ownerPhone: shopPhone });

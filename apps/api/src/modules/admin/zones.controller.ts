@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
-import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 
 /** A ring of [lng, lat] points (GeoJSON order). Closing point is optional. */
@@ -49,14 +49,14 @@ function toMultiPolygon(ring: [number, number][]) {
 export class ZonesController {
   constructor(private db: DatabaseService) {}
 
-  @Roles('admin') @Get('cities/:cityId/zones')
+  @Perm('zones.manage') @Get('cities/:cityId/zones')
   async list(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(`${SELECT_ZONE} WHERE z.city_id = $1 ORDER BY z.name`, [cityId]);
     return r.rows;
   }
 
   /** Which zone covers a point, and the fee a 3 km order there would pay (handy check while drawing). */
-  @Roles('admin') @Get('cities/:cityId/zones/lookup')
+  @Perm('zones.manage') @Get('cities/:cityId/zones/lookup')
   async lookup(@Param('cityId', ParseIntPipe) cityId: number, @Query('lat') lat: string, @Query('lng') lng: string) {
     const [la, ln] = [Number(lat), Number(lng)];
     if (!Number.isFinite(la) || !Number.isFinite(ln)) throw new BadRequestException('lat/lng chahiye');
@@ -67,7 +67,7 @@ export class ZonesController {
     return { zone: r ?? null };
   }
 
-  @Roles('admin') @Post('cities/:cityId/zones')
+  @Perm('zones.manage') @Post('cities/:cityId/zones')
   create(@Param('cityId', ParseIntPipe) cityId: number, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = CreateZone.parse(body);
     const geo = toMultiPolygon(b.polygon);
@@ -86,7 +86,7 @@ export class ZonesController {
     });
   }
 
-  @Roles('admin') @Patch('zones/:id')
+  @Perm('zones.manage') @Patch('zones/:id')
   update(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = UpdateZone.parse(body);
     const geo = b.polygon ? toMultiPolygon(b.polygon) : null;

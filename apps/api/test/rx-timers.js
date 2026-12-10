@@ -3,6 +3,7 @@
 // the request, the customer sees a live timer at every stage, and orders carry accept/pack/rider timers.
 // Run the API with RX_ACCEPT_SEC=30 (shortest) so the "missed" case finishes quickly.
 // Usage: node test/rx-timers.js
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const { io } = require('socket.io-client');
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +32,7 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   return call('POST', '/prescriptions', token, fd); };
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(BASE, '03005555555')).accessToken;
   const cust = await login('0301' + rand());
   await call('PUT', '/me/profile', cust.accessToken, { fullName: 'Timer Test Customer' });
   // Two fresh pharmacies far from the demo shops, 300 m from the customer; only they are in reach (3 km).

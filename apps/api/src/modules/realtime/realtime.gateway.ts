@@ -8,7 +8,8 @@ import { WS_NAMESPACE, type ClientToServerEvents, type ServerToClientEvents } fr
 import type { AuthUser } from '../../common/auth/auth.types';
 import { corsOrigins } from '../../config/env';
 import { securityEvent } from '../../common/security/security-log';
-import { isUserActive } from '../../common/auth/active-users';
+import { userStatus } from '../../common/auth/active-users';
+import { can } from '../../common/auth/permissions';
 import { DatabaseService } from '../../database/database.service';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { RidersService } from '../riders/riders.service';
@@ -39,12 +40,13 @@ export class RealtimeGateway implements OnGatewayConnection {
   async handleConnection(client: S) {
     try {
       const user = this.jwt.verify<AuthUser>(String(client.handshake.auth?.token ?? ''), { algorithms: ['HS256'] });
-      if (!(await isUserActive(this.db, user.sub))) throw new Error('inactive');
+      const st = await userStatus(this.db, user.sub);
+      if (!st.active || (user.amr === 'mfa' && st.role !== user.role)) throw new Error('inactive');
       client.data.user = user;
       await client.join(`user:${user.sub}`);
       for (const id of user.storeIds ?? []) await client.join(`store:${id}`);
       if (user.riderId) await client.join(`rider:${user.riderId}`);
-      if (user.role === 'admin' && user.cityId) await client.join(`admin:city:${user.cityId}`);
+      if (can(user, 'dashboard.view') && user.cityId) await client.join(`admin:city:${user.cityId}`);
     } catch (e) {
       if (client.handshake.auth?.token) securityEvent('socket.bad_token', client.handshake.address, (e as Error)?.message?.slice(0, 40));
       client.disconnect(true);
@@ -59,7 +61,7 @@ export class RealtimeGateway implements OnGatewayConnection {
     const o = await this.db.one(
       `SELECT o.id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id
        WHERE o.id = $1 AND (o.customer_id = $2 OR r.user_id = $2 OR o.store_id = ANY($3::uuid[]) OR $4)`,
-      [p.orderId, u.sub, u.storeIds ?? [], u.role === 'admin' || u.role === 'super_admin'],
+      [p.orderId, u.sub, u.storeIds ?? [], can(u, 'orders.view')],
     );
     if (!o) return { ok: false };
     await c.join(`order:${p.orderId}`);

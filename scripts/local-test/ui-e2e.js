@@ -1,6 +1,7 @@
 // Run with the local stack up (API 4000, pharmacy panel 3001, customer web 8081, DEMO_DATA + DEV_OTP_INBOX):
 //   node scripts/local-test/ui-e2e.js [screenshot-folder]
 // Real-screen test: pharmacy panel + customer app, the way the owner uses them.
+const { staffLogin } = require('../../apps/api/test/lib/staff'); // admin panel login: password + authenticator
 const { chromium } = require('playwright');
 const API = 'http://localhost:4000/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,7 +17,7 @@ const SHOP = { lat: 30.1985, lng: 71.4700 };          // Ahsan Medical (test cop
 const CUST = { latitude: 30.2010, longitude: 71.4712 }; // customer ~300 m away
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(API.replace(/\/v1$/, ''), '03005555555')).accessToken;
   const shopPhone = '0303' + rand(), custPhone = '0301' + rand();
   const st = await call('POST', '/admin/stores', admin, { storeName: 'Ahsan Medical (test)', ownerName: 'Ahsan', ownerCnic: '3630212345679', licenseNo: 'DSL-AH-1',
     address: 'Hussain Agahi, Multan', lat: SHOP.lat, lng: SHOP.lng, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: 'PPC-90001', ownerPhone: shopPhone });

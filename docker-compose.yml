@@ -51,6 +51,7 @@ services:
       # Every app and panel on this computer comes from the same address (127.0.0.1): no per-address limits here.
       RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-100000}
       OTP_VERIFY_PER_IP_10MIN: ${OTP_VERIFY_PER_IP_10MIN:-100000}
+      STAFF_LOGIN_PER_IP_10MIN: ${STAFF_LOGIN_PER_IP_10MIN:-100000}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       STORAGE_DIR: /data/storage
