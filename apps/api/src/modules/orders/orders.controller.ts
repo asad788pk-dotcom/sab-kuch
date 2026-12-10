@@ -136,7 +136,7 @@ export class OrdersController {
   /** A prescription order the pharmacy refuses is not closed: it moves to the next pharmacy nearby. */
   @Roles('vendor') @Post(':id/reject')
   async reject(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
-    const b = z.object({ reason: z.string().trim().min(1).max(300) }).parse(raw ?? {});
+    const b = z.object({ reason: z.string().trim().max(300).optional() }).parse(raw ?? {});
     await this.assertOrderStore(id, u);
     const reason = typeof b?.reason === 'string' ? b.reason.slice(0, 300) : undefined;
     const o = await this.db.one(`SELECT status, order_flow FROM orders WHERE id = $1`, [id]);
