@@ -150,6 +150,21 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
     const statuses = ev.filter((e) => e[0] === 'customer' && e[1] === 'order.status' && e[2].orderId === acc.orderId).map((e) => e[2].status);
     ok('customer saw each step live', statuses.includes('delivered'), statuses.join(' > '));
     ok('customer saw the rider move', ev.some((e) => e[0] === 'customer' && e[1] === 'order.rider_location'));
+
+    console.log('--- 6b. Money after delivery: pharmacy gets only its bill, rider holds cash separately from earnings');
+    const od = await call('GET', `/orders/${acc.orderId}`, admin);
+    const S = Number(od.subtotal) - Number(od.discount_amount), D = Number(od.delivery_fee), T = Number(od.total_amount), C = Number(od.commission_amount), F = Number(od.rider_fee);
+    console.log(`      order: medicine Rs ${S} + delivery Rs ${D} = customer paid Rs ${T}; commission Rs ${C}; rider earns Rs ${F}`);
+    const accnt = await call('GET', `/stores/${SHOP_ID}/account`, shop.accessToken);
+    const row = accnt.orders.find((o) => o.id === acc.orderId);
+    ok('pharmacy share = bill - commission (no delivery)', !!row && row.your_share === S - C && row.bill === S, JSON.stringify(row));
+    ok('pharmacy: cash is with the rider', row?.cash_with === 'rider');
+    ok('pharmacy pending payout = its share', accnt.summary.pendingPayout === S - C && accnt.summary.withRiders === S - C, JSON.stringify(accnt.summary));
+    ok('pharmacy: delivery shown as not its money', accnt.summary.deliveryNotYours === D);
+    const rw = await call('GET', '/rider/wallet', rid.accessToken);
+    ok('rider: cash to deposit = full amount collected', Number(rw.cash_in_hand) === T, `cash ${rw.cash_in_hand}`);
+    ok('rider: own earning kept separate (80% of delivery)', Number(rw.balance) + Number(rw.cash_in_hand) === F && F === Math.round(D * 0.8 * 100) / 100, `balance ${rw.balance}`);
+    ok('company keeps commission + 20% of delivery', Math.round((T - (S - C) - F) * 100) / 100 === Math.round((C + D - F) * 100) / 100);
   }
 
   console.log('--- 7. Order by photo of the medicine pack');

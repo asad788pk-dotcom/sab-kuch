@@ -11,6 +11,8 @@ export interface Overview {
 export interface OrderRow {
   id: string; order_number: string; status: string; order_flow: string; total_amount: number; payment_method: string;
   created_at: string; delivered_at: string | null; store_name: string; rider_name: string | null; customer_phone: string;
+  /** Pharmacies this order left before reaching store_name ('Ali Medical (mana kiya) → ...'). */
+  handover_trail?: string | null; change_status?: string | null;
 }
 export interface RiderRow {
   id: string; full_name: string | null; phone: string; rider_type: string; vehicle_type: string; is_verified: boolean; is_online: boolean;

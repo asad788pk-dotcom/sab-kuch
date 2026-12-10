@@ -8,6 +8,8 @@ import { orderTimerSql } from './timers';
 import { pageNo } from '../../common/paging';
 import { can } from '../../common/auth/permissions';
 import { OrdersService } from './orders.service';
+import { OrderHandoverService } from './handover.service';
+import { StorageService } from '../storage/storage.service';
 import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
 const Checkout = z.object({
@@ -20,9 +22,18 @@ const Checkout = z.object({
   note: z.string().max(300).optional(),
 });
 
+const ChangeBody = z.object({
+  lines: z.array(z.object({
+    name: z.string().min(1).max(200), label: z.string().max(60).optional(),
+    quantity: z.number().int().min(1).max(500), unitPrice: z.number().min(0).max(100000), note: z.string().max(300).optional(),
+  })).min(1).max(40),
+  note: z.string().max(500).optional(),
+});
+
 @Controller('orders')
 export class OrdersController {
-  constructor(private orders: OrdersService, private db: DatabaseService) {}
+  constructor(private orders: OrdersService, private db: DatabaseService, private handover: OrderHandoverService,
+              private storage: StorageService) {}
 
   /** Flow 2 checkout from the cart of one store. */
   @Roles('customer') @Post('checkout')
@@ -38,8 +49,9 @@ export class OrdersController {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.total_amount, o.payment_method, o.order_flow, o.created_at,
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
-              s.store_name, ${orderTimerSql('o')}
-       FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.customer_id = $1
+              COALESCE(os.store_name, s.store_name) AS store_name, o.change_status, ${orderTimerSql('o')}
+       FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN stores os ON os.id = o.original_store_id
+       WHERE o.customer_id = $1
        ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (pageNo(page) - 1) * 20]);
     return r.rows;
   }
@@ -62,8 +74,34 @@ export class OrdersController {
     if (!allowed) throw new ForbiddenException();
     if (!isCustomer) delete o.delivery_otp;   // never leak OTP to store/rider
     delete o.delivery_location;                 // raw PostGIS; drop_lat/drop_lng above are the readable form
-    const items = await this.db.query(`SELECT * FROM order_items WHERE order_id = $1`, [id]);
-    return { ...o, items: items.rows };
+    const items = await this.db.query(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`, [id]);
+    const change = await this.db.one(
+      `SELECT id, status, note, old_items, new_items, old_total, new_subtotal, new_total, created_at
+       FROM order_change_requests WHERE order_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, [id]);
+    if (isCustomer) {
+      // The customer is not told the order moved to another pharmacy: they keep seeing the shop whose bill they accepted.
+      if (o.original_store_id) {
+        const os = await this.db.one(`SELECT store_name FROM stores WHERE id = $1`, [o.original_store_id]);
+        o.store_name = os?.store_name ?? o.store_name;
+        o.store_phone = null;
+      }
+      for (const k of ['original_store_id', 'handover_count', 'accept_minutes', 'commission_rate', 'commission_amount']) delete o[k];
+      return { ...o, items: items.rows, pending_change: change };
+    }
+    // Pharmacy (and admin): a handed-over order carries the customer's own photos and typed list to study.
+    let rx: unknown = null;
+    if (o.prescription_request_id) {
+      const r = await this.db.one(
+        `SELECT kind, image_urls, customer_items, customer_note FROM prescription_requests WHERE id = $1`, [o.prescription_request_id]);
+      if (r) rx = { ...r, image_urls: await Promise.all((r.image_urls ?? []).map((k: string) => this.storage.signedUrl(k))) };
+    }
+    const moves = await this.db.query(
+      `SELECT h.reason, h.note, h.created_at, fs.store_name AS from_store, ts.store_name AS to_store
+       FROM order_handovers h JOIN stores fs ON fs.id = h.from_store_id LEFT JOIN stores ts ON ts.id = h.to_store_id
+       WHERE h.order_id = $1 ORDER BY h.created_at`, [id]);
+    // A pharmacy only learns that the order came from another shop, not which one.
+    const handovers = u.role.includes('admin') ? moves.rows : moves.rows.map((m) => ({ reason: m.reason, created_at: m.created_at }));
+    return { ...o, items: items.rows, pending_change: change, rx, handovers };
   }
 
   @Roles('customer') @Post(':id/cancel')
@@ -80,7 +118,8 @@ export class OrdersController {
   async storeOrders(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status: string | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT id, order_number, status, order_flow, total_amount, payment_method, delivery_mode, created_at, ${orderTimerSql('orders')}
+      `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
+              handover_count, change_status, ${orderTimerSql('orders')}
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
     return r.rows;
@@ -89,14 +128,38 @@ export class OrdersController {
   @Roles('vendor') @Post(':id/accept')
   async accept(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     await this.assertOrderStore(id, u);
+    const o = await this.db.one(`SELECT change_status FROM orders WHERE id = $1`, [id]);
+    if (o?.change_status === 'pending') throw new BadRequestException('Bill ki tabdeeli par customer ka jawab aane dein.');
     return this.orders.transition(id, 'accepted', u.sub);
   }
 
+  /** A prescription order the pharmacy refuses is not closed: it moves to the next pharmacy nearby. */
   @Roles('vendor') @Post(':id/reject')
   async reject(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
     const b = z.object({ reason: z.string().trim().min(1).max(300) }).parse(raw ?? {});
     await this.assertOrderStore(id, u);
-    return this.orders.transition(id, 'rejected', u.sub, b.reason);
+    const reason = typeof b?.reason === 'string' ? b.reason.slice(0, 300) : undefined;
+    const o = await this.db.one(`SELECT status, order_flow FROM orders WHERE id = $1`, [id]);
+    if (o && this.handover.isHandoverOrder(o)) return this.handover.handOver(id, 'rejected', u.sub, reason);
+    return this.orders.transition(id, 'rejected', u.sub, reason);
+  }
+
+  /** Pharmacy can't give the bill as is (medicine not in stock, substitute): customer must approve the new bill. */
+  @Roles('vendor') @Post(':id/changes')
+  async requestChange(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    await this.assertOrderStore(id, u);
+    const b = ChangeBody.parse(body);
+    return this.handover.requestChange(id, u.sub, b.lines, b.note);
+  }
+
+  @Roles('customer') @Post(':id/changes/:changeId/approve')
+  approveChange(@Param('id', ParseUUIDPipe) id: string, @Param('changeId', ParseUUIDPipe) cid: string, @CurrentUser() u: AuthUser) {
+    return this.handover.decideChange(id, cid, u.sub, true);
+  }
+
+  @Roles('customer') @Post(':id/changes/:changeId/decline')
+  declineChange(@Param('id', ParseUUIDPipe) id: string, @Param('changeId', ParseUUIDPipe) cid: string, @CurrentUser() u: AuthUser) {
+    return this.handover.decideChange(id, cid, u.sub, false);
   }
 
   /** Packed. platform_rider => PostGIS rider matching starts; store_rider => vendor assigns own rider. */

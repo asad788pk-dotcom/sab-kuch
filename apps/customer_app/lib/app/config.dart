@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 /// Build-time settings, passed with --dart-define.
 ///   flutter run --dart-define=API_BASE=https://api.sabkuch.pk
 ///   flutter run --dart-define=DEMO=true   (no server needed, fake data)
@@ -11,6 +13,9 @@ const askServer = bool.fromEnvironment('ASK_SERVER');
 /// Server address in use. Fixed at build time, except in an ASK_SERVER build where it is typed once.
 String apiBase = _builtInApiBase;
 
+/// True once the tester has typed a server address on this phone (ASK_SERVER builds).
+bool serverChosen = false;
+
 /// "192.168.1.5" or "192.168.1.5:4000" -> "http://192.168.1.5:4000"; a full http(s):// address is kept as typed.
 String normaliseServer(String s) {
   var v = s.trim().replaceAll(RegExp(r'/+$'), '');
@@ -20,3 +25,14 @@ String normaliseServer(String s) {
   return 'http://$v';
 }
 const demoMode = bool.fromEnvironment('DEMO');
+
+/// Web build opened from a phone on home Wi-Fi (http://192.168.1.5:8090/customer/): the API runs on that same
+/// computer, so use its address instead of the built-in "localhost" (which on the phone means the phone itself).
+void useWebHostServer() {
+  if (!kIsWeb || serverChosen) return;
+  final page = Uri.base.host;
+  final built = Uri.tryParse(apiBase)?.host ?? '';
+  const local = ['localhost', '127.0.0.1'];
+  if (page.isEmpty || local.contains(page) || !local.contains(built)) return;
+  apiBase = 'http://$page:4000';
+}

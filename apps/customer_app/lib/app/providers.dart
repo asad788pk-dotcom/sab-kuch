@@ -1,6 +1,5 @@
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../features/addresses/domain/picked_address.dart';
 import '../features/auth/data/auth_repository.dart';
@@ -20,7 +19,7 @@ class Session {
 
 class SessionNotifier extends StateNotifier<Session?> {
   SessionNotifier(this._store) : super(null);
-  final FlutterSecureStorage _store;
+  final SkKeyStore _store;
 
   Future<void> restore() async {
     final t = await _store.read(key: 'access');
@@ -67,17 +66,21 @@ class SessionNotifier extends StateNotifier<Session?> {
   /// ASK_SERVER builds: the server address typed on the login screen, kept across restarts.
   Future<void> restoreServer() async {
     final s = await _store.read(key: 'server');
-    if (askServer && s != null && s.isNotEmpty) apiBase = s;
+    if (askServer && s != null && s.isNotEmpty) {
+      apiBase = s;
+      serverChosen = true;
+    }
   }
 
   Future<void> saveServer(String s) async {
     apiBase = normaliseServer(s);
+    serverChosen = true;
     await _store.write(key: 'server', value: apiBase);
   }
 }
 
 final sessionProvider = StateNotifierProvider<SessionNotifier, Session?>(
-  (ref) => SessionNotifier(const FlutterSecureStorage()),
+  (ref) => SessionNotifier(const SkKeyStore()),
 );
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(

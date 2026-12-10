@@ -13,16 +13,18 @@ import { env } from '../../config/env';
 export function orderTimerSql(o = 'o') {
   const since = `(SELECT max(h.created_at) FROM order_status_history h WHERE h.order_id = ${o}.id AND h.to_status = ${o}.status)`;
   const started = `CASE ${o}.status
-      WHEN 'placed' THEN ${o}.placed_at WHEN 'accepted' THEN ${o}.accepted_at WHEN 'picked_up' THEN ${o}.picked_up_at
+      WHEN 'placed' THEN COALESCE(${o}.change_requested_at, ${o}.placed_at) WHEN 'accepted' THEN ${o}.accepted_at WHEN 'picked_up' THEN ${o}.picked_up_at
       WHEN 'ready_for_pickup' THEN ${since} WHEN 'rider_assigned' THEN ${since} END`;
   const minutes = `CASE ${o}.status
-      WHEN 'placed' THEN ${env.ORDER_ACCEPT_MIN} WHEN 'accepted' THEN ${env.ORDER_PACK_MIN}
+      WHEN 'placed' THEN CASE WHEN ${o}.change_status = 'pending' THEN ${env.ORDER_CHANGE_APPROVE_MIN}
+                              ELSE COALESCE(${o}.accept_minutes, ${env.ORDER_ACCEPT_MIN}) END WHEN 'accepted' THEN ${env.ORDER_PACK_MIN}
       WHEN 'ready_for_pickup' THEN ${env.ORDER_PICKUP_MIN} WHEN 'rider_assigned' THEN ${env.ORDER_PICKUP_MIN}
       WHEN 'picked_up' THEN GREATEST(5, ceil(COALESCE(${o}.delivery_distance_m, 3000) / 1000.0 * 3) + 3)::int END`;
   return `${started} AS timer_started_at,
     (${started}) + make_interval(mins => (${minutes})) AS timer_due_at,
     CASE ${o}.status
-      WHEN 'placed' THEN 'Pharmacy order qubool kare'
+      WHEN 'placed' THEN CASE WHEN ${o}.change_status = 'pending' THEN 'Bill mein tabdeeli: manzoori ka intezar'
+                              WHEN ${o}.handover_count > 0 THEN 'Order process mein hai' ELSE 'Pharmacy order qubool kare' END
       WHEN 'accepted' THEN 'Pharmacy dawai pack kar rahi hai'
       WHEN 'ready_for_pickup' THEN 'Rider dhoonda ja raha hai'
       WHEN 'rider_assigned' THEN 'Rider pharmacy pohanch raha hai'

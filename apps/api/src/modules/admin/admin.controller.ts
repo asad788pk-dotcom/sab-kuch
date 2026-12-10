@@ -52,7 +52,10 @@ export class AdminController {
   async orders(@Param('cityId', ParseIntPipe) cityId: number, @Query('status') status?: string) {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.order_flow, o.total_amount::float AS total_amount, o.payment_method,
-              o.created_at, o.delivered_at, s.store_name, ru.full_name AS rider_name, cu.phone AS customer_phone
+              o.created_at, o.delivered_at, s.store_name, ru.full_name AS rider_name, cu.phone AS customer_phone,
+              o.handover_count, o.change_status,
+              (SELECT string_agg(fs.store_name || ' (' || CASE h.reason WHEN 'timeout' THEN 'waqt khatam' ELSE 'mana kiya' END || ')', ' → ' ORDER BY h.created_at)
+               FROM order_handovers h JOIN stores fs ON fs.id = h.from_store_id WHERE h.order_id = o.id) AS handover_trail
        FROM orders o JOIN stores s ON s.id = o.store_id JOIN users cu ON cu.id = o.customer_id
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
        WHERE o.city_id = $1 AND ($2::order_status IS NULL OR o.status = $2::order_status)

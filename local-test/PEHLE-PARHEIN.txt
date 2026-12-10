@@ -44,19 +44,9 @@ RIDER APP (naya, 10 Dec): har step par timer. Pharmacy par 3 cheezein check (sea
    ke baghair "utha liya" nahi dab sakta. Customer ka 4 hindson ka code bade keypad par;
    ghalat code par "X koshishein baqi". Deliver ke baad kamai + cash ka hisaab.
 
-APNE PHONE PAR APPS (Android, ghar ka Wi-Fi):
-   1. Claude ke bheje 2 APK: "SAB-KUCH-customer_app-phone-test.apk" aur
-      "SAB-KUCH-rider_app-phone-test.apk". Phone par bhejein (WhatsApp/USB), tap karke install
-      karein ("Unknown apps" / "Install anyway" ki ijazat dein). Pharmacy panel aur admin
-      computer ke browser mein hi chalenge.
-   2. Computer par pehle START.bat, phir PHONE-TEST.bat. Woh computer ka address dikhayega
-      (jaise 192.168.1.5). Phone aur computer EK HI Wi-Fi par hon.
-      Phone se na khule: Windows Settings > Network > Wi-Fi > apna Wi-Fi > "Private network"
-      chunein, aur PHONE-TEST.bat par right-click > "Run as administrator".
-   3. App ke login par "Server ka address" mein woh likhein, phir number. Code OTP-DEKHEIN.bat
-      mein. Customer: 03001111111 ya naya number. Rider: 03003333333.
-   4. Ghar se bahar wale (trial customers) aap ke computer tak nahi pohanch sakte: us ke liye
-      online server chahiye (Claude se poochein; kharcha tab hi jab aap kahein).
+APNE PHONES PAR (ghar ka Wi-Fi, 5-6 phones):
+   WIFI-START.bat chalayein aur WIFI-MADAD.txt ke steps follow karein. Phone ke Chrome mein
+   http://(computer ka address):8090 kholein: wahan se Customer aur Rider app install hoti hain.
 
 RIDER GPS TEST (phone lock ho tab bhi chalta hai?):
    1. Rider app mein "Aap offline hain" dabayein -> online. Location ki ijazat "App use karte

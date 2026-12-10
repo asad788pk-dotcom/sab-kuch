@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAB KUCH - phone apps</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#F7F5FA;color:#1E1B33}
+ header{background:#241A3A;color:#fff;padding:20px} h1{margin:0;color:#E8461E;font-size:28px}
+ main{padding:16px;max-width:520px;margin:auto} a.btn{display:block;background:#E8461E;color:#fff;text-decoration:none;
+ font-weight:800;font-size:20px;padding:18px;border-radius:14px;margin:14px 0;text-align:center}
+ a.rider{background:#241A3A} .card{background:#fff;border:1px solid #E7E2EE;border-radius:14px;padding:14px;margin:12px 0;line-height:1.5}
+ code{background:#FFF1EE;padding:2px 6px;border-radius:6px;font-size:18px}
+</style></head>
+<body><header><h1>SAB KUCH</h1><div>Test apps (sirf ghar ka Wi-Fi)</div></header>
+<main>
+ <div class="card" id="iphone" style="border-color:#E8461E"><b>iPhone (Safari):</b> neeche wala button dabayein. App khulegi, phir
+  Safari ka <b>Share</b> button (neeche, chokor mein teer) &rarr; <b>Add to Home Screen</b> &rarr; <b>Add</b>.
+  Home screen ka icon seedha login kholega. Is page ko home screen par na lagayein.
+  <a class="btn" href="/customer/">iPhone: Customer app kholein</a>
+  <a class="btn rider" href="/rider/">iPhone: Rider app kholein</a>
+  <small>iPhone par ghar ke Wi-Fi mein GPS nahi chalta (Safari sirf https par deta hai): customer naqshay par pin lagaye. Rider app wahan practice GPS chalati hai; asli GPS test Android phone se karein.</small></div>
+ <h2 style="margin:20px 0 0">Android</h2>
+ <a class="btn" href="SAB-KUCH-customer_app-phone-test.apk">Customer app download</a>
+ <a class="btn rider" href="SAB-KUCH-rider_app-phone-test.apk">Rider app download</a>
+ <div class="card"><b>Install:</b> download ke baad file kholein. Chrome "file harmful ho sakti hai" kahe to
+  "Download anyway / Phir bhi download". Phone "Unknown apps" ki ijazat maange to Settings mein Chrome ke liye on karein,
+  wapas aa kar Install.</div>
+ <div class="card"><b>Login (Android app):</b> app mein "Server ka address" mein yeh likhein (iPhone wali app khud dhoond leti hai):<br><code id="ip" style="font-size:26px;display:inline-block;margin:8px 0">192.168.1.5</code><br>
+  Phir apna mobile number. Code computer par "login codes" wali window mein aata hai.</div>
+ <div class="card"><b>Login codes</b> (yahan bhi aate hain, har 3 second):
+  <div id="codes" style="margin-top:8px">Intezar…</div></div>
+</main>
+<script>
+document.getElementById('ip').textContent = location.hostname;
+// iPhone / iPad first: they cannot install the Android files.
+if (!/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) document.querySelector('main').appendChild(document.getElementById('iphone'));
+// Local test only: the server's code inbox (WIFI-START.bat). Shows codes from the last 5 minutes.
+async function codes() {
+  const box = document.getElementById('codes');
+  try {
+    const r = await fetch('http://' + location.hostname + ':4000/v1/auth/dev/otp', { cache: 'no-store' });
+    const list = (await r.json()).filter((c) => Date.now() - new Date(c.at).getTime() < 300000).reverse();
+    box.innerHTML = list.length ? list.map((c) => '<div style="font-size:20px;margin:6px 0">0' + c.phone.slice(3) +
+      ' &rarr; <b style="color:#0F8A5F;font-size:26px;letter-spacing:2px">' + c.code + '</b></div>').join('')
+      : 'Abhi koi code nahi. App mein "Code bhejein" dabayein.';
+  } catch (e) {
+    box.textContent = 'Server se rabta nahi (port 4000). Computer par WIFI-START.bat chalayein, aur Wi-Fi "Private" ho.';
+  }
+}
+codes(); setInterval(codes, 3000);
+</script>
+</body></html>

@@ -14,5 +14,7 @@ for pair in customer:customer_app rider:rider_app; do
   dst=local-test/web/${pair%%:*}; src=apps/${pair#*:}/build/web
   rm -rf "$dst" && cp -r "$src" "$dst"
   find "$dst" -name '*.symbols' -delete   # debug symbols only, ~9 MB
+  # Relative paths, so the same files work at :8081/ (computer) and at :8090/customer/ (iPhone home screen app).
+  sed -i '/<base href=/d' "$dst/index.html"
 done
 du -sh local-test/web/*

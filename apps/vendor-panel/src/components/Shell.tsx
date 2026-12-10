@@ -3,13 +3,13 @@ import { DEMO } from '@/lib/api';
 import { NewWorkAlert } from './NewWorkAlert';
 import { OpenSwitch } from './OpenSwitch';
 
-type Page = 'rx' | 'orders';
+type Page = 'rx' | 'orders' | 'wallet';
 const NAV: { label: string; page?: Page; href?: string; soon?: boolean }[] = [
   { label: 'Nuskhay (Rx)', page: 'rx', href: '/' },
   // Orders board needs the live API; the static demo keeps it as "jald".
   { label: 'Orders', page: 'orders', href: '/orders/', soon: DEMO },
   { label: 'Catalog', soon: true },
-  { label: 'Wallet', soon: true },
+  { label: 'Hisaab', page: 'wallet', href: '/wallet/', soon: DEMO },
   { label: 'Settings', soon: true },
 ];
 

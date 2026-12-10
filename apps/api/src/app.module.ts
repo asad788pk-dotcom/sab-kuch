@@ -20,6 +20,7 @@ import { CatalogController } from './modules/catalog/catalog.controller';
 import { DispatchProcessor, DispatchService } from './modules/dispatch/dispatch.service';
 import { OrdersController } from './modules/orders/orders.controller';
 import { OrdersService } from './modules/orders/orders.service';
+import { OrderHandoverService } from './modules/orders/handover.service';
 import { PaymentsController } from './modules/payments/payments.controller';
 import { RxExpiryCron } from './modules/prescriptions/expiry.cron';
 import { GeminiOcrService } from './modules/prescriptions/gemini-ocr.service';
@@ -62,7 +63,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
     { provide: APP_INTERCEPTOR, useClass: MaskInterceptor },
     StaffAuthService,
     AuthService, RealtimeService, RealtimeGateway, StorageService,
-    OrdersService, LedgerService, PayoutsService,
+    OrdersService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,
   ],

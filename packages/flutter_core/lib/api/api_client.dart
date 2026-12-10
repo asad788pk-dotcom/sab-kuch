@@ -99,5 +99,6 @@ String friendlyError(Object e) {
     if (msg != null) return msg;
     return 'Kuch ghalat ho gaya (${e.response?.statusCode ?? 'network'}).';
   }
-  return e.toString();
+  final t = e.toString();
+  return t.startsWith('Exception: ') ? t.substring(11) : t;
 }

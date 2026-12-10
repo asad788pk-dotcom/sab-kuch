@@ -99,8 +99,8 @@ class _WalletCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: _Fig(label: 'Aap ki kamai', value: rupees(w.earned))),
-            Expanded(child: _Fig(label: 'Jeb mein cash (COD)', value: rupees(w.cashInHand))),
+            Expanded(child: _Fig(label: 'Company ko jama karwana hai', value: rupees(w.cashInHand))),
+            Expanded(child: _Fig(label: 'Aap ki apni kamai', value: rupees(w.earned))),
           ]),
           const SizedBox(height: 10),
           ClipRRect(
@@ -108,7 +108,9 @@ class _WalletCard extends StatelessWidget {
             child: LinearProgressIndicator(value: used, minHeight: 8, color: used > .8 ? SkColors.brand : SkColors.ok, backgroundColor: SkColors.line),
           ),
           const SizedBox(height: 4),
-          Text('Cash ki hadd ${rupees(w.codLimit)}. Hadd poori ho to office mein jama karwayein.', style: const TextStyle(fontSize: 13, color: Colors.black54)),
+          Text('Customers se liya poora cash company ka hai: hadd ${rupees(w.codLimit)}. Hadd poori ho to office mein jama karwayein. '
+              'Aap ki kamai is se alag hai, har hafte aap ko milti hai.',
+              style: const TextStyle(fontSize: 13, color: Colors.black54)),
         ]),
       ),
     );

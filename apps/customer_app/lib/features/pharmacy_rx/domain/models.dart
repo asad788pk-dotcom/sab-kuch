@@ -203,20 +203,22 @@ class RxPharmacy {
   /// The pharmacy accepted the request, so the customer can message it.
   final bool canChat;
   String get stateLabel => switch (state) {
-        'waiting' => 'Qubool karne ka intezar',
-        'pricing' => 'Qeemat laga rahi hai',
+        'waiting' => 'Intezar',
+        'pricing' => 'Dekh rahi hai',
         'quoted' => 'Qeemat bhej di',
-        'declined' => 'Dawai nahi hai',
-        _ => 'Waqt par jawab nahi diya',
+        'declined' => 'Dawai nahi',
+        _ => 'Jawab nahi diya',
       };
 }
 
 class RxTimer {
   RxTimer.fromJson(Map<String, dynamic> j)
       : label = j['label'] as String? ?? '',
-        due = DateTime.parse('${j['due_at']}').toLocal();
+        due = DateTime.parse('${j['due_at']}').toLocal(),
+        start = DateTime.tryParse('${j['started_at']}')?.toLocal();
   final String label;
   final DateTime due;
+  final DateTime? start;
 }
 
 /// One row of GET /prescriptions (the customer's recent nuskhay).
