@@ -92,6 +92,13 @@ export class OrdersService {
        LEFT JOIN product_variants v ON v.id = qi.variant_id
        WHERE qi.quotation_id = $1 AND qi.is_available`, [quotationId], c);
     const want = new Map((edits ?? []).map((e) => [e.id, e.quantity]));
+    // The customer may only take less than the pharmacist quoted (the pharmacist checked the quantity
+    // against the prescription). Asking for more at the quoted price was possible before (security review).
+    for (const i of qi.rows) {
+      if (want.has(i.id) && want.get(i.id)! > i.quantity) {
+        throw new BadRequestException('Pharmacy ki batayi tadaad se zyada nahi le sakte. Zyada chahiye to chat mein pharmacy se kahein.');
+      }
+    }
     const kept = qi.rows
       .map((i) => (want.has(i.id) ? { ...i, quantity: want.get(i.id)! } : i))
       .filter((i) => i.quantity > 0);

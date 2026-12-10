@@ -6,6 +6,7 @@ import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { orderTimerSql } from './timers';
 import { pageNo } from '../../common/paging';
+import { can } from '../../common/auth/permissions';
 import { OrdersService } from './orders.service';
 import { OrderHandoverService } from './handover.service';
 import { StorageService } from '../storage/storage.service';
@@ -69,7 +70,7 @@ export class OrdersController {
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
        WHERE o.id = $1`, [id]);
     const isCustomer = o?.customer_id === u.sub;
-    const allowed = o && (isCustomer || o.rider_user_id === u.sub || u.storeIds?.includes(o.store_id) || u.role.includes('admin'));
+    const allowed = o && (isCustomer || o.rider_user_id === u.sub || u.storeIds?.includes(o.store_id) || can(u, 'orders.view'));
     if (!allowed) throw new ForbiddenException();
     if (!isCustomer) delete o.delivery_otp;   // never leak OTP to store/rider
     delete o.delivery_location;                 // raw PostGIS; drop_lat/drop_lng above are the readable form
@@ -104,7 +105,8 @@ export class OrdersController {
   }
 
   @Roles('customer') @Post(':id/cancel')
-  async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
+  async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ reason: z.string().trim().max(300).optional() }).parse(raw ?? {});
     const o = await this.db.one(`SELECT customer_id, status FROM orders WHERE id = $1`, [id]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
     if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException('Pharmacy order shuru kar chuki hai. Cancel ke liye support se rabta karein.');
@@ -133,7 +135,8 @@ export class OrdersController {
 
   /** A prescription order the pharmacy refuses is not closed: it moves to the next pharmacy nearby. */
   @Roles('vendor') @Post(':id/reject')
-  async reject(@Param('id', ParseUUIDPipe) id: string, @Body() b: { reason?: string }, @CurrentUser() u: AuthUser) {
+  async reject(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ reason: z.string().trim().max(300).optional() }).parse(raw ?? {});
     await this.assertOrderStore(id, u);
     const reason = typeof b?.reason === 'string' ? b.reason.slice(0, 300) : undefined;
     const o = await this.db.one(`SELECT status, order_flow FROM orders WHERE id = $1`, [id]);
@@ -169,7 +172,8 @@ export class OrdersController {
 
   /** Store delivered with its own rider: store enters the customer's OTP. */
   @Roles('vendor') @Post(':id/deliver')
-  async deliverOwn(@Param('id', ParseUUIDPipe) id: string, @Body() b: { otp: string }, @CurrentUser() u: AuthUser) {
+  async deliverOwn(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ otp: z.string().regex(/^\d{4}$/, 'Code 4 hindson ka hota hai.') }).parse(raw ?? {});
     await this.assertOrderStore(id, u);
     return this.orders.confirmDeliveryByStore(u.sub, id, b.otp);
   }

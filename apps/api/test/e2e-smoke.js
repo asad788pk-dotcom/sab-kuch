@@ -1,5 +1,6 @@
 // Smoke test of both flows. Needs: fresh DB + seeds + test/fixtures.sql, API running with NODE_ENV=development
 // (OTP codes are read from the API log file). Usage: node test/e2e-smoke.js <path-to-api.log>
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const fs = require('fs'); const { io } = require('socket.io-client');
 const B = (process.env.API_URL ?? 'http://localhost:4000') + '/v1', LOG = process.argv[2];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +21,7 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
 (async () => {
   const ev = [];
   const cust = await login('03001111111'), pharm = await login('03002222222'), rider = await login('03003333333'),
-        grocer = await login('03004444444'), admin = await login('03005555555');
+        grocer = await login('03004444444'), admin = (await staffLogin(B.replace(/\/v1$/, ''), '03005555555')).accessToken;
   const sockets = [sock(cust, ev, 'customer'), sock(pharm, ev, 'pharmacy'), sock(rider, ev, 'rider'), sock(grocer, ev, 'grocer')];
   await sleep(800);
   const G = 'aaaaaaaa-0000-0000-0000-000000000002', PH = 'aaaaaaaa-0000-0000-0000-000000000001';

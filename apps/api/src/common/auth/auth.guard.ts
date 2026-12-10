@@ -1,13 +1,14 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { PUBLIC_KEY, ROLES_KEY } from './decorators';
+import { PERM_KEY, PUBLIC_KEY, ROLES_KEY } from './decorators';
+import { can, type Perm } from './permissions';
 import type { AuthUser, Role } from './auth.types';
 import { DatabaseService } from '../../database/database.service';
 import { securityEvent } from '../security/security-log';
-import { isUserActive } from './active-users';
+import { userStatus } from './active-users';
 
-/** Global guard: JWT bearer auth + @Roles() check. Use @Public() to opt out. */
+/** Global guard: JWT bearer auth + @Perm() (staff, 2FA only) or @Roles() check. Use @Public() to opt out. */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private reflector: Reflector, private jwt: JwtService, private db: DatabaseService) {}
@@ -26,7 +27,19 @@ export class AuthGuard implements CanActivate {
       if ((e as Error)?.name !== 'TokenExpiredError') securityEvent('auth.bad_token', req.ip, (e as Error)?.message?.slice(0, 40));
       throw new UnauthorizedException();
     }
-    if (!(await isUserActive(this.db, req.user.sub))) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    const st = await userStatus(this.db, req.user.sub);
+    if (!st.active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    // A staff session ends the moment its role is changed (demoted, removed from staff).
+    if (req.user.amr === 'mfa' && st.role !== req.user.role) throw new UnauthorizedException('Aap ka role badal gaya. Dobara login karein.');
+
+    const perm = this.reflector.getAllAndOverride<Perm>(PERM_KEY, targets);
+    if (perm) {
+      if (!can(req.user, perm)) {
+        securityEvent('auth.no_permission', req.ip, `${req.user.role}/${req.user.amr ?? 'otp'} -> ${perm} ${req.method} ${String(req.route?.path ?? req.path).slice(0, 60)}`);
+        throw new ForbiddenException('Is kaam ki ijazat nahi.');
+      }
+      return true;
+    }
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
     // Anyone signed in may also shop with the customer app (a rider or pharmacist ordering medicine,
     // the owner testing with their own number).
@@ -40,7 +53,7 @@ export class AuthGuard implements CanActivate {
 }
 
 export function assertStoreAccess(user: AuthUser, storeId: string) {
-  if (user.role === 'admin' || user.role === 'super_admin') return;
+  if (user.amr === 'mfa' && (user.role === 'admin' || user.role === 'super_admin')) return;
   if (!user.storeIds?.includes(storeId)) throw new ForbiddenException('Not your store');
 }
 

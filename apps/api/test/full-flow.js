@@ -5,6 +5,7 @@
 // Needs the API running with DEV_OTP_INBOX=true and DEMO_DATA=true (local-test setup).
 // Usage: node test/full-flow.js [prescription.jpg] [medicine-pack.jpg]
 //   With GEMINI_API_KEY set on the API and real photos given, the AI reading is checked too.
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const fs = require('fs'); const { io } = require('socket.io-client');
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,7 +42,7 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   const ev = [];
   const [rxPhoto, packPhoto] = process.argv.slice(2).map((p) => (p ? fs.readFileSync(p) : null));
   const custPhone = '0301' + rand(), riderPhone = '0302' + rand(), shopPhone = '0303' + rand();
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(BASE, '03005555555')).accessToken;
   const adminSock = sock(admin, ev, 'admin');
 
   console.log('--- 1. Customer sign-up');

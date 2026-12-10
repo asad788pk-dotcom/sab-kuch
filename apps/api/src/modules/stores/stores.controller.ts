@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nest
 import { z } from 'zod';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
-import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Public, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { PrescriptionsService } from '../prescriptions/prescriptions.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -38,7 +38,8 @@ export class StoresController {
 
   /** Vendor panel "Go online / offline" switch */
   @Roles('vendor') @Patch(':id/open')
-  async setOpen(@Param('id', ParseUUIDPipe) id: string, @Body() b: { isOpen: boolean }, @CurrentUser() u: AuthUser) {
+  async setOpen(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ isOpen: z.boolean() }).parse(raw ?? {});
     assertStoreAccess(u, id);
     await this.db.query(`UPDATE stores SET is_open = $2, updated_at = NOW() WHERE id = $1`, [id, !!b.isOpen]);
     this.rt.toStore(id, 'store.status', { storeId: id, isOpen: !!b.isOpen });
@@ -48,8 +49,9 @@ export class StoresController {
   }
 
   /** Admin KYC approval */
-  @Roles('admin') @Patch(':id/verify')
-  async verify(@Param('id', ParseUUIDPipe) id: string, @Body() b: { verified: boolean }, @CurrentUser() u: AuthUser) {
+  @Perm('kyc.decide') @Patch(':id/verify')
+  async verify(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ verified: z.boolean() }).parse(raw ?? {});
     await this.db.query(`UPDATE stores SET is_verified = $2, kyc_status = CASE WHEN $2 THEN 'approved' ELSE kyc_status END WHERE id = $1`, [id, !!b.verified]);
     await this.db.query(
       `INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [id]);

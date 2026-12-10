@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe,
   Patch, Post, Put, Query, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
@@ -6,10 +7,11 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
-import { CurrentUser, Roles } from '../../common/auth/decorators';
+import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
 import { forgetUser } from '../../common/auth/active-users';
+import { can, isStaffRole } from '../../common/auth/permissions';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -194,7 +196,7 @@ export class RegistrationController {
   @UseInterceptors(docsInterceptor)
   async applyRider(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(RiderApplication, body);
-    if (['admin', 'super_admin', 'vendor'].includes(u.role)) {
+    if (isStaffRole(u.role) || u.role === 'vendor') {
       throw new ConflictException('Yeh number pehle se store/admin account hai. Rider ke liye alag number use karein.');
     }
     const existing = await this.db.one(`SELECT id, kyc_status FROM riders WHERE user_id = $1`, [u.sub]);
@@ -244,7 +246,7 @@ export class RegistrationController {
       // Admins keep their role (owner testing); anyone else becomes a store account.
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = $3, city_id = COALESCE(city_id, $4),
-           role = CASE WHEN role IN ('admin','super_admin') THEN role ELSE 'vendor' END,
+           role = CASE WHEN role::text IN ('admin','super_admin','ops','support') THEN role ELSE 'vendor' END,
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic, city], c);
       const s = await this.insertStore(c, u.sub, city, vertical.id, a, docs, false);
@@ -257,7 +259,7 @@ export class RegistrationController {
 
   // ------------------------------------------------------------------ admin
   /** Applications waiting for a decision (or all, with ?status=all), with short-lived links to the documents. */
-  @Roles('admin') @Get('admin/applications')
+  @Perm('people.view') @Get('admin/applications')
   async applications(@Query('status') status = 'pending', @Query('cityId') cityId?: string) {
     const want = ['pending', 'approved', 'rejected'].includes(status) ? status : null;
     const city = cityId && /^\d+$/.test(cityId) ? Number(cityId) : null;
@@ -283,7 +285,7 @@ export class RegistrationController {
     return { riders: await withDocs(riders.rows), stores: await withDocs(stores.rows) };
   }
 
-  @Roles('admin') @Post('admin/applications/:kind/:id/decision')
+  @Perm('kyc.decide') @Post('admin/applications/:kind/:id/decision')
   async decide(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     if (kind !== 'rider' && kind !== 'store') throw new NotFoundException();
     const d = parse(Decision, body);
@@ -318,7 +320,7 @@ export class RegistrationController {
   }
 
   /** Customers who signed up, newest first. Search by name or phone. */
-  @Roles('admin') @Get('admin/cities/:cityId/customers')
+  @Perm('people.view') @Get('admin/cities/:cityId/customers')
   async customers(@Param('cityId', ParseIntPipe) cityId: number, @Query('q') q?: string) {
     const r = await this.db.query(
       `SELECT u.id, u.full_name, u.phone, u.email, u.registered_at, u.created_at, u.last_login_at, u.is_active,
@@ -334,13 +336,13 @@ export class RegistrationController {
   }
 
   /** Admin adds a rider directly (e.g. after an interview at the office). Approved at once. */
-  @Roles('admin') @Post('admin/riders')
+  @Perm('people.edit') @Post('admin/riders')
   async adminAddRider(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(RiderApplication.extend({ phone }), body);
     return this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const user = await this.userFor(c, a.phone, a.fullName, 'rider', city);
-      if (['admin', 'super_admin', 'vendor'].includes(user.role)) throw new ConflictException('Yeh number store/admin account hai.');
+      if (isStaffRole(user.role) || user.role === 'vendor') throw new ConflictException('Yeh number store/admin account hai.');
       await this.db.query(`UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider' WHERE id = $1`,
         [user.id, a.cnic, a.emergencyPhone ?? null], c);
       const r = await this.db.one(
@@ -356,7 +358,7 @@ export class RegistrationController {
   }
 
   /** Admin adds a pharmacy directly. Approved at once; the owner logs in to the pharmacy panel with ownerPhone. */
-  @Roles('admin') @Post('admin/stores')
+  @Perm('people.edit') @Post('admin/stores')
   async adminAddStore(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(StoreApplication.extend({ ownerPhone: phone }), body);
     if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
@@ -367,7 +369,7 @@ export class RegistrationController {
       const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
       if (owner.role === 'rider') throw new ConflictException('Yeh number rider account hai.');
       await this.db.query(
-        `UPDATE users SET cnic = $2, role = CASE WHEN role IN ('admin','super_admin') THEN role ELSE 'vendor' END WHERE id = $1`,
+        `UPDATE users SET cnic = $2, role = CASE WHEN role::text IN ('admin','super_admin','ops','support') THEN role ELSE 'vendor' END WHERE id = $1`,
         [owner.id, a.ownerCnic], c);
       const s = await this.insertStore(c, owner.id, city, vertical.id, a, [], true);
       await this.audit(c, u.sub, 'store.create', 'store', s, null, { name: a.storeName, ownerPhone: a.ownerPhone });
@@ -378,7 +380,7 @@ export class RegistrationController {
 
   // ------------------------------------------------------------------ admin: full registration desk
   /** Admin registers a customer (e.g. on the phone or at the counter). They log in later with their number. */
-  @Roles('admin') @Post('admin/customers')
+  @Perm('people.edit') @Post('admin/customers')
   async adminAddCustomer(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(AdminCustomer, body);
     return this.db.tx(async (c) => {
@@ -404,7 +406,7 @@ export class RegistrationController {
   }
 
   /** One person's full record for the admin edit screen: profile, addresses, rider / store rows with document links. */
-  @Roles('admin') @Get('admin/users/:id')
+  @Perm('people.view') @Get('admin/users/:id')
   async adminUser(@Param('id', ParseUUIDPipe) id: string) {
     const user = await this.db.one(
       `SELECT id, phone, full_name, email, role, cnic, alt_phone, gender, is_active, registered_at, created_at, last_login_at FROM users WHERE id = $1`, [id]);
@@ -426,10 +428,13 @@ export class RegistrationController {
     };
   }
 
-  @Roles('admin') @Patch('admin/users/:id')
+  @Perm('people.edit') @Patch('admin/users/:id')
   async adminEditUser(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(UserEdit, body);
     if (id === u.sub && e.isActive === false) throw new BadRequestException('Apna hi login band nahi kar sakte.');
+    if (e.isActive !== undefined && !can(u, 'users.block')) throw new ForbiddenException('Login band/chalu karne ki ijazat sirf admin ko hai.');
+    const target = await this.db.one(`SELECT role FROM users WHERE id = $1`, [id]);
+    if (isStaffRole(target?.role) && !can(u, 'staff.manage')) throw new ForbiddenException('Staff ke account sirf owner badal sakta hai.');
     await this.db.tx(async (c) => {
       const before = await this.db.one(`SELECT full_name, email, cnic, alt_phone, gender, is_active FROM users WHERE id = $1 FOR UPDATE`, [id], c);
       if (!before) throw new NotFoundException();
@@ -460,9 +465,10 @@ export class RegistrationController {
     return this.adminUser(id);
   }
 
-  @Roles('admin') @Patch('admin/riders/:id')
+  @Perm('people.edit') @Patch('admin/riders/:id')
   async adminEditRider(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(RiderEdit, body);
+    if (e.codLimit !== undefined && !can(u, 'finance.act')) throw new ForbiddenException('Cash ki had sirf admin badal sakta hai.');
     const row = await this.db.tx(async (c) => {
       const before = await this.db.one(`SELECT user_id, vehicle_type, vehicle_reg_no, driving_license_no, cod_limit FROM riders WHERE id = $1 FOR UPDATE`, [id], c);
       if (!before) throw new NotFoundException();
@@ -479,7 +485,7 @@ export class RegistrationController {
     return this.adminUser(row.user_id);
   }
 
-  @Roles('admin') @Patch('admin/stores/:id')
+  @Perm('people.edit') @Patch('admin/stores/:id')
   async adminEditStore(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(StoreEdit, body);
     if ((e.lat === undefined) !== (e.lng === undefined)) throw new BadRequestException('Latitude aur longitude dono dein.');
@@ -507,7 +513,7 @@ export class RegistrationController {
   }
 
   /** Admin uploads documents for a rider or a pharmacy (multipart docs[], up to 4 per call, 10 kept). */
-  @Roles('admin') @Post('admin/:kind/:id/docs')
+  @Perm('people.edit') @Post('admin/:kind/:id/docs')
   @UseInterceptors(docsInterceptor)
   async adminDocs(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Files, @CurrentUser() u: AuthUser) {
     if (kind !== 'riders' && kind !== 'stores') throw new NotFoundException();
@@ -525,7 +531,7 @@ export class RegistrationController {
   }
 
   /** Search everyone (customers, riders, pharmacy staff) by name, phone or CNIC, for the registration desk. */
-  @Roles('admin') @Get('admin/people')
+  @Perm('people.view') @Get('admin/people')
   async people(@Query('q') q?: string, @Query('role') role?: string) {
     const r = await this.db.query(
       `SELECT u.id, u.full_name, u.phone, u.cnic, u.role, u.is_active, u.registered_at, u.created_at,

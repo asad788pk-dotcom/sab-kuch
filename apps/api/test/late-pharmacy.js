@@ -2,6 +2,7 @@
 // sent a prescription must still get that prescription in its panel while it is live.
 // Needs the API running with DEV_OTP_INBOX=true and DEMO_DATA=true (local-test setup).
 // Usage: node test/late-pharmacy.js
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -28,7 +29,7 @@ const sendList = (token, at) => { const fd = new FormData();
   return call('POST', '/prescriptions', token, fd); };
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(BASE, '03005555555')).accessToken;
   const cust = await login('0301' + rand());
   await call('PUT', '/me/profile', cust.accessToken, { fullName: 'Late Test Customer' });
 

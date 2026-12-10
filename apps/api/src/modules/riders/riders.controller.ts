@@ -25,7 +25,8 @@ export class RidersController {
 
   // ---- Rider app (REST fallbacks; live traffic goes over the socket) ----
   @Roles('rider') @Post('rider/online')
-  online(@CurrentUser() u: AuthUser, @Body() b: { online: boolean }) {
+  online(@CurrentUser() u: AuthUser, @Body() raw: unknown) {
+    const b = z.object({ online: z.boolean() }).parse(raw ?? {});
     return this.riders.setOnline(u.riderId!, b?.online === true);
   }
 
@@ -56,7 +57,8 @@ export class RidersController {
   }
 
   @Roles('rider') @Post('rider/offers/:offerId/respond')
-  respond(@Param('offerId', ParseUUIDPipe) offerId: string, @Body() b: { accept: boolean }, @CurrentUser() u: AuthUser) {
+  respond(@Param('offerId', ParseUUIDPipe) offerId: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ accept: z.boolean() }).parse(raw ?? {});
     return this.dispatch.respondToOffer(u.riderId!, offerId, b.accept);
   }
 
@@ -69,7 +71,8 @@ export class RidersController {
 
   /** Rider enters the 4-digit OTP the customer reads out. */
   @Roles('rider') @Post('rider/orders/:id/deliver')
-  deliver(@Param('id', ParseUUIDPipe) id: string, @Body() b: { otp: string }, @CurrentUser() u: AuthUser) {
+  deliver(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ otp: z.string().regex(/^\d{4}$/, 'Code 4 hindson ka hota hai.') }).parse(raw ?? {});
     return this.orders.confirmDelivery(u.sub, id, b.otp);
   }
 
@@ -84,7 +87,8 @@ export class RidersController {
   }
 
   @Roles('vendor') @Post('orders/:id/assign-rider')
-  async assign(@Param('id', ParseUUIDPipe) id: string, @Body() b: { riderId: string }, @CurrentUser() u: AuthUser) {
+  async assign(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
+    const b = z.object({ riderId: z.string().uuid() }).parse(raw ?? {});
     const o = await this.db.one(`SELECT store_id FROM orders WHERE id = $1`, [id]);
     if (!o) throw new ForbiddenException();
     assertStoreAccess(u, o.store_id);
