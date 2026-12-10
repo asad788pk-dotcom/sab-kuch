@@ -11,18 +11,27 @@
 </style></head>
 <body><header><h1>SAB KUCH</h1><div>Test apps (sirf ghar ka Wi-Fi)</div></header>
 <main>
+ <div class="card" id="iphone" style="border-color:#E8461E"><b>iPhone (Safari):</b> neeche wala button dabayein. App khulegi, phir
+  Safari ka <b>Share</b> button (neeche, chokor mein teer) &rarr; <b>Add to Home Screen</b> &rarr; <b>Add</b>.
+  Home screen ka icon seedha login kholega. Is page ko home screen par na lagayein.
+  <a class="btn" href="/customer/">iPhone: Customer app kholein</a>
+  <a class="btn rider" href="/rider/">iPhone: Rider app kholein</a>
+  <small>iPhone par ghar ke Wi-Fi mein GPS nahi chalta (Safari sirf https par deta hai): customer naqshay par pin lagaye. Rider app wahan practice GPS chalati hai; asli GPS test Android phone se karein.</small></div>
+ <h2 style="margin:20px 0 0">Android</h2>
  <a class="btn" href="SAB-KUCH-customer_app-phone-test.apk">Customer app download</a>
  <a class="btn rider" href="SAB-KUCH-rider_app-phone-test.apk">Rider app download</a>
  <div class="card"><b>Install:</b> download ke baad file kholein. Chrome "file harmful ho sakti hai" kahe to
   "Download anyway / Phir bhi download". Phone "Unknown apps" ki ijazat maange to Settings mein Chrome ke liye on karein,
   wapas aa kar Install.</div>
- <div class="card"><b>Login:</b> app mein "Server ka address" mein yeh likhein:<br><code id="ip" style="font-size:26px;display:inline-block;margin:8px 0">192.168.1.5</code><br>
+ <div class="card"><b>Login (Android app):</b> app mein "Server ka address" mein yeh likhein (iPhone wali app khud dhoond leti hai):<br><code id="ip" style="font-size:26px;display:inline-block;margin:8px 0">192.168.1.5</code><br>
   Phir apna mobile number. Code computer par "login codes" wali window mein aata hai.</div>
  <div class="card"><b>Login codes</b> (yahan bhi aate hain, har 3 second):
   <div id="codes" style="margin-top:8px">Intezar…</div></div>
 </main>
 <script>
 document.getElementById('ip').textContent = location.hostname;
+// iPhone / iPad first: they cannot install the Android files.
+if (!/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) document.querySelector('main').appendChild(document.getElementById('iphone'));
 // Local test only: the server's code inbox (WIFI-START.bat). Shows codes from the last 5 minutes.
 async function codes() {
   const box = document.getElementById('codes');

@@ -20,6 +20,16 @@ Sab phones aur computer EK HI Wi-Fi par hon. Computer chalta rahe (sleep na ho).
      (khana khali aata hai; ghalat address par app saaf bata degi "server nahi mila").
    - Login code computer ki window ke ilawa phone ke download page (…:8090) par bhi neeche aata hai.
 
+   iPHONE (Safari) - wahan Android wali file nahi chalti:
+   - Safari mein kholein:  Customer:  http://192.168.1.5:8090/customer/
+                           Rider:     http://192.168.1.5:8090/rider/
+     (192.168.1.5 ki jagah woh number jo WIFI-START.bat ne dikhaya; download page par bhi button hain)
+   - Login page khul jaye to Safari ka Share button (chokor mein teer) > "Add to Home Screen" > Add.
+     Home screen ka icon seedha login kholega. Sirf :8090 wala download page home screen par NA lagayein.
+   - Server ka address likhna nahi padta, app khud le leti hai.
+   - iPhone par ghar ke Wi-Fi mein GPS nahi chalta (Safari sirf https par deta hai): customer naqshay
+     par pin lagaye. Rider web app practice GPS chalati hai; asli GPS test Android phone se.
+
 3. KAUN KYA HAI (test numbers, code "login codes" window mein aata hai)
    Customer phones:  03001111111, ya koi bhi naya number (0301..., naam aur pata form)
    Rider phone:      03003333333  (dusra rider 03007777777)
