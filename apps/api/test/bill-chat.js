@@ -1,5 +1,6 @@
 // Fast pricing + customer-edited bill + chat (text and voice) between customer and pharmacy.
 // Needs the API running with DEV_OTP_INBOX=true and DEMO_DATA=true. Usage: node test/bill-chat.js
+const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
 const { io } = require('socket.io-client');
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,7 +27,7 @@ const sendList = (token, items) => { const fd = new FormData();
   return call('POST', '/prescriptions', token, fd); };
 
 (async () => {
-  const admin = (await login('03005555555')).accessToken;
+  const admin = (await staffLogin(BASE, '03005555555')).accessToken;
   const shopPhone = '0303' + rand();
   const st = await call('POST', '/admin/stores', admin, { storeName: `Bill Test Pharmacy ${rand()}`, ownerName: 'Owner', ownerCnic: '3630212345679', licenseNo: 'DSL-B-1',
     address: 'Mumtazabad, Multan', lat: AT.lat + 0.002, lng: AT.lng, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: 'PPC-77777', ownerPhone: shopPhone });

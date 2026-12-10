@@ -86,3 +86,29 @@ Possible attacks are written to the api log as lines starting with `[SECURITY]` 
 too many wrong login codes, rate-limit hits, forged payment messages, a user reaching an area of another role).
 Search the Deploy Logs for `[SECURITY]`; once the Sentry SDK is added, alert on them there.
 Before the public launch, replace `SMS_PROVIDER=console`: with it, anyone who can read the logs can read login codes.
+
+## Staff login (admin panel)
+
+The admin panel no longer accepts an SMS code alone. Every staff member logs in with **mobile number + password +
+6-digit code from an authenticator app** (Google Authenticator / Microsoft Authenticator).
+
+- First time: on the login page choose "Pehli dafa login", enter the mobile number, the SMS code, and a new password
+  (10+ characters, not the phone number, not a common password). Then scan the QR code with the authenticator app.
+- `ADMIN_PHONE` numbers become **Owner (super_admin)**. The owner adds other staff in the **Staff** tab as
+  Admin, Office staff (`ops`) or Call center (`support`). The table "Kaun kya kar sakta hai" in that tab shows the limits.
+- Call-center sessions see phone numbers masked (`+92300****567`) and no ID documents.
+- Wrong password/code: one generic message. After `STAFF_LOCK_AFTER` wrong tries the login locks for 15 minutes,
+  doubling each time (max 24 h). Staff sessions end after `STAFF_IDLE_MIN` minutes idle and `STAFF_SESSION_MAX_HOURS` at most.
+- Lost phone or forgotten password: the owner resets the person in the Staff tab. If the owner is locked out, run on the
+  server: `node apps/api/scripts/staff-reset.js 03001234567` (then log in again with "Pehli dafa login").
+- Set `TOTP_ENC_KEY` (random, 32+ characters) on the live server and keep it: changing it makes everyone re-scan the QR.
+
+## Self-attack check
+
+`scripts/security/pentest.js` attacks a **local** copy (it refuses any other address) and prints PASS/FAIL for
+login bypass, other people's data (IDOR), role escalation, staff limits, lockout, injection, OTP guessing, price
+tampering, file uploads and headers. Run it after big changes, with the local kit up:
+
+    OWNER_PHONE=03001234567 node scripts/security/pentest.js
+
+A WARN about a forged token is expected locally (the local kit uses a known secret on purpose).
