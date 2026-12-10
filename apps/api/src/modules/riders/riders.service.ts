@@ -1,3 +1,4 @@
+import { orderTimerSql } from '../orders/timers';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 
@@ -62,7 +63,11 @@ export class RidersService {
       `SELECT o.id, o.order_number, o.status, o.payment_method, o.total_amount, o.rider_fee, o.delivery_address,
               ST_Y(o.delivery_location::geometry) AS drop_lat, ST_X(o.delivery_location::geometry) AS drop_lng,
               s.store_name, s.address AS store_address, s.phone AS store_phone,
-              ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng
+              ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
+              o.delivery_otp_attempts,
+              -- How many medicines are in the sealed pack (the rider checks the count, never opens it).
+              (SELECT COALESCE(sum(i.quantity), 0)::int FROM order_items i WHERE i.order_id = o.id) AS item_count,
+              ${orderTimerSql('o')}
        FROM orders o JOIN stores s ON s.id = o.store_id
        WHERE o.rider_id = $1 AND o.status IN ('rider_assigned','picked_up') ORDER BY o.updated_at`, [riderId]);
     return r.rows;

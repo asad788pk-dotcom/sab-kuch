@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../domain/models.dart';
 import 'rx_repository.dart';
 
@@ -9,7 +11,8 @@ class FakeRxRepository implements RxRepository {
 
   @override
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note}) async {
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     final id = 'demo-${DateTime.now().millisecondsSinceEpoch}';
     _started[id] = DateTime.now();
@@ -32,7 +35,30 @@ class FakeRxRepository implements RxRepository {
   }
 
   @override
-  Future<String> accept(String quotationId, PaymentMethod method) async {
+  Future<List<RxSummary>> mine() async => [
+        for (final e in _started.entries)
+          RxSummary.fromJson({
+            'id': e.key,
+            'status': _acceptedId != null ? 'accepted' : 'quoted',
+            'created_at': e.value.toIso8601String(),
+            'address_text': 'Gulgasht Colony',
+            'quote_count': 3,
+          }),
+      ];
+
+  @override
+  Future<List<ChatMessage>> chat(String requestId, String storeId) async => _chat;
+  final List<ChatMessage> _chat = [];
+
+  @override
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec}) async {
+    final m = ChatMessage.fromJson({'id': '${_chat.length + 1}', 'sender': 'customer', 'body': text, 'audio_sec': audioSec, 'created_at': DateTime.now().toIso8601String()});
+    _chat.add(m);
+    return m;
+  }
+
+  @override
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _acceptedId = quotationId;
     return 'demo-order';

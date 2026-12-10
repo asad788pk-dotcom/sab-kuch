@@ -26,7 +26,7 @@ export class RidersController {
   // ---- Rider app (REST fallbacks; live traffic goes over the socket) ----
   @Roles('rider') @Post('rider/online')
   online(@CurrentUser() u: AuthUser, @Body() b: { online: boolean }) {
-    return this.riders.setOnline(u.riderId!, b.online);
+    return this.riders.setOnline(u.riderId!, b?.online === true);
   }
 
   /**

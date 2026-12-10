@@ -29,7 +29,7 @@ export class AdminController {
        FROM orders WHERE city_id = $1 AND (created_at AT TIME ZONE 'Asia/Karachi')::date = ${today}`, [cityId]);
     const rx = await this.db.one(
       `SELECT count(*)::int AS rx_today,
-              count(*) FILTER (WHERE status = 'ocr_failed')::int AS ocr_failed,
+              count(*) FILTER (WHERE status = 'ocr_failed' OR ai_model = 'failed')::int AS ocr_failed,
               count(*) FILTER (WHERE ai_overall_confidence >= 0.85)::int AS ocr_confident,
               count(*) FILTER (WHERE status = 'accepted')::int AS rx_converted,
               count(*) FILTER (WHERE status = 'expired')::int AS rx_expired
@@ -52,12 +52,79 @@ export class AdminController {
   async orders(@Param('cityId', ParseIntPipe) cityId: number, @Query('status') status?: string) {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.order_flow, o.total_amount::float AS total_amount, o.payment_method,
-              o.created_at, o.delivered_at, s.store_name, ru.full_name AS rider_name, cu.phone AS customer_phone
+              o.created_at, o.delivered_at, s.store_name, ru.full_name AS rider_name, cu.phone AS customer_phone,
+              o.handover_count, o.change_status,
+              (SELECT string_agg(fs.store_name || ' (' || CASE h.reason WHEN 'timeout' THEN 'waqt khatam' ELSE 'mana kiya' END || ')', ' → ' ORDER BY h.created_at)
+               FROM order_handovers h JOIN stores fs ON fs.id = h.from_store_id WHERE h.order_id = o.id) AS handover_trail
        FROM orders o JOIN stores s ON s.id = o.store_id JOIN users cu ON cu.id = o.customer_id
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
        WHERE o.city_id = $1 AND ($2::order_status IS NULL OR o.status = $2::order_status)
        ORDER BY o.created_at DESC LIMIT 100`, [cityId, status || null]);
     return r.rows;
+  }
+
+  /**
+   * Prescriptions (nuskhay) of the last 2 days, before and after they become orders:
+   * status, how many pharmacies got it, prices sent, and the order if one was placed.
+   */
+  @Roles('admin') @Get('cities/:cityId/prescriptions')
+  async prescriptions(@Param('cityId', ParseIntPipe) cityId: number) {
+    const r = await this.db.query(
+      `SELECT r.id, r.status, r.kind, r.created_at, r.expires_at, r.delivery_address, r.broadcast_radius_m,
+              cu.full_name AS customer_name, cu.phone AS customer_phone,
+              jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS lines,
+              (SELECT count(*) FROM prescription_broadcasts b WHERE b.request_id = r.id)::int AS sent_to,
+              (SELECT string_agg(s.store_name, ', ' ORDER BY b.distance_m) FROM prescription_broadcasts b JOIN stores s ON s.id = b.store_id
+                 WHERE b.request_id = r.id) AS sent_to_names,
+              (SELECT count(*) FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted'))::int AS quotes,
+              o.order_number
+       FROM prescription_requests r JOIN users cu ON cu.id = r.customer_id
+       LEFT JOIN quotations aq ON aq.id = r.accepted_quotation_id
+       LEFT JOIN orders o ON o.quotation_id = aq.id
+       WHERE r.city_id = $1 AND r.created_at > NOW() - INTERVAL '2 days'
+       ORDER BY r.created_at DESC LIMIT 100`, [cityId]);
+    return r.rows;
+  }
+
+  /**
+   * "Yeh nuskha kis pharmacy ko gaya, aur kis ko kyun nahi?" Every store of the city with its distance
+   * to the customer and the first reason it did not get the prescription.
+   */
+  @Roles('admin') @Get('prescriptions/:id/reach')
+  async reach(@Param('id', ParseUUIDPipe) id: string) {
+    const r = await this.db.one(
+      `SELECT id, city_id, status, expires_at, broadcast_radius_m, (status IN ('broadcasted','quoted') AND expires_at > NOW()) AS live
+       FROM prescription_requests WHERE id = $1`, [id]);
+    if (!r) return { stores: [] };
+    const s = await this.db.query(
+      `SELECT s.id, s.store_name, v.slug AS vertical, s.kyc_status, s.is_verified, s.is_open, s.service_radius_m,
+              ST_Distance(s.location, r.delivery_location)::int AS distance_m,
+              LEAST(r.broadcast_radius_m, s.service_radius_m) AS reach_m,
+              COALESCE(cv.is_active, FALSE) AND v.is_active AS vertical_on,
+              b.store_id IS NOT NULL AS got, b.seen_at, b.declined_at,
+              q.status AS quote_status, q.total_amount::float AS quote_total
+       FROM prescription_requests r
+       JOIN stores s ON s.city_id = r.city_id
+       JOIN verticals v ON v.id = s.vertical_id
+       LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
+       LEFT JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = s.id
+       LEFT JOIN quotations q ON q.request_id = r.id AND q.store_id = s.id
+       WHERE r.id = $1
+       ORDER BY (b.store_id IS NOT NULL) DESC, (v.slug = 'pharmacy') DESC, ST_Distance(s.location, r.delivery_location)`, [id]);
+    const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+    const stores = s.rows.map((x) => {
+      let reason: string;
+      if (x.got) reason = x.quote_status ? `Qeemat bheji (Rs ${x.quote_total})` : x.declined_at ? 'Mil gaya, pharmacy ne mana kiya' : 'Mil gaya, qeemat ka intezar';
+      else if (x.vertical !== 'pharmacy') reason = `Pharmacy nahi (category: ${x.vertical})`;
+      else if (!x.is_verified) reason = `Approve nahi hui (${x.kyc_status})`;
+      else if (!x.vertical_on) reason = 'Is shehar mein dawai ka khaana band hai';
+      else if (!x.is_open) reason = 'Dukaan band hai ("Dukaan kholein" nahi dabaya)';
+      else if (x.distance_m > x.reach_m) reason = `Door hai: customer ${km(x.distance_m)} par, dukaan sirf ${km(x.reach_m)} tak deliver karti hai`;
+      else if (r.live) reason = 'Ab pohanch jayega (20 second mein)';
+      else reason = 'Nuskha band ho chuka tha';
+      return { ...x, reason };
+    });
+    return { request: r, stores };
   }
 
   @Roles('admin') @Get('cities/:cityId/riders')
@@ -66,6 +133,7 @@ export class AdminController {
       `SELECT r.id, u.full_name, u.phone, r.rider_type, r.vehicle_type, r.is_verified, r.is_online, r.is_busy,
               r.cash_in_hand::float AS cash_in_hand, r.cod_limit::float AS cod_limit, r.rating_avg::float AS rating_avg,
               r.location_updated_at,
+              ST_Y(r.current_location::geometry) AS lat, ST_X(r.current_location::geometry) AS lng,
               (SELECT count(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered'
                  AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date = (NOW() AT TIME ZONE 'Asia/Karachi')::date)::int AS delivered_today
        FROM riders r JOIN users u ON u.id = r.user_id WHERE r.city_id = $1
@@ -123,7 +191,7 @@ export class AdminController {
     return this.db.tx(async (c) => {
       // An unverified rider must also go offline so dispatch stops offering them jobs.
       const extra = table === 'riders' ? `, is_online = is_online AND $2` : '';
-      const after = await this.db.one(`UPDATE ${table} SET is_verified = $2${extra} WHERE id = $1 RETURNING id, is_verified`, [id, isVerified], c);
+      const after = await this.db.one(`UPDATE ${table} SET is_verified = $2, kyc_status = CASE WHEN $2 THEN 'approved' ELSE kyc_status END${extra} WHERE id = $1 RETURNING id, is_verified`, [id, isVerified], c);
       await this.db.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1, $2, $3, $4, $5, $6)`,
         [u.sub, `${entity}.verify`, entity, id, { is_verified: !isVerified }, after], c);

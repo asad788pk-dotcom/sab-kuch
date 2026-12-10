@@ -1,9 +1,19 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes, randomInt } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
+import { securityEvent } from '../../common/security/security-log';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthUser } from '../../common/auth/auth.types';
+
+/** 429 with a message people can act on: how long to wait, in Roman Urdu. */
+function tooMany(waitSec: number) {
+  const sec = Math.max(1, waitSec);
+  const human = sec < 90 ? `${sec} second` : sec < 5400 ? `${Math.ceil(sec / 60)} minute` : `${Math.ceil(sec / 3600)} ghante`;
+  return new HttpException(
+    { statusCode: 429, message: `Naya code ${human} baad maang sakte hain.`, retryAfterSec: sec },
+    HttpStatus.TOO_MANY_REQUESTS);
+}
 
 const hash = (s: string) => createHash('sha256').update(s + env.OTP_PEPPER).digest('hex');
 
@@ -12,7 +22,7 @@ export function normalisePkPhone(input: string): string {
   const d = input.replace(/\D/g, '');
   if (/^03\d{9}$/.test(d)) return '+92' + d.slice(1);
   if (/^923\d{9}$/.test(d)) return '+' + d;
-  throw new BadRequestException('Invalid Pakistani mobile number');
+  throw new BadRequestException('Mobile number theek nahi. 03xx xxxxxxx likhein.');
 }
 
 @Injectable()
@@ -20,39 +30,81 @@ export class AuthService {
   private log = new Logger(AuthService.name);
   constructor(private db: DatabaseService, private jwt: JwtService) {}
 
-  /** POST /auth/otp/request : 6-digit login OTP by SMS, 3 per 10 minutes per phone. */
-  async requestOtp(rawPhone: string) {
+  /** Codes shown on the local-test inbox page (DEV_OTP_INBOX only). Newest last. */
+  readonly devInbox: { phone: string; code: string; at: string }[] = [];
+
+  /**
+   * POST /auth/otp/request : 6-digit login code by SMS.
+   * Limits (env, live defaults): one code per phone every 60 s; 5 per phone per hour, counted since the
+   * last successful login; 15 per phone per day; 100 per network address per hour.
+   * A refusal says in plain words how long to wait (retryAfterSec + Retry-After header).
+   */
+  async requestOtp(rawPhone: string, ip?: string) {
     const phone = normalisePkPhone(rawPhone);
-    const recent = await this.db.one<{ n: number }>(
-      `SELECT count(*)::int AS n FROM otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '10 minutes'`, [phone]);
-    if ((recent?.n ?? 0) >= 3) throw new HttpException('Too many OTP requests, try later', HttpStatus.TOO_MANY_REQUESTS);
+    const s = await this.db.one<{ last_at: Date | null; hour_n: number; hour_oldest: Date | null; day_n: number; day_oldest: Date | null }>(
+      `WITH last_login AS (SELECT max(consumed_at) AS t FROM otp_codes WHERE phone = $1)
+       SELECT max(created_at) AS last_at,
+              count(*) FILTER (WHERE created_at > GREATEST(NOW() - INTERVAL '1 hour', COALESCE((SELECT t FROM last_login), '-infinity')))::int AS hour_n,
+              min(created_at) FILTER (WHERE created_at > GREATEST(NOW() - INTERVAL '1 hour', COALESCE((SELECT t FROM last_login), '-infinity'))) AS hour_oldest,
+              count(*)::int AS day_n, min(created_at) AS day_oldest
+       FROM otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [phone]);
+    const now = Date.now();
+    const since = (d: Date | null) => (d ? (now - new Date(d).getTime()) / 1000 : Infinity);
+    if (s && since(s.last_at) < env.OTP_RESEND_COOLDOWN_SEC) {
+      throw tooMany(Math.ceil(env.OTP_RESEND_COOLDOWN_SEC - since(s.last_at)));
+    }
+    if (s && s.hour_n >= env.OTP_MAX_PER_PHONE_HOUR) throw tooMany(Math.ceil(3600 - since(s.hour_oldest)));
+    if (s && s.day_n >= env.OTP_MAX_PER_PHONE_DAY) throw tooMany(Math.ceil(86400 - since(s.day_oldest)));
+    if (ip) {
+      const byIp = await this.db.one<{ n: number; oldest: Date | null }>(
+        `SELECT count(*)::int AS n, min(created_at) AS oldest FROM otp_codes
+         WHERE request_ip = $1::inet AND created_at > NOW() - INTERVAL '1 hour'`, [ip]);
+      if (byIp && byIp.n >= env.OTP_MAX_PER_IP_HOUR) throw tooMany(Math.ceil(3600 - since(byIp.oldest)));
+    }
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.db.query(
-      `INSERT INTO otp_codes (phone, code_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
-      [phone, hash(code)]);
+      `INSERT INTO otp_codes (phone, code_hash, expires_at, request_ip) VALUES ($1, $2, NOW() + INTERVAL '5 minutes', $3::inet)`,
+      [phone, hash(code), ip ?? null]);
+    if (env.DEV_OTP_INBOX) {
+      this.devInbox.push({ phone, code, at: new Date().toISOString() });
+      if (this.devInbox.length > 50) this.devInbox.shift();
+    }
     await this.sendSms(phone, `Your SAB KUCH code is ${code}. Valid for 5 minutes.`);
-    return { phone, expiresInSec: 300 };
+    return { phone, expiresInSec: 300, resendAfterSec: env.OTP_RESEND_COOLDOWN_SEC };
   }
 
   /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
-  async verifyOtp(rawPhone: string, code: string, deviceId?: string) {
+  async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
     const phone = normalisePkPhone(rawPhone);
-    const otp = await this.db.one(
-      `SELECT * FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
-       ORDER BY created_at DESC LIMIT 1`, [phone]);
-    if (!otp || otp.attempts >= otp.max_attempts) throw new UnauthorizedException('OTP expired');
-    if (otp.code_hash !== hash(code)) {
-      await this.db.query(`UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1`, [otp.id]);
-      throw new UnauthorizedException('Wrong OTP');
+    // Count the try and check the limit in ONE statement. Reading the count first and adding to it later
+    // let hundreds of guesses sent at the same moment all pass the "5 tries" check (found in the audit).
+    const otp = await this.db.one<{ id: string; code_hash: string; attempts: number; max_attempts: number }>(
+      `UPDATE otp_codes SET attempts = attempts + 1
+       WHERE id = (SELECT id FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
+                   ORDER BY created_at DESC LIMIT 1)
+         AND attempts < max_attempts
+       RETURNING id, code_hash, attempts, max_attempts`, [phone]);
+    if (!otp) {
+      securityEvent('otp.locked_or_expired', ip, `phone ${phone.slice(0, 6)}***`);
+      throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
     }
-    await this.db.query(`UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1`, [otp.id]);
+    const want = Buffer.from(otp.code_hash);
+    const got = Buffer.from(hash(code));
+    if (want.length !== got.length || !timingSafeEqual(want, got)) {
+      if (otp.attempts >= otp.max_attempts) securityEvent('otp.max_wrong_codes', ip, `phone ${phone.slice(0, 6)}***`);
+      throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
+    }
+    // Only one request can use a code, even if two arrive together.
+    const used = await this.db.one(
+      `UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [otp.id]);
+    if (!used) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
 
     const user = await this.db.one(
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())
        ON CONFLICT (phone) DO UPDATE SET is_phone_verified = TRUE, last_login_at = NOW()
        RETURNING id, role, city_id, is_active`, [phone]);
-    if (!user.is_active) throw new UnauthorizedException('Account disabled');
+    if (!user.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     return this.issueTokens(user.id, deviceId);
   }
 
@@ -66,12 +118,15 @@ export class AuthService {
     return { accessToken, refreshToken, user: claims };
   }
 
-  async refresh(refreshToken: string) {
+  async refresh(refreshToken: unknown, ip?: string) {
+    if (typeof refreshToken !== 'string' || refreshToken.length < 20 || refreshToken.length > 200) throw new UnauthorizedException();
     const row = await this.db.one(
       `UPDATE refresh_tokens SET revoked_at = NOW()
        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW() RETURNING user_id, device_id`,
       [hash(refreshToken)]);
-    if (!row) throw new UnauthorizedException();
+    if (!row) { securityEvent('auth.bad_refresh_token', ip); throw new UnauthorizedException(); }
+    const active = await this.db.one(`SELECT is_active FROM users WHERE id = $1`, [row.user_id]);
+    if (!active?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     return this.issueTokens(row.user_id, row.device_id); // rotate
   }
 
@@ -86,7 +141,7 @@ export class AuthService {
       sub: u.id,
       role: u.role,
       cityId: u.city_id ?? undefined,
-      storeIds: staff.rows.map((r) => r.store_id),
+      storeIds: [...new Set(staff.rows.map((r) => r.store_id as string))],
       pharmacistStoreIds: staff.rows.filter((r) => r.role === 'pharmacist').map((r) => r.store_id),
       riderId: rider?.id,
     };
@@ -94,6 +149,11 @@ export class AuthService {
 
   private async sendSms(phone: string, text: string) {
     // Plug a local SMS gateway here (e.g. a Pakistani SMS aggregator or WhatsApp Business API).
-    if (env.NODE_ENV !== 'production') this.log.log(`[SMS to ${phone}] ${text}`);
+    if (env.SMS_PROVIDER === 'console') {
+      // Pilot mode: the code appears in the server log so the team can read it from the host dashboard.
+      this.log.log(`[SMS to ${phone}] ${text}`);
+      return;
+    }
+    this.log.warn(`SMS_PROVIDER=${env.SMS_PROVIDER} is not wired yet; OTP for ${phone.slice(0, 6)}*** was not sent`);
   }
 }

@@ -1,0 +1,44 @@
+import type { NextFunction, Request, Response } from 'express';
+import { securityEvent } from './security-log';
+
+type Mw = (req: Request, res: Response, next: NextFunction) => void;
+
+/**
+ * Requests per network address in a fixed time window, kept in memory (one API instance).
+ * With several instances, move the counters to Redis.
+ */
+export function rateLimit(o: { name: string; max: number; windowSec: number; match?: (req: Request) => boolean }): Mw {
+  const hits = new Map<string, { n: number; reset: number }>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
+  }, 60_000).unref();
+  return (req, res, next) => {
+    if (o.match && !o.match(req)) return next();
+    const ip = req.ip ?? 'unknown';
+    const now = Date.now();
+    let h = hits.get(ip);
+    if (!h || h.reset <= now) { h = { n: 0, reset: now + o.windowSec * 1000 }; hits.set(ip, h); }
+    h.n++;
+    if (h.n > o.max) {
+      const wait = Math.ceil((h.reset - now) / 1000);
+      securityEvent(`rate_limited.${o.name}`, ip, req.path.slice(0, 60));
+      res.setHeader('Retry-After', String(wait));
+      res.status(429).json({ statusCode: 429, message: `Bohat zyada koshishen. ${wait} second baad dobara karein.`, retryAfterSec: wait });
+      return;
+    }
+    next();
+  };
+}
+
+/** Safe defaults for an API that only returns JSON and signed files (what helmet would set). */
+export const securityHeaders: Mw = (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); // panels on other ports show Rx photos
+  // JSON answers never need scripts; signed files (photos, PDFs, voice) are left to the browser's viewer.
+  if (!req.path.startsWith('/v1/files/')) res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  next();
+};

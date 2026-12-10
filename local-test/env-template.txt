@@ -1,0 +1,8 @@
+# SAB KUCH local test settings. Yeh file sirf aap ke computer par rehti hai; kisi ko na bhejein.
+# Apni Gemini key "=" ke baad paste karein (koi space nahi):
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.8-flash
+# Apna mobile number (03001234567 jaisa): is se admin panel mein login hoga.
+ADMIN_PHONE=
+# Test pharmacy, rider aur dukaan khud ban jayein (true rehne dein)
+DEMO_DATA=true

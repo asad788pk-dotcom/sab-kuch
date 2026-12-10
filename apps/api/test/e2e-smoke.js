@@ -39,6 +39,9 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
   try { await call('PUT', `/carts/${G}/items`, cust, { variantId: kg.id, quantity: 3 });
         await call('POST', '/orders/checkout', cust, { storeId: G, addressText: 'x house', lat: 30.199, lng: 71.47, paymentMethod: 'COD' }); }
   catch (e) { console.log('second checkout (only 2 kg left):', e.message.includes('OUT_OF_STOCK') ? 'OUT_OF_STOCK as expected' : e.message); }
+  // Rider starts a shift near the shop (dispatch only offers riders with fresh GPS)
+  await call('POST', '/rider/online', rider, { online: true });
+  await call('POST', '/rider/location', rider, { points: [{ lat: 30.2, lng: 71.47 }] });
   await call('POST', `/orders/${order.id}/accept`, grocer);
   await call('POST', `/orders/${order.id}/ready`, grocer);
   await sleep(500);
@@ -47,7 +50,7 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
   await call('POST', `/rider/offers/${offer[2].offerId}/respond`, rider, { accept: true });
   await call('POST', `/rider/orders/${order.id}/picked-up`, rider);
   const otp = (await call('GET', '/orders/mine', cust)).find((o) => o.id === order.id).delivery_otp;
-  try { await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp: otp === '0000' ? '1111' : '0000' }); } catch (e) { console.log('wrong OTP rejected:', e.message.includes('Wrong OTP')); }
+  try { await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp: otp === '0000' ? '1111' : '0000' }); } catch (e) { console.log('wrong OTP rejected:', e.message.includes('Code ghalat')); }
   console.log('deliver with customer OTP', otp, '->', (await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp })).ok);
   console.log('rider wallet:', JSON.stringify(await call('GET', '/rider/wallet', rider).then((w) => ({ cash_in_hand: w.cash_in_hand, balance: w.balance }))));
   console.log('store wallet balance:', (await call('GET', `/stores/${G}/wallet`, grocer)).balance);
@@ -126,5 +129,14 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
   const live = ev.filter((e) => e[0] === 'customer' && e[1] === 'order.rider_location' && e[2].orderId === acc.orderId).pop();
   console.log('background GPS batch:', batch.accepted, 'points kept (1 stale dropped), order', batch.orderId === acc.orderId, '| customer saw latest point:', live?.[2].lat === 30.2006);
   try { await call('POST', '/rider/location', rider, { points: [] }); } catch (e) { console.log('empty batch rejected:', e.message.includes('400')); }
+
+  console.log('--- OTP LIMITS (run with live defaults: 60 s resend wait)');
+  const r1 = await fetch(B + '/auth/otp/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '03009990001' }) });
+  console.log('first code:', r1.status, 'resendAfterSec', (await r1.json()).resendAfterSec);
+  const r2 = await fetch(B + '/auth/otp/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '03009990001' }) });
+  const b2 = await r2.json();
+  console.log('second code at once:', r2.status, 'Retry-After', r2.headers.get('retry-after'), '|', b2.message);
+  const other = await fetch(B + '/auth/otp/request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '03009990002' }) });
+  console.log('another phone not blocked:', other.status);
   sockets.forEach((s) => s.close()); process.exit(0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

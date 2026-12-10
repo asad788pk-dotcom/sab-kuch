@@ -3,13 +3,16 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PUBLIC_KEY, ROLES_KEY } from './decorators';
 import type { AuthUser, Role } from './auth.types';
+import { DatabaseService } from '../../database/database.service';
+import { securityEvent } from '../security/security-log';
+import { isUserActive } from './active-users';
 
 /** Global guard: JWT bearer auth + @Roles() check. Use @Public() to opt out. */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private reflector: Reflector, private jwt: JwtService) {}
+  constructor(private reflector: Reflector, private jwt: JwtService, private db: DatabaseService) {}
 
-  canActivate(ctx: ExecutionContext): boolean {
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
 
@@ -17,12 +20,19 @@ export class AuthGuard implements CanActivate {
     const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
     if (!token) throw new UnauthorizedException();
     try {
-      req.user = this.jwt.verify<AuthUser>(token);
-    } catch {
+      req.user = this.jwt.verify<AuthUser>(token, { algorithms: ['HS256'] });
+    } catch (e) {
+      // An expired token is normal (apps renew it); a token with a bad signature is someone trying to fake one.
+      if ((e as Error)?.name !== 'TokenExpiredError') securityEvent('auth.bad_token', req.ip, (e as Error)?.message?.slice(0, 40));
       throw new UnauthorizedException();
     }
+    if (!(await isUserActive(this.db, req.user.sub))) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
-    if (roles?.length && !roles.includes(req.user.role) && req.user.role !== 'super_admin') {
+    // Anyone signed in may also shop with the customer app (a rider or pharmacist ordering medicine,
+    // the owner testing with their own number).
+    const adminAsCustomer = !!roles?.includes('customer');
+    if (roles?.length && !roles.includes(req.user.role) && req.user.role !== 'super_admin' && !adminAsCustomer) {
+      securityEvent('auth.wrong_role', req.ip, `${req.user.role} -> ${req.method} ${String(req.route?.path ?? req.path).slice(0, 60)}`);
       throw new ForbiddenException();
     }
     return true;

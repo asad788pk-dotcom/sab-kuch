@@ -133,20 +133,29 @@ class FakeRiderRepository implements RiderRepository {
       'id': 'order-$n', 'order_number': 'SK-229$n', 'status': 'rider_assigned', 'payment_method': 'COD', 'total_amount': 1266,
       'rider_fee': 112, 'delivery_address': 'House 12, Street 4, Gulgasht Colony, Multan', 'drop_lat': _drop.latitude, 'drop_lng': _drop.longitude,
       'store_name': 'Ali Medical Store', 'store_address': 'Nishtar Road, Multan', 'store_phone': '0300 1112233',
-      'store_lat': _store.latitude, 'store_lng': _store.longitude,
+      'store_lat': _store.latitude, 'store_lng': _store.longitude, 'item_count': 3, 'delivery_otp_attempts': 0,
+      'timer_started_at': DateTime.now().toIso8601String(), 'timer_due_at': DateTime.now().add(const Duration(minutes: 10)).toIso8601String(),
     };
   }
 
   @override
   Future<void> pickedUp(String orderId) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    _jobs[orderId]!['status'] = 'picked_up';
+    _jobs[orderId]!
+      ..['status'] = 'picked_up'
+      ..['timer_started_at'] = DateTime.now().toIso8601String()
+      ..['timer_due_at'] = DateTime.now().add(const Duration(minutes: 12)).toIso8601String();
   }
 
   @override
   Future<void> deliver(String orderId, String otp) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (otp != '4817') throw Exception('Ghalat OTP. Customer se dobara poochein.');
+    if (otp != '4817') {
+      final j = _jobs[orderId]!;
+      final tries = ((j['delivery_otp_attempts'] as int?) ?? 0) + 1;
+      j['delivery_otp_attempts'] = tries;
+      throw Exception(tries >= 5 ? 'Bohat dafa ghalat code. Support se rabta karein.' : 'Ghalat code. ${5 - tries} koshishein baqi.');
+    }
     final j = _jobs.remove(orderId)!;
     _cash += (j['total_amount'] as num).toDouble();
     _earned += (j['rider_fee'] as num).toDouble();

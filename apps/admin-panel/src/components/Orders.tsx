@@ -43,7 +43,11 @@ export function Orders({ city }: { city: number }) {
               <tr key={r.id}>
                 <td className={`${td} font-semibold`}>{r.order_number}</td>
                 <td className={`${td} whitespace-nowrap`}>{time(r.created_at)}</td>
-                <td className={td}>{r.store_name}</td>
+                <td className={td}>
+                  {r.store_name}
+                  {r.handover_trail && <div className="text-xs text-amber-700">Pharmacy badli: {r.handover_trail} → {r.store_name}</div>}
+                  {r.change_status === 'pending' && <div className="text-xs text-sky-700">Bill tabdeeli: customer ki manzoori ka intezar</div>}
+                </td>
                 <td className={td}>{r.rider_name ?? '—'}</td>
                 <td className={`${td} whitespace-nowrap`}>{r.customer_phone}</td>
                 <td className={td}>{r.payment_method}</td>

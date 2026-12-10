@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -15,14 +16,24 @@ class RxPhoto {
 
 abstract class RxRepository {
   /// POST /prescriptions (multipart). Returns the new request id.
+  /// [kind] prescription / medicine_photo need photos; medicine_list needs [items].
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note});
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []});
 
   /// GET /prescriptions/:id with AI result and any pharmacy quotations.
   Future<RxRequest> get(String id);
 
+  /// GET /prescriptions: the last 7 days, newest first.
+  Future<List<RxSummary>> mine();
+
   /// POST /quotations/:id/accept. Returns the new order's id.
-  Future<String> accept(String quotationId, PaymentMethod method);
+  /// [quantities]: the customer's changes to the bill (line id -> quantity, 0 = remove).
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}});
+
+  /// Chat with one pharmacy about this prescription.
+  Future<List<ChatMessage>> chat(String requestId, String storeId);
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec});
 }
 
 class ApiRxRepository implements RxRepository {
@@ -31,8 +42,11 @@ class ApiRxRepository implements RxRepository {
 
   @override
   Future<String> upload(List<RxPhoto> photos,
-      {required double lat, required double lng, required String addressText, String? note}) async {
+      {required double lat, required double lng, required String addressText, String? note,
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const []}) async {
     final form = FormData.fromMap({
+      'kind': kind.api,
+      if (items.isNotEmpty) 'items': jsonEncode([for (final i in items) i.toJson()]),
       'lat': '$lat',
       'lng': '$lng',
       'addressText': addressText,
@@ -53,8 +67,36 @@ class ApiRxRepository implements RxRepository {
   }
 
   @override
-  Future<String> accept(String quotationId, PaymentMethod method) async {
-    final r = await _api.dio.post('/quotations/$quotationId/accept', data: {'paymentMethod': method.api});
+  Future<List<RxSummary>> mine() async {
+    final r = await _api.dio.get('/prescriptions');
+    return [for (final x in r.data as List) RxSummary.fromJson(Map<String, dynamic>.from(x as Map))];
+  }
+
+  @override
+  Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}}) async {
+    final r = await _api.dio.post('/quotations/$quotationId/accept', data: {
+      'paymentMethod': method.api,
+      if (quantities.isNotEmpty) 'items': [for (final e in quantities.entries) {'id': e.key, 'quantity': e.value}],
+    });
     return (r.data as Map)['orderId'] as String;
+  }
+
+  @override
+  Future<List<ChatMessage>> chat(String requestId, String storeId) async {
+    final r = await _api.dio.get('/prescriptions/$requestId/chat/$storeId');
+    return [for (final x in r.data as List) ChatMessage.fromJson(Map<String, dynamic>.from(x as Map))];
+  }
+
+  @override
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec}) async {
+    final form = FormData.fromMap({
+      if (text != null && text.isNotEmpty) 'body': text,
+      if (audio != null) ...{
+        'audioSec': '${audioSec ?? 0}',
+        'audio': MultipartFile.fromBytes(audio, filename: audioMime == 'audio/webm' ? 'voice.webm' : 'voice.m4a', contentType: DioMediaType.parse(audioMime ?? 'audio/mp4')),
+      },
+    });
+    final r = await _api.dio.post('/prescriptions/$requestId/chat/$storeId', data: form);
+    return ChatMessage.fromJson(Map<String, dynamic>.from(r.data as Map));
   }
 }

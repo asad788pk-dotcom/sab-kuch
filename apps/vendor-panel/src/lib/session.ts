@@ -6,6 +6,7 @@ export interface Session {
   storeId: string;        // the pharmacy this person is working for
   isPharmacist: boolean;  // only registered pharmacists can send a quotation
   phone: string;
+  refreshToken?: string;
 }
 
 const KEY = 'sab_vendor_session';

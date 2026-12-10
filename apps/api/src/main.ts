@@ -3,7 +3,8 @@ import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ZodError } from 'zod';
 import { AppModule } from './app.module';
-import { env } from './config/env';
+import { corsOrigins, env } from './config/env';
+import { rateLimit, securityHeaders } from './common/security/http-guards';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
 
@@ -16,11 +17,26 @@ class ZodFilter implements ExceptionFilter {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { cors: true });
+  const origins = corsOrigins;
+  const app = await NestFactory.create(AppModule, { cors: origins.length ? { origin: origins, credentials: true } : true });
+  if (!origins.length && env.NODE_ENV === 'production' && !env.DEV_OTP_INBOX) {
+    console.warn('[SECURITY] CORS_ORIGINS is empty: any website may call this API. Set it to the panel addresses.');
+  }
+  const http = app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void; disable(k: string): void };
+  // Only behind a real proxy (Railway: TRUST_PROXY=1) take the client address from X-Forwarded-For.
+  // Trusting it without a proxy let anyone fake their address and dodge the per-address limits.
+  http.set('trust proxy', env.TRUST_PROXY || false);
+  http.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(rateLimit({ name: 'all', max: env.RATE_LIMIT_PER_MIN, windowSec: 60 }));
+  app.use(rateLimit({
+    name: 'otp_verify', max: env.OTP_VERIFY_PER_IP_10MIN, windowSec: 600,
+    match: (r) => r.method === 'POST' && r.path === '/v1/auth/otp/verify',
+  }));
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();
-  await app.listen(env.PORT);
+  await app.listen(env.PORT, '0.0.0.0');
 
   // Hand the socket server to the typed emitter used by domain services.
   // For >1 API instance add @socket.io/redis-adapter to the gateway server here.

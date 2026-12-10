@@ -1,37 +1,50 @@
 import 'package:latlong2/latlong.dart';
 
-double _num(Object? v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
-LatLng? _pt(Object? lat, Object? lng) => lat == null || lng == null ? null : LatLng(_num(lat), _num(lng));
+double _num(Object? v) =>
+    v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
+LatLng? _pt(Object? lat, Object? lng) =>
+    lat == null || lng == null ? null : LatLng(_num(lat), _num(lng));
 
 /// Server order statuses, in the order a delivery normally moves through them.
 enum OrderStatus {
   pendingPayment('pending_payment', 'Payment ka intezar'),
-  placed('placed', 'Order mil gaya'),
+  placed('placed', 'Order process mein hai'),
   accepted('accepted', 'Pharmacy pack kar rahi hai'),
   readyForPickup('ready_for_pickup', 'Pack ho gaya, rider dhoonda ja raha hai'),
   riderAssigned('rider_assigned', 'Rider pharmacy ja raha hai'),
   pickedUp('picked_up', 'Rider raastay mein hai'),
   delivered('delivered', 'Pohanch gaya'),
   cancelled('cancelled', 'Cancel ho gaya'),
-  rejected('rejected', 'Pharmacy ne mana kar diya'),
+  rejected('rejected', 'Maazrat, dawai nahi mil saki'),
   returned('returned', 'Wapas chala gaya');
 
   const OrderStatus(this.api, this.label);
   final String api, label;
 
-  static OrderStatus parse(String s) => values.firstWhere((v) => v.api == s, orElse: () => placed);
+  static OrderStatus parse(String s) =>
+      values.firstWhere((v) => v.api == s, orElse: () => placed);
 
   bool get isClosed => index >= delivered.index;
-  bool get showsOtp => this == riderAssigned || this == pickedUp || this == readyForPickup;
+  bool get showsOtp =>
+      this == riderAssigned || this == pickedUp || this == readyForPickup;
 
   /// The happy path shown as a step list.
-  static const journey = [placed, accepted, readyForPickup, riderAssigned, pickedUp, delivered];
+  static const journey = [
+    placed,
+    accepted,
+    readyForPickup,
+    riderAssigned,
+    pickedUp,
+    delivered
+  ];
 }
 
 class OrderItem {
   OrderItem.fromJson(Map<String, dynamic> j)
       : name = '${j['product_name']} ${j['variant_label'] ?? ''}'.trim(),
-        quantity = (j['quantity'] as num?)?.toInt() ?? int.tryParse('${j['quantity']}') ?? 1,
+        quantity = (j['quantity'] as num?)?.toInt() ??
+            int.tryParse('${j['quantity']}') ??
+            1,
         lineTotal = _num(j['line_total']);
   final String name;
   final int quantity;
@@ -56,7 +69,18 @@ class OrderDetail {
         drop = _pt(j['drop_lat'], j['drop_lng']),
         store = _pt(j['store_lat'], j['store_lng']),
         rider = _pt(j['rider_lat'], j['rider_lng']),
-        items = [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))];
+        timerLabel = j['timer_label'] as String?,
+        timerStart = DateTime.tryParse('${j['timer_started_at']}')?.toLocal(),
+        timerDue = DateTime.tryParse('${j['timer_due_at']}')?.toLocal(),
+        cancelReason = j['cancel_reason'] as String?,
+        pendingChange = j['pending_change'] is Map
+            ? BillChange.fromJson(
+                Map<String, dynamic>.from(j['pending_change'] as Map))
+            : null,
+        items = [
+          for (final i in (j['items'] as List? ?? const []))
+            OrderItem.fromJson(Map<String, dynamic>.from(i as Map))
+        ];
 
   final String id, number, paymentMethod, storeName, address;
   final OrderStatus status;
@@ -64,6 +88,14 @@ class OrderDetail {
   final String? otp, storePhone, riderName, riderPhone, riderVehicle;
   final LatLng? drop, store, rider;
   final List<OrderItem> items;
+  final String? cancelReason;
+
+  /// The pharmacy changed the bill (medicine not in stock, substitute): the customer approves or declines.
+  final BillChange? pendingChange;
+
+  /// Live countdown for the current step (pharmacy accepts / packs, rider comes / delivers).
+  final String? timerLabel;
+  final DateTime? timerStart, timerDue;
 }
 
 class OrderSummary {
@@ -73,9 +105,50 @@ class OrderSummary {
         status = OrderStatus.parse(j['status'] as String),
         total = _num(j['total_amount']),
         storeName = j['store_name'] as String? ?? '',
+        changePending = j['change_status'] == 'pending',
         createdAt = DateTime.tryParse('${j['created_at']}')?.toLocal();
   final String id, number, storeName;
   final OrderStatus status;
   final double total;
+  final bool changePending;
   final DateTime? createdAt;
+}
+
+/// One line of a bill (before or after a pharmacy's change).
+class BillLine {
+  BillLine.fromJson(Map<String, dynamic> j)
+      : name = '${j['product_name']} ${j['variant_label'] ?? ''}'.trim(),
+        quantity = (j['quantity'] as num?)?.toInt() ??
+            int.tryParse('${j['quantity']}') ??
+            1,
+        unitPrice = _num(j['unit_price']),
+        note = (j['note'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : (j['note'] as String).trim();
+  final String name;
+  final int quantity;
+  final double unitPrice;
+  final String? note;
+  double get total => unitPrice * quantity;
+}
+
+/// A change the pharmacy asks the customer to approve.
+class BillChange {
+  BillChange.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        note = j['note'] as String?,
+        oldTotal = _num(j['old_total']),
+        newTotal = _num(j['new_total']),
+        oldItems = [
+          for (final i in (j['old_items'] as List? ?? const []))
+            BillLine.fromJson(Map<String, dynamic>.from(i as Map))
+        ],
+        newItems = [
+          for (final i in (j['new_items'] as List? ?? const []))
+            BillLine.fromJson(Map<String, dynamic>.from(i as Map))
+        ];
+  final String id;
+  final String? note;
+  final double oldTotal, newTotal;
+  final List<BillLine> oldItems, newItems;
 }

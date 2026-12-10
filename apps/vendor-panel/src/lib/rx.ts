@@ -3,9 +3,12 @@ import { api, DEMO } from './api';
 import * as demo from './demo-data';
 
 /** Row of GET /pharmacy/:storeId/rx-requests */
+export type RxKind = 'prescription' | 'medicine_list' | 'medicine_photo';
+
 export interface InboxRow {
   id: string;
   status: string;
+  kind?: RxKind;
   ai_flags: string[] | null;
   ai_overall_confidence: string | number | null;
   expires_at: string;
@@ -14,6 +17,14 @@ export interface InboxRow {
   my_quotation_id: string | null;
   my_quotation_status: string | null;
   ai_line_count: number;
+  /** The AI is still reading the photo (lines arrive in a few seconds). */
+  ai_reading?: boolean;
+  ai_error?: string | null;
+  /** Timers: press "Qubool karein" before accept_by, then send prices before quote_by. */
+  notified_at?: string;
+  accepted_at?: string | null;
+  accept_by: string;
+  quote_by?: string | null;
 }
 
 export interface CatalogSuggestion {
@@ -29,6 +40,8 @@ export interface CatalogSuggestion {
 export interface RxDetail {
   id: string;
   status: string;
+  kind?: RxKind;
+  customer_items?: { name: string; quantity: number; unit?: string }[] | null;
   image_urls: string[];
   ai_extracted_data: PrescriptionExtraction | null;
   ai_flags: string[] | null;
@@ -36,7 +49,12 @@ export interface RxDetail {
   expires_at: string;
   distance_m: number;
   suggestions: Record<string, CatalogSuggestion[]>;
+  /** This pharmacy's last price for the medicine on each AI line (by line_index). */
+  memory?: Record<string, { unit_label: string; unit_price: number }>;
 }
+
+export interface PriceMemory { name: string; unit_label: string; unit_price: number }
+export interface ChatMessage { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string }
 
 export interface QuoteInput {
   lines: VerifiedLine[];
@@ -54,9 +72,38 @@ export const rxApi = {
     DEMO ? demo.view(id) : api(`/pharmacy/${storeId}/rx-requests/${id}`),
   quote: (storeId: string, id: string, q: QuoteInput): Promise<{ quotationId: string; total: number }> =>
     DEMO ? demo.quote(id, q) : api(`/pharmacy/${storeId}/rx-requests/${id}/quotation`, { method: 'POST', body: JSON.stringify(q) }),
+  /** Search this pharmacy's own catalog (for medicines the pharmacist adds by hand). */
+  catalog: async (storeId: string, q: string): Promise<CatalogSuggestion[]> => {
+    if (DEMO) return [];
+    type Row = { name: string; variants: { id: string; label: string; price: string | number; discountPrice: string | number | null; inStock: boolean }[] };
+    const rows = await api<Row[]>(`/stores/${storeId}/products?q=${encodeURIComponent(q)}`);
+    return rows.flatMap((p) => p.variants.map((v) => ({
+      variant_id: v.id, name: p.name, label: v.label, price: v.discountPrice ?? v.price, stock_quantity: v.inStock ? null : 0, score: 1,
+    }))).slice(0, 8);
+  },
+  accept: (storeId: string, id: string): Promise<{ ok: true; quoteBy?: string }> =>
+    DEMO ? Promise.resolve({ ok: true }) : api(`/pharmacy/${storeId}/rx-requests/${id}/accept`, { method: 'POST' }),
+  priceMemory: (storeId: string, q: string): Promise<PriceMemory[]> =>
+    DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/price-memory?q=${encodeURIComponent(q)}`),
+  chat: (storeId: string, id: string): Promise<ChatMessage[]> =>
+    DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/rx-requests/${id}/chat`),
+  say: (storeId: string, id: string, msg: { body?: string; audio?: Blob; audioSec?: number }): Promise<ChatMessage> => {
+    const fd = new FormData();
+    if (msg.body) fd.append('body', msg.body);
+    if (msg.audio) { fd.append('audio', msg.audio, 'voice.webm'); fd.append('audioSec', String(msg.audioSec ?? 0)); }
+    return api(`/pharmacy/${storeId}/rx-requests/${id}/chat`, { method: 'POST', body: fd });
+  },
   decline: (storeId: string, id: string, reason: string): Promise<{ ok: true }> =>
     DEMO ? demo.decline(id) : api(`/pharmacy/${storeId}/rx-requests/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }),
 };
+
+/** Short, readable name for a request (UUIDs are too long to say on the phone). */
+export const rxName = (id: string, kind?: RxKind) =>
+  (id.length > 20 ? (kind === 'medicine_list' ? 'List #' : kind === 'medicine_photo' ? 'Dabba #' : 'Nuskha #') + id.slice(0, 6).toUpperCase() : id);
+
+/** What the customer sent, in plain words. */
+export const kindLabel = (k?: RxKind) =>
+  k === 'medicine_list' ? 'Customer ne dawaiyan khud likhi' : k === 'medicine_photo' ? 'Dawai ke dabbe/pattay ki photo' : 'Doctor ka nuskha';
 
 export const rupees = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-PK');
 export const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);

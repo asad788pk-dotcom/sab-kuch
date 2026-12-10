@@ -31,5 +31,5 @@ Customer app                API                         BullMQ "ocr" worker     
 9. Prescription images are medical data: private bucket, short-lived signed URLs, retention policy to agree with your legal advisor.
 
 ## Model
-`GEMINI_MODEL` is an env var (default `gemini-2.5-flash`). Check the current vision-capable models at
+`GEMINI_MODEL` is an env var (default `gemini-3.8-flash`). Check the current vision-capable models at
 https://ai.google.dev/gemini-api/docs/models and A/B them using `ocr_corrections` before switching.

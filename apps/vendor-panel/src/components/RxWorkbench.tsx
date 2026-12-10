@@ -1,10 +1,13 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO } from '@/lib/api';
+import { getMe, requireApprovedStore } from '@/lib/me';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
-import { num, rupees, rxApi, type InboxRow, type RxDetail } from '@/lib/rx';
+import { kindLabel, num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
+import { Countdown, left, useNow } from '@/lib/timer';
 import { Shell } from './Shell';
+import { RxChat } from './RxChat';
 import { RxReview } from './RxReview';
 
 function minutesLeft(iso: string, now: number) {
@@ -19,13 +22,18 @@ export function RxWorkbench() {
   const [detail, setDetail] = useState<RxDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNow();
+  const [closed, setClosed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const s = getSession();
-    if (!s && !DEMO) window.location.href = './login/';
-    setS(s);
-    setReady(true);
+    if (!s && !DEMO) { window.location.href = './login/'; return; }
+    requireApprovedStore().then((ok) => {
+      if (!ok) return;
+      setS(s);
+      setReady(true);
+    });
   }, []);
 
   const load = useCallback(async () => {
@@ -34,7 +42,9 @@ export function RxWorkbench() {
       const r = await rxApi.inbox(session.storeId);
       setRows(r);
       setError(null);
-      setSelected((cur) => cur ?? r.find((x) => !x.my_quotation_id)?.id ?? null);
+      const want = new URLSearchParams(window.location.search).get('id');
+      setSelected((cur) => cur ?? (want && r.some((x) => x.id === want) ? want : null) ?? r.find((x) => !x.my_quotation_id && x.accepted_at)?.id ?? null);
+      if (!DEMO) getMe().then((me) => setClosed(me.stores.find((x) => x.id === session.storeId)?.is_open === false)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -44,13 +54,18 @@ export function RxWorkbench() {
   useEffect(() => {
     if (!session) return;
     load();
-    const t = setInterval(() => { load(); setNow(Date.now()); }, 5000);
+    const t = setInterval(load, 5000);
     const sock = DEMO ? null : getSocket(session.accessToken);
-    sock?.on('rx.new_request', load);
+    // The AI reading arrives a few seconds after the photo: refresh the open prescription if it had none.
+    const onNew = (p: { requestId: string; extraction: unknown }) => {
+      load();
+      if (p.extraction) setDetail((d) => (d && d.id === p.requestId && !d.ai_extracted_data ? (setReloadKey((k) => k + 1), d) : d));
+    };
+    sock?.on('rx.new_request', onNew);
     sock?.on('rx.request_closed', load);
     return () => {
       clearInterval(t);
-      sock?.off('rx.new_request', load);
+      sock?.off('rx.new_request', onNew);
       sock?.off('rx.request_closed', load);
     };
   }, [session, load]);
@@ -61,7 +76,7 @@ export function RxWorkbench() {
     setDetail(null);
     rxApi.view(session.storeId, selected).then((d) => live && setDetail(d)).catch((e) => live && setError((e as Error).message));
     return () => { live = false; };
-  }, [session, selected]);
+  }, [session, selected, reloadKey]);
 
   const open = useMemo(() => rows.filter((r) => !r.my_quotation_id), [rows]);
   const done = useMemo(() => rows.filter((r) => r.my_quotation_id), [rows]);
@@ -87,11 +102,16 @@ export function RxWorkbench() {
             <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white">{open.length}</span>
           </header>
           {error && <p className="mx-5 mb-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+          {closed && (
+            <p className="mx-5 mb-2 rounded-lg bg-warnbg p-2 text-sm font-semibold text-warn">
+              Dukaan band hai, is liye naye nuskhay nahi aa rahe. Menu mein &quot;Dukaan kholein&quot; dabayein: qareeb ke abhi wale nuskhay foran yahan aa jayenge.
+            </p>
+          )}
           <ul className="flex gap-2 overflow-x-auto px-3 pb-3 lg:block lg:space-y-2 lg:overflow-visible">
             {open.length === 0 && <li className="px-2 py-6 text-black/50">Abhi koi naya nuskha nahi.</li>}
             {open.map((r) => {
               const conf = r.ai_overall_confidence == null ? null : Math.round(num(r.ai_overall_confidence) * 100);
-              const left = minutesLeft(r.expires_at, now);
+              const minsLeft = minutesLeft(r.expires_at, now);
               return (
                 <li key={r.id} className="w-64 shrink-0 lg:w-auto">
                   <button
@@ -99,15 +119,20 @@ export function RxWorkbench() {
                     className={`w-full rounded-2xl border p-3 text-left transition ${selected === r.id ? 'border-brand bg-brand/5 ring-2 ring-brand' : 'border-line hover:border-black/30'}`}
                   >
                     <div className="flex items-center justify-between">
-                      <b>{r.id}</b>
-                      <span className={`text-sm font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} min baqi</span>
+                      <b>{rxName(r.id, r.kind)}</b>
+                      {(() => {
+                        const due = r.accepted_at ? r.quote_by : r.accept_by;
+                        const l = left(due, now);
+                        return <span className={`tabular-nums text-sm font-bold ${r.accepted_at ? 'text-plum' : 'text-brand'}`}>{l ? `${r.accepted_at ? 'Qeemat' : 'Qubool'} ${l}` : `${minsLeft} min`}</span>;
+                      })()}
                     </div>
                     <div className="mt-1 text-sm text-black/60">
-                      {(r.distance_m / 1000).toFixed(1)} km · {r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}
+                      {(r.distance_m / 1000).toFixed(1)} km · {r.ai_reading ? 'AI parh raha hai…' : r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}{r.kind && r.kind !== 'prescription' ? ` · ${kindLabel(r.kind)}` : ''}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {conf != null && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
+                      {conf != null && r.kind !== 'medicine_list' && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
                       {r.status === 'ocr_failed' && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Khud parhein</span>}
+                      {r.ai_flags?.includes('not_a_prescription') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">AI: nuskha nahi laga</span>}
                       {r.ai_flags?.includes('controlled_substance') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">Controlled dawai</span>}
                     </div>
                   </button>
@@ -120,7 +145,7 @@ export function RxWorkbench() {
               <h2 className="mb-2 mt-3 text-sm font-semibold text-black/55">Qeemat bhej di ({done.length})</h2>
               {done.map((r) => (
                 <div key={r.id} className="flex justify-between border-t border-line py-2 text-sm">
-                  <span>{r.id}</span><span className="font-semibold text-ok">Customer ka intezar</span>
+                  <span>{rxName(r.id)}</span><span className="font-semibold text-ok">Customer ka intezar</span>
                 </div>
               ))}
             </div>
@@ -129,13 +154,34 @@ export function RxWorkbench() {
         <section className="min-w-0 p-4 md:p-6">
           {!selected && <Empty />}
           {selected && !detail && <p className="p-6 text-black/50">Nuskha khul raha hai…</p>}
+          {detail && (() => {
+            const row = rows.find((x) => x.id === detail.id);
+            if (!row || row.my_quotation_id) return null;
+            return (
+              <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+                {row.accepted_at
+                  ? <Countdown label="Qeemat bhejne ka waqt" start={row.accepted_at} due={row.quote_by} now={now} />
+                  : <Countdown label="Qubool karne ka waqt" start={row.notified_at} due={row.accept_by} now={now} />}
+                {!row.accepted_at && (
+                  <button onClick={async () => { try { await rxApi.accept(session.storeId, row.id); await load(); } catch (e) { setError((e as Error).message); } }}
+                    className="h-12 rounded-xl bg-brand px-5 font-bold text-white">Qubool karein</button>
+                )}
+              </div>
+            );
+          })()}
+          {detail && !DEMO && rows.find((x) => x.id === detail.id)?.accepted_at && (
+            <RxChat key={detail.id} storeId={session.storeId} requestId={detail.id} token={session.accessToken} />
+          )}
+          {detail && !detail.ai_extracted_data && rows.find((x) => x.id === detail.id)?.ai_reading && (
+            <p className="mb-3 rounded-xl bg-okbg p-3 text-sm font-semibold text-ok">AI nuskha parh raha hai, dawaiyan chand second mein yahan aa jayengi. Aap photo dekh kar khud bhi shuru kar sakte hain.</p>
+          )}
           {detail && (
             <RxReview
-              key={detail.id}
+              key={`${detail.id}-${reloadKey}`}
               rx={detail}
               session={session}
               now={now}
-              onSent={(total) => after(`${detail.id}: qeemat bhej di (${rupees(total)}). Customer ke faislay ka intezar.`)}
+              onSent={(total) => after(`${rxName(detail.id)}: qeemat bhej di (${rupees(total)}). Customer ke faislay ka intezar.`)}
               onDeclined={() => after(`${detail.id} chhor diya.`)}
             />
           )}

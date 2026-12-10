@@ -33,8 +33,8 @@ export class CartController {
       const v = await this.db.one(
         `SELECT p.store_id, p.is_rx_only FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE v.id = $1 AND v.is_available AND p.is_available`, [b.variantId], c);
-      if (!v || v.store_id !== storeId) throw new BadRequestException('Item not sold by this store');
-      if (v.is_rx_only) throw new BadRequestException('Prescription medicine: upload a prescription instead');
+      if (!v || v.store_id !== storeId) throw new BadRequestException('Yeh cheez is dukaan par nahi milti.');
+      if (v.is_rx_only) throw new BadRequestException('Yeh dawai sirf nuskhay par milti hai. Nuskha upload karein.');
       const cart = await this.db.one(
         `INSERT INTO carts (customer_id, store_id) VALUES ($1, $2)
          ON CONFLICT (customer_id, store_id) DO UPDATE SET updated_at = NOW() RETURNING id`, [u.sub, storeId], c);

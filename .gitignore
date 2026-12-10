@@ -20,3 +20,5 @@ out/
 .storage/
 *.tsbuildinfo
 next-env.d.ts
+
+# local-test/web/ is committed on purpose (prebuilt Flutter web for UPDATE.bat; rebuild: scripts/local-test/build-web.sh)

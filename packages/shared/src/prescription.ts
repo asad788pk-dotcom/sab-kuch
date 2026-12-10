@@ -13,6 +13,9 @@ export interface ExtractedMedicine {
   confidence: number;            // 0..1
   is_controlled_suspected: boolean;
   needs_review: boolean;         // confidence < threshold OR controlled OR missing strength
+  /** Where the line came from: AI read of a prescription / of a medicine pack, or typed by the customer. */
+  source?: 'prescription' | 'pack_photo' | 'customer_typed';
+  unit?: string | null;          // customer_typed: 'strip' | 'box' | 'bottle' | ...
 }
 
 export interface PrescriptionExtraction {
@@ -24,7 +27,9 @@ export interface PrescriptionExtraction {
   medicines: ExtractedMedicine[];
   overall_confidence: number;
   legibility: 'clear' | 'partial' | 'illegible';
-  flags: string[];               // 'illegible','controlled_substance','not_a_prescription','old_prescription'
+  flags: string[];               // 'illegible','controlled_substance','not_a_prescription','old_prescription','no_prescription'
+  /** prescription = doctor's slip; medicine_list = typed by customer; medicine_photo = photos of packs/strips. */
+  kind?: 'prescription' | 'medicine_list' | 'medicine_photo';
 }
 
 /** One pharmacist decision on an AI line when building a quotation. */

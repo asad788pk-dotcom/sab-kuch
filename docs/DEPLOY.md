@@ -1,0 +1,88 @@
+# Deploying SAB KUCH
+
+Recommended host for the pilot: **Railway**, region **Southeast Asia (Singapore)** (closest region to Pakistan).
+One Railway project holds everything:
+
+| Service | What | How it is created |
+|---|---|---|
+| `PostGIS` | PostgreSQL + PostGIS, with a volume | Railway template "PostGIS" (`postgis/postgis` image) |
+| `Redis` | queues (BullMQ) + realtime | Railway "Add Redis" |
+| `api` | NestJS API (`apps/api/Dockerfile`) | GitHub repo, config `/railway.json` |
+| `admin` | admin panel (`apps/panel.Dockerfile`) | same repo, config `/apps/admin-panel/railway.json` |
+| `pharmacy` | vendor panel (`apps/panel.Dockerfile`) | same repo, config `/apps/vendor-panel/railway.json` |
+
+Cost: Hobby plan is $5/month and includes $5 of usage; this setup at pilot traffic is expected to land around
+$5 to $15/month (usage based: RAM $10/GB-month, CPU $20/vCPU-month, volume $0.15/GB-month). Check
+https://railway.com/pricing before deciding.
+
+## What the API image does on start
+
+1. `scripts/migrate.js` waits for the database, then applies every `packages/db/migrations/*.sql` and
+   `packages/db/seeds/*.sql` not yet listed in `schema_migrations` (each in its own transaction, under an
+   advisory lock). Re-running is a no-op. **Never edit an applied file; add `0002_...sql` instead.**
+2. Starts the API on `$PORT` (Railway sets it), prefix `/v1`.
+3. Prescription images live in `STORAGE_DIR` and are shown via `GET /v1/files/<key>?exp=&sig=`
+   (HMAC-signed with `JWT_SECRET`, valid 10 minutes).
+4. `GET /v1/health` returns 200 `{status:"ok",db:"ok",redis:"ok",ocr:"gemini"|"not-configured"}`,
+   or 503 when Postgres/PostGIS or Redis is unreachable. Railway waits for it before switching traffic.
+
+## API variables (Railway: api service -> Variables)
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | `${{PostGIS.DATABASE_URL}}` (reference; name must match the DB service) |
+| `REDIS_URL` | `${{Redis.REDIS_URL}}` |
+| `JWT_SECRET` | random, 32+ characters, set once (changing it logs everyone out). Make it with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. The API **refuses to start** with the example values from this repo |
+| `OTP_PEPPER` | random, 16+ characters, set once (same command) |
+| `ADMIN_PHONE` | owner's mobile (`03xxxxxxxxx`, comma-separated for more): made admin of Multan on start |
+| `GEMINI_API_KEY` | owner pastes it here (never in chat or git) |
+| `GEMINI_MODEL` | `gemini-3.8-flash` (falls back through `GEMINI_FALLBACK_MODELS` if not open to the key) |
+| `STORAGE_DIR` | `/data/storage`, plus a **volume mounted at `/data`** on the api service |
+| `SMS_PROVIDER` | `console` for the pilot: login codes appear in the api Deploy Logs |
+| `PUBLIC_API_URL` | leave empty on Railway (uses its domain); elsewhere `https://<api-domain>` |
+| `OTP_RESEND_COOLDOWN_SEC` / `OTP_MAX_PER_PHONE_HOUR` / `OTP_MAX_PER_PHONE_DAY` / `OTP_MAX_PER_IP_HOUR` | leave unset for the live defaults 60 s / 5 / 15 / 100 (see below) |
+| `DEV_OTP_INBOX` | **never set on a live server** (local testing only: shows login codes at `/v1/auth/dev/otp`) |
+| `CORS_ORIGINS` | the two panel URLs, comma-separated (empty = any website may call the API; a warning is logged) |
+| `TRUST_PROXY` | leave unset on Railway (1 automatically). Elsewhere: number of proxies in front of the API, 0 if none |
+| `RATE_LIMIT_PER_MIN` / `OTP_VERIFY_PER_IP_10MIN` | leave unset: 600 requests per address per minute, 60 login-code checks per address per 10 minutes |
+
+## Login code (OTP) policy
+
+- One code per phone every **60 s**; apps show a "Code dobara bhejein (0:45)" countdown from `resendAfterSec`.
+- **5 codes per phone per hour**, counted since that phone's last successful login (a good login resets it).
+- **15 codes per phone per 24 h** (stops SMS-cost abuse; not reset by login).
+- **100 codes per network address per hour** (high on purpose: many Pakistani mobile users share one address).
+- A wrong code can be tried 5 times; a code lasts 5 minutes.
+- Refusals are HTTP 429 with `retryAfterSec`, a `Retry-After` header and a Roman Urdu message that says how long to wait.
+
+## Panel variables (admin and pharmacy services)
+
+| Name | Value |
+|---|---|
+| `APP` | `admin-panel` or `vendor-panel` |
+| `NEXT_PUBLIC_API_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}/v1` |
+| `NEXT_PUBLIC_WS_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}` |
+
+In each panel service: Settings -> Config-as-code -> file path `/apps/admin-panel/railway.json`
+(or `/apps/vendor-panel/railway.json`); otherwise it picks up the API's `/railway.json`.
+
+These are build-time values (Railway passes service variables to Docker `ARG`s), so redeploy the panels if the
+API domain changes.
+
+## Mobile apps
+
+Flutter apps read the API address at build time:
+`flutter build apk --dart-define=API_BASE=https://<api-domain>` (no `/v1`).
+
+## Before a public launch (not needed for the pilot)
+
+- Real SMS gateway instead of `SMS_PROVIDER=console`.
+- Prescription images: move from the volume to private S3/R2 storage (`StorageService`).
+- Daily database backups (Railway volume backups or `pg_dump` cron).
+
+## Security alarms
+
+Possible attacks are written to the api log as lines starting with `[SECURITY]` (fake or tampered login tokens,
+too many wrong login codes, rate-limit hits, forged payment messages, a user reaching an area of another role).
+Search the Deploy Logs for `[SECURITY]`; once the Sentry SDK is added, alert on them there.
+Before the public launch, replace `SMS_PROVIDER=console`: with it, anyone who can read the logs can read login codes.

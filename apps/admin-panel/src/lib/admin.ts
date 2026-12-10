@@ -11,10 +11,13 @@ export interface Overview {
 export interface OrderRow {
   id: string; order_number: string; status: string; order_flow: string; total_amount: number; payment_method: string;
   created_at: string; delivered_at: string | null; store_name: string; rider_name: string | null; customer_phone: string;
+  /** Pharmacies this order left before reaching store_name ('Ali Medical (mana kiya) → ...'). */
+  handover_trail?: string | null; change_status?: string | null;
 }
 export interface RiderRow {
   id: string; full_name: string | null; phone: string; rider_type: string; vehicle_type: string; is_verified: boolean; is_online: boolean;
   is_busy: boolean; cash_in_hand: number; cod_limit: number; rating_avg: number | null; location_updated_at: string | null; delivered_today: number;
+  lat?: number | null; lng?: number | null;
 }
 export interface StoreRow {
   id: string; store_name: string; vertical: string; phone: string; address: string; license_or_reg_no: string | null;
@@ -43,6 +46,42 @@ export interface PayoutRow {
   commission: string | number; net_amount: string | number; status: string; method: string | null; account_number: string | null; transfer_ref: string | null;
 }
 
+export interface RiderApplication {
+  id: string; kind: 'rider'; full_name: string | null; phone: string; cnic: string | null; emergency_phone: string | null; vehicle_type: string;
+  vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
+}
+export interface StoreApplication {
+  id: string; kind: 'store'; store_name: string; address: string; store_phone: string | null; license_or_reg_no: string | null; license_expiry: string | null;
+  is_24_hours: boolean; has_own_riders: boolean; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
+  lat: number; lng: number; owner_name: string | null; owner_phone: string; owner_cnic: string | null; vertical: string;
+  pharmacists: { name: string | null; phone: string; reg_no: string }[] | null;
+}
+export interface Applications { riders: RiderApplication[]; stores: StoreApplication[] }
+export interface CustomerRow {
+  id: string; full_name: string | null; phone: string; email: string | null; registered_at: string | null; created_at: string; last_login_at: string | null;
+  address: string | null; orders: number; delivered: number; requests: number;
+}
+
+export interface PersonRow {
+  id: string; full_name: string | null; phone: string; cnic: string | null; role: string; is_active: boolean; registered_at: string | null;
+  created_at: string; rider_status: string | null; stores: string | null;
+}
+export interface AddressRow { id: string; label: string; address_line: string; landmark: string | null; is_default: boolean; lat: number; lng: number }
+export interface PersonRider {
+  id: string; vehicle_type: string; vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; is_verified: boolean;
+  kyc_status: string; kyc_note: string | null; cod_limit: number;
+}
+export interface PersonStore {
+  id: string; store_name: string; license_or_reg_no: string | null; license_expiry: string | null; store_phone: string | null; address: string;
+  is_24_hours: boolean; has_own_riders: boolean; is_open: boolean; is_verified: boolean; kyc_status: string; kyc_note: string | null;
+  doc_urls: string[]; service_radius_m: number; lat: number; lng: number;
+}
+export interface Person {
+  id: string; phone: string; full_name: string | null; email: string | null; role: string; cnic: string | null; alt_phone: string | null;
+  gender: string | null; is_active: boolean; registered_at: string | null; created_at: string; last_login_at: string | null;
+  addresses: AddressRow[]; rider: PersonRider | null; stores: PersonStore[];
+}
+
 const c = (cityId: number) => `/admin/cities/${cityId}`;
 
 const qs = (o: Record<string, string | undefined>) => {
@@ -50,7 +89,53 @@ const qs = (o: Record<string, string | undefined>) => {
   return e.length ? '?' + e.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&') : '';
 };
 
+const DEMO_APPS: Applications = {
+  riders: [{ id: 'r-demo', kind: 'rider', full_name: 'Imran Ali', phone: '+923021234567', cnic: '36302-1234567-1', emergency_phone: '+923111234567',
+    vehicle_type: 'motorbike', vehicle_reg_no: 'MNM-22-1187', driving_license_no: 'MLT-445566', doc_urls: [], kyc_status: 'pending', kyc_note: null,
+    applied_at: new Date().toISOString() }],
+  stores: [{ id: 's-demo', kind: 'store', store_name: 'Al-Shifa Pharmacy', address: 'Shop 7, Chowk Kumharanwala, Multan', store_phone: null,
+    license_or_reg_no: 'DSL-MLT-2291', license_expiry: '2027-12-31', is_24_hours: false, has_own_riders: false, doc_urls: [], kyc_status: 'pending',
+    kyc_note: null, applied_at: new Date().toISOString(), lat: 30.2235, lng: 71.479, owner_name: 'Dr. Naveed Ahmed', owner_phone: '+923031234567',
+    owner_cnic: '36302-1234567-1', vertical: 'Pharmacy', pharmacists: [{ name: 'Dr. Naveed Ahmed', phone: '+923031234567', reg_no: 'PPC-55123' }] }],
+};
+
+export interface RxRow {
+  id: string; status: string; kind: string; created_at: string; expires_at: string; delivery_address: string | null; broadcast_radius_m: number;
+  customer_name: string | null; customer_phone: string; lines: number; sent_to: number; sent_to_names: string | null; quotes: number; order_number: string | null;
+}
+export interface RxReachStore {
+  id: string; store_name: string; vertical: string; kyc_status: string; is_verified: boolean; is_open: boolean; service_radius_m: number;
+  distance_m: number; reach_m: number; got: boolean; reason: string;
+}
+export const RX_STATUS: Record<string, string> = {
+  uploaded: 'Photo aayi', ocr_processing: 'AI parh raha', ocr_done: 'AI ne parh liya', ocr_failed: 'AI parh nahi saka',
+  broadcasted: 'Pharmacies ko gaya', quoted: 'Qeemat aa gayi', accepted: 'Order ban gaya', expired: 'Band (waqt khatam)', cancelled: 'Cancel',
+};
+
 export const adminApi = {
+  prescriptions: (city: number): Promise<RxRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/cities/${city}/prescriptions`)),
+  rxReach: (id: string): Promise<{ stores: RxReachStore[] }> => (DEMO ? Promise.resolve({ stores: [] }) : api(`/admin/prescriptions/${id}/reach`)),
+  applications: (status = 'pending'): Promise<Applications> =>
+    DEMO ? Promise.resolve(status === 'pending' ? DEMO_APPS : { riders: [], stores: [] }) : api(`/admin/applications?status=${status}`),
+  decide: (kind: 'rider' | 'store', id: string, approve: boolean, note?: string) =>
+    DEMO ? Promise.resolve(DEMO_APPS[kind === 'rider' ? 'riders' : 'stores'].splice(0)) :
+      api(`/admin/applications/${kind}/${id}/decision`, { method: 'POST', body: JSON.stringify({ approve, note }) }),
+  customers: (city: number, q?: string): Promise<CustomerRow[]> =>
+    DEMO ? Promise.resolve([]) : api(`${c(city)}/customers${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  addRider: (b: Record<string, unknown>): Promise<{ riderId: string; userId: string }> => (DEMO ? Promise.resolve({ riderId: 'demo', userId: 'demo' }) : api('/admin/riders', { method: 'POST', body: JSON.stringify(b) })),
+  addStore: (b: Record<string, unknown>): Promise<{ storeId: string; ownerUserId: string }> => (DEMO ? Promise.resolve({ storeId: 'demo', ownerUserId: 'demo' }) : api('/admin/stores', { method: 'POST', body: JSON.stringify(b) })),
+  addCustomer: (b: Record<string, unknown>): Promise<{ userId: string }> =>
+    DEMO ? Promise.resolve({ userId: 'demo' }) : api('/admin/customers', { method: 'POST', body: JSON.stringify(b) }),
+  people: (q?: string, role?: string): Promise<PersonRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/people${qs({ q, role })}`)),
+  person: (id: string): Promise<Person> => api(`/admin/users/${id}`),
+  editPerson: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  editRider: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/riders/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  editStore: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/stores/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  uploadDocs: (kind: 'riders' | 'stores', id: string, files: File[]): Promise<Person> => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('docs', f));
+    return api(`/admin/${kind}/${id}/docs`, { method: 'POST', body: fd });
+  },
   zones: (city: number): Promise<ZoneRow[]> => (DEMO ? demo.zones() : api(`${c(city)}/zones`)),
   createZone: (city: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.createZone(z) : api(`${c(city)}/zones`, { method: 'POST', body: JSON.stringify(z) })),
   updateZone: (id: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.updateZone(id, z) : api(`/admin/zones/${id}`, { method: 'PATCH', body: JSON.stringify(z) })),
@@ -65,6 +150,8 @@ export const adminApi = {
   verifyStore: (id: string, v: boolean) => (DEMO ? demo.verify('store', id, v) : api(`/admin/stores/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   verifyRider: (id: string, v: boolean) => (DEMO ? demo.verify('rider', id, v) : api(`/admin/riders/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   payouts: (periodStart: string): Promise<PayoutRow[]> => (DEMO ? demo.payouts() : api(`/admin/payouts?periodStart=${periodStart}`)),
+  generatePayouts: (): Promise<{ periodStart: string; created: number }> =>
+    DEMO ? Promise.resolve({ periodStart: "", created: 0 }) : api(`/admin/payouts/generate`, { method: "POST" }),
   approvePayout: (id: string) => (DEMO ? demo.payoutStatus(id, 'approved') : api(`/admin/payouts/${id}/approve`, { method: 'POST' })),
   paidPayout: (id: string, transferRef: string) =>
     DEMO ? demo.payoutStatus(id, 'paid', transferRef) : api(`/admin/payouts/${id}/paid`, { method: 'POST', body: JSON.stringify({ transferRef }) }),

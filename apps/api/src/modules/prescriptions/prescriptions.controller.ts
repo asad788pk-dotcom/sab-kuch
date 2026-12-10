@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
+  BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -7,7 +7,9 @@ import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guar
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { PrescriptionsService } from './prescriptions.service';
+import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
 const CreateRx = z.object({
   lat: z.coerce.number().min(23).max(38),
@@ -15,6 +17,14 @@ const CreateRx = z.object({
   addressText: z.string().min(5),
   addressId: z.string().uuid().optional(),
   note: z.string().max(300).optional(),
+  /** prescription (doctor's slip photo) | medicine_list (typed names) | medicine_photo (photos of packs/strips) */
+  kind: z.enum(['prescription', 'medicine_list', 'medicine_photo']).default('prescription'),
+  /** Typed medicines. In multipart forms this arrives as a JSON string. */
+  items: z.preprocess((v) => { if (typeof v !== 'string' || !v.trim()) return v; try { return JSON.parse(v); } catch { return 'bad'; } }, z.array(z.object({
+    name: z.string().trim().min(2).max(120),
+    quantity: z.coerce.number().int().min(1).max(500),
+    unit: z.string().trim().max(30).optional(),
+  })).max(30).optional()),
 });
 
 const VerifiedLineSchema = z.object({
@@ -44,11 +54,20 @@ export class PrescriptionsController {
   constructor(private rx: PrescriptionsService, private db: DatabaseService) {}
 
   // ---------------- Customer ----------------
-  /** multipart/form-data: images[] (1-5) + lat, lng, addressText, note */
+  /**
+   * multipart/form-data: images[] (0-5) + lat, lng, addressText, note, kind, items (JSON).
+   * prescription / medicine_photo need 1-5 photos; medicine_list needs 1-30 typed items.
+   */
   @Roles('customer') @Post('prescriptions')
   @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 8 * 1024 * 1024 } }))
   create(@UploadedFiles() files: Express.Multer.File[], @Body() body: unknown, @CurrentUser() u: AuthUser) {
     return this.rx.create(u.sub, files ?? [], CreateRx.parse(body));
+  }
+
+  /** The customer's recent prescriptions (last 7 days), so an unanswered or quoted one can be reopened later. */
+  @Roles('customer') @Get('prescriptions')
+  mine(@CurrentUser() u: AuthUser) {
+    return this.rx.customerList(u.sub);
   }
 
   @Roles('customer') @Get('prescriptions/:id')
@@ -58,8 +77,13 @@ export class PrescriptionsController {
 
   @Roles('customer') @Post('quotations/:id/accept')
   accept(@Param('id', ParseUUIDPipe) id: string, @Body() b: unknown, @CurrentUser() u: AuthUser) {
-    const { paymentMethod } = z.object({ paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']) }).parse(b);
-    return this.rx.acceptQuotation(u.sub, id, paymentMethod);
+    const { paymentMethod, items } = z.object({
+      paymentMethod: z.enum(['COD', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'CARD']),
+      /** The customer's edits to the bill: quotation item id -> quantity (0 = remove). */
+      items: z.array(z.object({ id: z.string().uuid(), quantity: z.number().int().min(0).max(500) })).max(40).optional(),
+    }).parse(b);
+    if (!enabledPaymentMethods().includes(paymentMethod)) throw new BadRequestException(ONLY_COD_MESSAGE);
+    return this.rx.acceptQuotation(u.sub, id, paymentMethod, items);
   }
 
   // ---------------- Pharmacy (vendor panel) ----------------
@@ -68,15 +92,26 @@ export class PrescriptionsController {
   async inbox(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status = 'open', @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT r.id, r.status, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
+      `SELECT r.id, r.status, r.kind, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
               q.id AS my_quotation_id, q.status AS my_quotation_status,
+              r.ai_model IS NULL AS ai_reading, r.ai_error,
+              b.notified_at, b.accepted_at, ${rxAcceptBy('b')} AS accept_by, ${rxQuoteBy('b')} AS quote_by,
               jsonb_array_length(COALESCE(r.ai_extracted_data->'medicines','[]'::jsonb)) AS ai_line_count
        FROM prescription_broadcasts b JOIN prescription_requests r ON r.id = b.request_id
        LEFT JOIN quotations q ON q.request_id = r.id AND q.store_id = b.store_id
        WHERE b.store_id = $1 AND b.declined_at IS NULL
-         AND ($2 <> 'open' OR (r.status IN ('broadcasted','quoted','ocr_failed') AND r.expires_at > NOW()))
+         AND ($2 <> 'open' OR (r.status IN ('broadcasted','quoted','ocr_failed') AND r.expires_at > NOW()
+              AND (q.id IS NOT NULL OR (b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW())
+                   OR (b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW()))))
        ORDER BY r.created_at DESC LIMIT 50`, [storeId, status]);
     return r.rows;
+  }
+
+  /** This pharmacy's remembered prices for medicines matching q (for medicines added by hand). */
+  @Roles('vendor') @Get('pharmacy/:storeId/price-memory')
+  priceMemory(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('q') q = '', @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return q.trim().length < 2 ? [] : this.rx.priceMemory(storeId, q);
   }
 
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id')
@@ -92,6 +127,13 @@ export class PrescriptionsController {
     assertPharmacist(u, storeId);
     const b = SubmitQuote.parse(body);
     return this.rx.submitQuotation(storeId, u.sub, id, b.lines, b);
+  }
+
+  /** "Qubool karein" on the new-prescription popup (inside the accept timer). Starts the price timer. */
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/accept')
+  accept2(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    return this.rx.acceptRequest(storeId, id);
   }
 
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/decline')

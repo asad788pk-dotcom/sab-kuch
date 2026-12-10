@@ -15,9 +15,12 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phone = TextEditingController(text: demoMode ? '0300 1234567' : '');
   final _code = TextEditingController();
+  final _server = TextEditingController(text: serverChosen ? apiBase.replaceFirst(RegExp(r'^http://'), '').replaceFirst(RegExp(r':4000$'), '') : '');
   String? _sentTo;
   String? _error;
   bool _busy = false;
+  int _wait = 0; // seconds until "Code dobara bhejein" works
+  int _sends = 0; // restarts the countdown on every send
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() {
@@ -27,20 +30,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await f();
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      setState(() {
+        _error = friendlyError(e);
+        final w = retryAfterSec(e);
+        if (w != null) {
+          _wait = w;
+          _sends++;
+        }
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _send() => _run(() async {
-        final p = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
-        setState(() => _sentTo = p);
+        if (askServer) {
+          final typed = _server.text.trim();
+          if (typed.isEmpty) throw Exception('Pehle "Server ka address" likhein: computer par WIFI-START.bat ki window mein bade harfon mein likha hai.');
+          if (!await serverReachable(normaliseServer(typed))) {
+            throw Exception('"$typed" par server nahi mila. Computer par WIFI-START.bat chal raha ho, phone usi Wi-Fi par ho, '
+                'aur address wohi likhein jo computer ki window mein hai.');
+          }
+          await ref.read(sessionProvider.notifier).saveServer(typed);
+          ref.invalidate(apiClientProvider);
+        }
+        final bad = phoneProblem(_phone.text);
+        if (bad != null) throw Exception(bad);
+        final sent = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
+        setState(() {
+          _sentTo = sent.phone;
+          _wait = sent.resendAfterSec;
+          _sends++;
+          _code.clear();
+        });
       });
 
   Future<void> _verify() => _run(() async {
-        final token = await ref.read(authRepositoryProvider).verifyOtp(_sentTo!, _code.text.trim());
-        await ref.read(sessionProvider.notifier).signIn(token, _sentTo!);
+        final t = await ref.read(authRepositoryProvider).verifyOtp(_sentTo!, _code.text.trim());
+        await ref.read(sessionProvider.notifier).signIn(t.access, _sentTo!, refreshToken: t.refresh);
       });
 
   @override
@@ -55,10 +82,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text('Dawai ghar par, Multan mein', style: t.titleMedium),
           const SizedBox(height: 32),
           if (_sentTo == null) ...[
+            if (askServer) ...[
+              TextField(
+                controller: _server,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(labelText: 'Server ka address', hintText: 'jaise 192.168.1.7', helperText: 'Computer ki WIFI-START window mein likha hai'),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Mobile number', hintText: '03xx xxxxxxx'),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: 'Mobile number', hintText: '03xx xxxxxxx', helperText: phoneCounter(_phone.text)),
             ),
             const SizedBox(height: 16),
             FilledButton(onPressed: _busy ? null : _send, child: const Text('Code bhejein')),
@@ -73,6 +109,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 8),
             FilledButton(onPressed: _busy ? null : _verify, child: const Text('Login')),
+            ResendCodeButton(key: ValueKey(_sends), waitSec: _wait, onResend: _send),
             TextButton(onPressed: _busy ? null : () => setState(() => _sentTo = null), child: const Text('Number badlein')),
           ],
           if (_error != null) Padding(

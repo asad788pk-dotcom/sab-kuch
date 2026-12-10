@@ -10,3 +10,5 @@ dependencies:
   socket_io_client: ^3.0.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  flutter_secure_storage: ^9.2.2
+  web: ^1.1.0

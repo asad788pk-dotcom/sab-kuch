@@ -4,6 +4,7 @@ import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { PrescriptionsService } from '../prescriptions/prescriptions.service';
 import { RealtimeService } from '../realtime/realtime.service';
 
 const Nearby = z.object({
@@ -14,7 +15,7 @@ const Nearby = z.object({
 
 @Controller('stores')
 export class StoresController {
-  constructor(private db: DatabaseService, private rt: RealtimeService) {}
+  constructor(private db: DatabaseService, private rt: RealtimeService, private rx: PrescriptionsService) {}
 
   /** GET /stores/nearby?lat=30.19&lng=71.47&vertical=grocery : open stores sorted by distance */
   @Public() @Get('nearby')
@@ -41,13 +42,15 @@ export class StoresController {
     assertStoreAccess(u, id);
     await this.db.query(`UPDATE stores SET is_open = $2, updated_at = NOW() WHERE id = $1`, [id, !!b.isOpen]);
     this.rt.toStore(id, 'store.status', { storeId: id, isOpen: !!b.isOpen });
-    return { ok: true };
+    // Prescriptions sent nearby while the shop was closed show up at once, not only on the next sweep.
+    const waiting = b.isOpen ? await this.rx.offerLiveRequests(id) : 0;
+    return { ok: true, waiting };
   }
 
   /** Admin KYC approval */
   @Roles('admin') @Patch(':id/verify')
   async verify(@Param('id', ParseUUIDPipe) id: string, @Body() b: { verified: boolean }, @CurrentUser() u: AuthUser) {
-    await this.db.query(`UPDATE stores SET is_verified = $2 WHERE id = $1`, [id, !!b.verified]);
+    await this.db.query(`UPDATE stores SET is_verified = $2, kyc_status = CASE WHEN $2 THEN 'approved' ELSE kyc_status END WHERE id = $1`, [id, !!b.verified]);
     await this.db.query(
       `INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [id]);
     await this.db.query(

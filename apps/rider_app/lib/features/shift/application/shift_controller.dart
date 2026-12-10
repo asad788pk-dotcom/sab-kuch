@@ -41,7 +41,7 @@ class ShiftState {
 
 /// The rider's shift: online switch, incoming offers, active jobs, GPS sharing.
 class ShiftController extends StateNotifier<ShiftState> {
-  ShiftController(this._repo, {this.deviceGps = !demoMode}) : super(const ShiftState()) {
+  ShiftController(this._repo, {this.deviceGps = !demoMode && !simGps}) : super(const ShiftState()) {
     _subs.add(_repo.offers().listen((o) => state = state.copy(offer: o)));
     _subs.add(_repo.revoked().listen((id) {
       if (state.offer?.id == id) state = state.copy(clearOffer: true, error: 'Yeh order kisi aur rider ne le liya ya waqt khatam ho gaya.');
@@ -53,7 +53,13 @@ class ShiftController extends StateNotifier<ShiftState> {
     _subs.add(_uploader.changes.listen((n) {
       if (mounted && n != state.gpsQueued) state = state.copy(gpsQueued: n);
     }));
-    refresh();
+    _resume();
+  }
+
+  /// App reopened during a shift: carry on (GPS + offers) instead of silently staying offline.
+  Future<void> _resume() async {
+    await refresh();
+    if (mounted && state.wallet?.wasOnline == true && !state.online) await setOnline(true);
   }
 
   final RiderRepository _repo;
@@ -129,8 +135,14 @@ class ShiftController extends StateNotifier<ShiftState> {
     if (!deviceGps) {
       // Demo: rider moves from near the store toward the customer once the job is picked up.
       var t = 0.0;
+      var tick = 0;
+      if (simGps) _flushTimer = Timer.periodic(const Duration(seconds: 20), (_) => _uploader.flush());
       _demoGps = Timer.periodic(const Duration(seconds: 1), (_) {
         final job = state.jobs.firstOrNull;
+        // SIM_GPS: send the simulated point to the server every 5 s, like a phone would.
+        if (simGps && tick++ % 5 == 0 && state.me != null) {
+          _uploader.add(GpsPoint(DateTime.now(), state.me!, orderId: job?.id));
+        }
         if (job == null) {
           state = state.copy(me: const LatLng(30.2090, 71.4590));
           return;

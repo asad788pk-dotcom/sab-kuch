@@ -1,0 +1,60 @@
+SAB KUCH - apne Windows computer par muft testing
+==================================================
+
+1. Docker Desktop install karein (muft): https://www.docker.com/products/docker-desktop/
+   Install ke baad computer restart karein aur Docker Desktop kholein.
+2. Is folder ke andar "local-test" folder mein START.bat par double-click karein.
+   Pehli baar Notepad khulega: apni Gemini key aur apna mobile number likh kar Save karein.
+3. Pehli baar 10-20 minute lagenge. Phir browser mein apps khud khul jayengi:
+     Customer app     http://localhost:8081
+     Rider app        http://localhost:8082
+     Pharmacy panel   http://localhost:3001
+     Admin panel      http://localhost:3002
+4. Login code (OTP) SMS par nahi aata: OTP-DEKHEIN.bat chala kar dekhein.
+
+Test numbers:  Customer 03001111111 | Pharmacist 03002222222 | Rider 03003333333
+               Dusri pharmacy 03006666666 | Dusra rider 03007777777
+               Dukaan (grocery) 03004444444 | Admin 03005555555 (ya aap ka apna number)
+
+NAYE LOG REGISTER KARNA (koi bhi naya number, jaise 0301xxxxxxx):
+   Customer app: naye number se login -> register form (naam + ghar ka pata).
+   Rider app: naye number se login -> "Rider banein" form -> Admin panel "Nayi darkhwastein"
+     mein Manzoor karein -> rider ki screen khud badal jayegi.
+   Pharmacy panel: naye number se login -> pharmacy ka form -> Admin manzoor kare ->
+     "Panel kholein" -> baayein taraf "Dukaan kholein" dabayein (band dukaan ko nuskhay nahi milte).
+ADMIN KHUD REGISTER KARE: Admin panel -> "Registration" -> "+ Naya customer" /
+   "+ Nayi pharmacy" / "+ Naya rider". Form + documents -> Save. Foran manzoor; woh apne number
+   se OTP daal kar login karte hain. Kisi ka naam dabayein: record badlein, documents lagayein,
+   login chalu/band karein, dukaan kholein, aur "Panel kholein" button.
+DAWAI MANGWANA 3 TARAH: nuskhay ki photo | dawai ke naam + tadaad likh kar | dabbe/pattay ki photo.
+
+NAYA CODE LENA (har dafa naya zip download karne ki zaroorat nahi):
+   UPDATE.bat par double-click karein. Sirf badli hui files GitHub se aati hain aur
+   sirf badle hue hisse dobara bante hain. Aap ka .env (Gemini key, number) waisa hi rehta hai.
+   Pehli dafa: "Git" install karne ko kahega (muft, git-scm.com) aur browser mein
+   aik dafa GitHub login maangega.
+
+AI (GEMINI) KEY CHECK:
+   Server chalte hue AI-CHECK.bat chalayein. "HAAN: AI chal raha hai" aaye to key theek hai.
+   Nayi "AQ." wali key bhi chalti hai. "NAHI (401)" aaye to .env mein key dobara paste karein.
+
+PAYMENT: abhi sirf "Ghar par cash" (Cash on Delivery). JazzCash/Easypaisa baad mein.
+
+RIDER APP (naya, 10 Dec): har step par timer. Pharmacy par 3 cheezein check (seal, bill, tadaad)
+   ke baghair "utha liya" nahi dab sakta. Customer ka 4 hindson ka code bade keypad par;
+   ghalat code par "X koshishein baqi". Deliver ke baad kamai + cash ka hisaab.
+
+APNE PHONES PAR (ghar ka Wi-Fi, 5-6 phones):
+   WIFI-START.bat chalayein aur WIFI-MADAD.txt ke steps follow karein. Phone ke Chrome mein
+   http://(computer ka address):8090 kholein: wahan se Customer aur Rider app install hoti hain.
+
+RIDER GPS TEST (phone lock ho tab bhi chalta hai?):
+   1. Rider app mein "Aap offline hain" dabayein -> online. Location ki ijazat "App use karte
+      waqt" dein. Upar "SAB KUCH Rider online hai" notification aayega.
+   2. Computer par Admin panel -> Riders: "Aakhri GPS" har 10 second mein "x sec pehle".
+   3. Phone LOCK kar dein ya dusri app kholein, 2-3 minute ghoomein. "Aakhri GPS" taaza
+      (1 minute se kam) rahe to background GPS theek hai. "Naqshay par" se jagah dekhein.
+   4. Khatam ho to START.bat dobara chalayein (server phir sirf is computer tak).
+
+Band karna: STOP.bat     Sab data mita kar shuru se: RESET-DATA.bat
+Poori guide: Claude ki bheji hui "Windows par local testing" guide dekhein.

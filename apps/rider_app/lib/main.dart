@@ -9,7 +9,9 @@ import 'app/router.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SkMap.demoTiles = demoMode;
+  useWebHostServer(); // before any provider reads the server address
   final container = ProviderContainer();
+  await container.read(sessionProvider.notifier).restoreServer();
   await container.read(sessionProvider.notifier).restore();
   runApp(UncontrolledProviderScope(container: container, child: const RiderApp()));
 }

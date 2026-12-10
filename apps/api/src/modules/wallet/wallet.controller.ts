@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
@@ -14,19 +16,74 @@ export class WalletController {
   @Roles('vendor') @Get('stores/:storeId/wallet')
   async storeWallet(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser, @Query('page') page = '1') {
     assertStoreAccess(u, storeId);
-    return this.statement('store', storeId, Number(page));
+    return this.statement('store', storeId, pageNo(page));
+  }
+
+  /**
+   * Vendor "Hisaab": per delivered order what part is the pharmacy's (bill minus commission; delivery only when
+   * its own rider delivered), where the customer's cash is now (rider / company / the shop itself),
+   * and how much the company owes the shop (= wallet balance, paid out weekly).
+   */
+  @Roles('vendor') @Get('stores/:storeId/account')
+  async storeAccount(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    const rows = await this.db.query(
+      `SELECT o.id, o.order_number, o.delivered_at, o.delivery_mode, o.payment_method,
+              (o.subtotal - o.discount_amount)::float AS bill, o.delivery_fee::float AS delivery_fee,
+              o.total_amount::float AS customer_paid, o.commission_amount::float AS commission,
+              (o.subtotal - o.discount_amount - o.commission_amount
+                 + CASE WHEN o.delivery_mode = 'platform_rider' AND o.rider_id IS NOT NULL THEN 0 ELSE o.delivery_fee END)::float AS your_share,
+              CASE WHEN o.payment_method <> 'COD' THEN 'company'
+                   WHEN cc.rider_id IS NULL THEN 'shop'
+                   WHEN cc.deposit_id IS NULL THEN 'rider'
+                   ELSE 'company' END AS cash_with
+       FROM orders o LEFT JOIN cod_collections cc ON cc.order_id = o.id
+       WHERE o.store_id = $1 AND o.status = 'delivered'
+       ORDER BY o.delivered_at DESC LIMIT 200`, [storeId]);
+    const w = await this.db.one(`SELECT balance FROM wallets WHERE owner_type = 'store' AND owner_id = $1`, [storeId]);
+    const paid = await this.db.one(
+      `SELECT COALESCE(SUM(p.net_amount), 0)::float AS paid FROM payouts p JOIN wallets w ON w.id = p.wallet_id
+       WHERE w.owner_type = 'store' AND w.owner_id = $1 AND p.status = 'paid'`, [storeId]);
+    const sum = (f: (r: any) => number) => Math.round(rows.rows.reduce((a, r) => a + f(r), 0) * 100) / 100;
+    const platform = (r: any) => r.cash_with !== 'shop';
+    return {
+      summary: {
+        orders: rows.rows.length,
+        bills: sum((r) => r.bill),
+        commission: sum((r) => r.commission),
+        yourShare: sum((r) => r.your_share),
+        /** Your share of orders whose cash is still with a SAB KUCH rider (not yet deposited). */
+        withRiders: sum((r) => (r.cash_with === 'rider' ? r.your_share : 0)),
+        /** Your share of orders whose cash reached the company (or was paid online). */
+        withCompany: sum((r) => (r.cash_with === 'company' ? r.your_share : 0)),
+        /** Own-rider COD: the shop collected the customer's money itself. */
+        cashAtShop: sum((r) => (r.cash_with === 'shop' ? r.customer_paid : 0)),
+        /** Delivery charges collected by SAB KUCH riders: not the shop's money. */
+        deliveryNotYours: sum((r) => (platform(r) && r.delivery_mode === 'platform_rider' ? r.delivery_fee : 0)),
+        /** What the company owes the shop now (negative = shop owes commission on own-rider cash). */
+        pendingPayout: Number(w?.balance ?? 0),
+        paidOut: Number(paid?.paid ?? 0),
+      },
+      orders: rows.rows,
+    };
   }
 
   /** Rider: earnings + COD cash in hand */
   @Roles('rider') @Get('rider/wallet')
   async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
-    const r = await this.db.one(`SELECT cash_in_hand, cod_limit FROM riders WHERE id = $1`, [u.riderId]);
-    return { ...r, ...(await this.statement('rider', u.riderId!, Number(page))) };
+    const r = await this.db.one(`SELECT cash_in_hand, cod_limit, is_online FROM riders WHERE id = $1`, [u.riderId]);
+    return { ...r, ...(await this.statement('rider', u.riderId!, pageNo(page))) };
   }
 
   /** Rider: "I deposited Rs X at the office / via Raast" (admin verifies) */
   @Roles('rider') @Post('rider/cod-deposits')
-  async createDeposit(@CurrentUser() u: AuthUser, @Body() b: { amount: number; method: string; referenceNo?: string; proofUrl?: string }) {
+  async createDeposit(@CurrentUser() u: AuthUser, @Body() body: unknown) {
+    const b = z.object({
+      amount: z.number().positive().max(1_000_000),
+      method: z.string().trim().min(2).max(30),
+      referenceNo: z.string().trim().max(60).optional(),
+      proofUrl: z.string().trim().max(500).optional(),
+    }).parse(body);
     return this.db.one(
       `INSERT INTO cod_deposits (rider_id, amount, method, reference_no, proof_url) VALUES ($1,$2,$3,$4,$5) RETURNING id, status`,
       [u.riderId, b.amount, b.method, b.referenceNo ?? null, b.proofUrl ?? null]);
@@ -50,6 +107,16 @@ export class WalletController {
   @Roles('admin') @Get('admin/payouts')
   sheet(@Query('periodStart') periodStart: string) {
     return this.payouts.sheet(periodStart);
+  }
+
+  /** Same as the Monday 06:00 job, on demand (e.g. the server was off on Monday morning). Safe to repeat. */
+  @Roles('admin') @Post('admin/payouts/generate')
+  async generate(@CurrentUser() u: AuthUser) {
+    const r = await this.payouts.generateWeeklyDrafts();
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,'payout.generate','payout',$2,NULL,$3)`,
+      [u.sub, r.periodStart, r]);
+    return r;
   }
 
   @Roles('admin') @Post('admin/payouts/:id/approve')

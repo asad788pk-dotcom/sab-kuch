@@ -2,24 +2,25 @@ import 'package:flutter_core/flutter_core.dart';
 
 import '../../../app/config.dart';
 
-/// Phone + 6-digit SMS code. Only accounts registered as riders may log in here.
+/// Phone + 6-digit SMS code. A number that is not a rider yet sees the sign-up form after login.
 class RiderAuth {
   RiderAuth(this._api);
   final ApiClient _api;
 
-  Future<String> requestOtp(String phone) async {
-    if (demoMode) return '+92${phone.replaceAll(RegExp(r'\D'), '').substring(1)}';
+  Future<OtpSent> requestOtp(String phone) async {
+    if (demoMode) return OtpSent('+92${phone.replaceAll(RegExp(r'\D'), '').substring(1)}', resendAfterSec: 30);
     final r = await _api.dio.post('/auth/otp/request', data: {'phone': phone});
-    return (r.data as Map)['phone'] as String;
+    return OtpSent.fromJson(r.data as Map);
   }
 
-  Future<String> verifyOtp(String phone, String code) async {
-    if (demoMode) return 'demo-token';
+  Future<AuthTokens> verifyOtp(String phone, String code) async {
+    if (demoMode) return const AuthTokens('demo-token', null);
     final r = await _api.dio.post('/auth/otp/verify', data: {'phone': phone, 'code': code});
     final m = r.data as Map;
-    if ((m['user'] as Map?)?['riderId'] == null) {
-      throw Exception('Yeh number rider ke tor par register nahi. SAB KUCH office se rabta karein.');
+    final role = (m['user'] as Map?)?['role'];
+    if (role == 'vendor' || role == 'admin' || role == 'super_admin') {
+      throw Exception('Yeh number store/admin ka hai. Rider ke liye apna alag number use karein.');
     }
-    return m['accessToken'] as String;
+    return AuthTokens.fromJson(m);
   }
 }

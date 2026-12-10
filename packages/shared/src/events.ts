@@ -24,9 +24,16 @@ export interface ServerToClientEvents {
     distanceM: number; total: number; etaMinutes: number | null; validUntil: string;
   }) => void;
   'rx.quotation_accepted': (p: { quotationId: string; orderId: string }) => void; // -> store
+  'rx.chat': (p: {                              // -> user:{customerId} and store:{id}
+    requestId: string; storeId: string;
+    message: { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string };
+  }) => void;
 
   // ---- Orders (both flows) ----
-  'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number }) => void; // -> store
+  'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number; handover?: boolean }) => void; // -> store
+  'order.withdrawn': (p: { orderId: string; reason: string }) => void; // -> store (order moved to another pharmacy)
+  'order.change_request': (p: { orderId: string; changeId: string; newTotal: number }) => void; // -> customer
+  'order.change_decided': (p: { orderId: string; changeId: string; approved: boolean }) => void; // -> store
   'order.status': (p: { orderId: string; status: OrderStatus; at: string; note?: string }) => void; // -> order room
   'order.rider_location': (p: { orderId: string; lat: number; lng: number; heading?: number; at: string }) => void;
   'order.eta': (p: { orderId: string; etaMinutes: number }) => void;
@@ -46,6 +53,10 @@ export interface ServerToClientEvents {
   // ---- Wallet ----
   'wallet.updated': (p: { walletId: string; balance: number }) => void;
   'rider.cod_limit_reached': (p: { cashInHand: number; limit: number }) => void;
+
+  // ---- Sign-up applications ----
+  'kyc.decision': (p: { kind: 'rider' | 'store'; id: string; status: 'approved' | 'rejected'; note: string | null }) => void; // -> user
+  'admin.application': (p: { kind: 'rider' | 'store'; id: string; name: string }) => void; // -> admin:city:{id}
 }
 
 export interface ClientToServerEvents {
