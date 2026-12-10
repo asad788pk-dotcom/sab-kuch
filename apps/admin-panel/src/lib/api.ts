@@ -2,20 +2,32 @@ const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
 const KEY = 'sab_admin_session';
 
-export interface AdminSession { accessToken: string; phone: string; cityId: number; refreshToken?: string }
+export interface AdminSession {
+  accessToken: string; phone: string; cityId: number; refreshToken?: string;
+  /** Staff role and what it may do (from the API; the API checks every call again). */
+  role?: string; perms?: string[]; name?: string | null;
+}
+
+const ALL_PERMS = ['dashboard.view', 'orders.view', 'orders.act', 'rx.view', 'people.view', 'people.edit', 'kyc.decide', 'users.block',
+  'settings.manage', 'zones.manage', 'finance.view', 'finance.act', 'audit.view', 'staff.manage'];
 
 export function getSession(): AdminSession | null {
-  if (DEMO) return { accessToken: 'demo', phone: '+923005555555', cityId: 1 };
+  if (DEMO) return { accessToken: 'demo', phone: '+923005555555', cityId: 1, role: 'super_admin', perms: ALL_PERMS, name: 'Demo owner' };
   if (typeof window === 'undefined') return null;
   try { const r = localStorage.getItem(KEY); return r ? (JSON.parse(r) as AdminSession) : null; } catch { return null; }
 }
+/** May this login use a screen / button? (Hides what the role can't do; the API refuses it anyway.) */
+export function hasPerm(p: string): boolean {
+  return !!getSession()?.perms?.includes(p);
+}
+
 export function setSession(s: AdminSession | null) {
   if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY);
 }
 
 /**
- * Live logins last 15 minutes; the refresh token (60 days) quietly gets a new one, so a pharmacist or
- * admin isn't thrown out mid-work. Single flight; if another tab already renewed, its token is used.
+ * Staff logins last 10 minutes and are renewed quietly while someone works; after 30 idle minutes (or 12 hours
+ * in all) the API refuses to renew and the login page opens. Single flight; if another tab already renewed, its token is used.
  */
 let renewing: Promise<boolean> | null = null;
 function renew(used: string | undefined): Promise<boolean> {
@@ -48,7 +60,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
   });
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
-  if (res.status === 401 && !DEMO && typeof window !== 'undefined' && !path.startsWith('/auth/')) {
+  if (res.status === 401 && !DEMO && typeof window !== 'undefined' && !path.startsWith('/auth/') && !path.startsWith('/staff/login') && !path.startsWith('/staff/setup')) {
     if (!retried && (await renew(token))) return api<T>(path, init, true);
     // Login really expired: back to the login page instead of a red "Unauthorized".
     setSession(null);

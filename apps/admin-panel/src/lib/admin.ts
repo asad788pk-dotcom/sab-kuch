@@ -110,7 +110,33 @@ export const RX_STATUS: Record<string, string> = {
   broadcasted: 'Pharmacies ko gaya', quoted: 'Qeemat aa gayi', accepted: 'Order ban gaya', expired: 'Band (waqt khatam)', cancelled: 'Cancel',
 };
 
+export interface StaffRow {
+  id: string; full_name: string | null; phone: string; role: string; is_active: boolean; has_password: boolean; has_2fa: boolean;
+  locked: boolean | null; locked_until: string | null; last_login_at: string | null; last_login_ip: string | null;
+}
+export interface OrderNote { id: string; kind: 'note' | 'escalation' | 'cancel'; body: string; created_at: string; resolved_at: string | null; author: string | null; author_role: string | null }
+export interface Escalation { id: string; body: string; created_at: string; order_id: string; order_number: string; status: string; author: string | null }
+
+const DEMO_STAFF: StaffRow[] = [
+  { id: 's1', full_name: 'Owner', phone: '+923005555555', role: 'super_admin', is_active: true, has_password: true, has_2fa: true, locked: false, locked_until: null, last_login_at: new Date().toISOString(), last_login_ip: '127.0.0.1' },
+  { id: 's2', full_name: 'Ayesha (office)', phone: '+923006660001', role: 'ops', is_active: true, has_password: true, has_2fa: true, locked: false, locked_until: null, last_login_at: null, last_login_ip: null },
+  { id: 's3', full_name: 'Bilal (call center)', phone: '+923006660002', role: 'support', is_active: true, has_password: false, has_2fa: false, locked: false, locked_until: null, last_login_at: null, last_login_ip: null },
+];
+const post = (path: string, b: unknown) => api(path, { method: 'POST', body: JSON.stringify(b) });
+
 export const adminApi = {
+  staff: (): Promise<{ staff: StaffRow[] }> => (DEMO ? Promise.resolve({ staff: DEMO_STAFF }) : api('/admin/staff')),
+  addStaff: (b: { phone: string; fullName: string; role: string }) => (DEMO ? Promise.resolve({ id: 'demo' }) : post('/admin/staff', b)),
+  editStaff: (id: string, b: { role?: string; isActive?: boolean; remove?: true }) =>
+    (DEMO ? Promise.resolve({ ok: true }) : api(`/admin/staff/${id}`, { method: 'PATCH', body: JSON.stringify(b) })),
+  logout: (refreshToken: string) => (DEMO ? Promise.resolve({ ok: true }) : post('/staff/logout', { refreshToken })),
+  resetStaff: (id: string) => (DEMO ? Promise.resolve({ ok: true }) : post(`/admin/staff/${id}/reset`, {})),
+  changePassword: (oldPassword: string, newPassword: string) => (DEMO ? Promise.resolve({ ok: true }) : post('/staff/password', { oldPassword, newPassword })),
+  orderNotes: (id: string): Promise<OrderNote[]> => (DEMO ? Promise.resolve([]) : api(`/admin/orders/${id}/notes`)),
+  addOrderNote: (id: string, body: string, escalate: boolean) => (DEMO ? Promise.resolve({}) : post(`/admin/orders/${id}/notes`, { body, escalate })),
+  cancelOrder: (id: string, reason: string) => (DEMO ? Promise.resolve({ ok: true }) : post(`/admin/orders/${id}/cancel`, { reason })),
+  escalations: (city: number): Promise<Escalation[]> => (DEMO ? Promise.resolve([]) : api(`/admin/cities/${city}/escalations`)),
+  resolveEscalation: (noteId: string) => (DEMO ? Promise.resolve({ ok: true }) : post(`/admin/escalations/${noteId}/resolve`, {})),
   prescriptions: (city: number): Promise<RxRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/cities/${city}/prescriptions`)),
   rxReach: (id: string): Promise<{ stores: RxReachStore[] }> => (DEMO ? Promise.resolve({ stores: [] }) : api(`/admin/prescriptions/${id}/reach`)),
   applications: (status = 'pending'): Promise<Applications> =>

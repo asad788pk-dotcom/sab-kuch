@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { adminApi, rupees, STATUS_LABEL, type OrderRow } from '@/lib/admin';
+import { adminApi, rupees, STATUS_LABEL, type Escalation, type OrderRow } from '@/lib/admin';
+import { hasPerm } from '@/lib/api';
 import { Panel, Pill, Table, td } from './ui';
+import { OrderDesk } from './OrderDesk';
 
 const FILTERS = ['', 'placed', 'accepted', 'ready_for_pickup', 'rider_assigned', 'picked_up', 'delivered', 'cancelled'];
 const tone = (s: string) => (s === 'delivered' ? 'ok' : ['cancelled', 'rejected', 'returned'].includes(s) ? 'bad' : 'brand') as 'ok' | 'bad' | 'brand';
@@ -12,11 +14,15 @@ export function Orders({ city }: { city: number }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<OrderRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<OrderRow | null>(null);
+  const [tick, setTick] = useState(0);
+  const [esc, setEsc] = useState<Escalation[]>([]);
+  useEffect(() => { adminApi.escalations(city).then(setEsc).catch(() => {}); }, [city, tick, open]);
 
   useEffect(() => {
     setRows(null);
     adminApi.orders(city, status || undefined).then(setRows).catch((e) => setErr((e as Error).message));
-  }, [city, status]);
+  }, [city, status, tick]);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -26,6 +32,18 @@ export function Orders({ city }: { city: number }) {
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-extrabold tracking-tight">Orders</h1>
+      {esc.length > 0 && (
+        <Panel title={`Escalations (${esc.length})`}>
+          <ul className="space-y-2">
+            {esc.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-warnbg p-3 text-sm">
+                <span><b>{e.order_number}</b> · {e.author ?? '—'}: {e.body}</span>
+                {hasPerm('kyc.decide') && <button className="underline" onClick={() => adminApi.resolveEscalation(e.id).then(() => setTick((t) => t + 1))}>Hal ho gaya</button>}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button key={f} onClick={() => setStatus(f)} className={`h-10 rounded-full border px-4 text-sm font-semibold ${status === f ? 'border-plum bg-plum text-white' : 'border-line bg-white'}`}>
@@ -40,8 +58,8 @@ export function Orders({ city }: { city: number }) {
         {!rows ? <p className="text-black/50">Load ho raha hai…</p> : shown.length === 0 ? <p className="text-black/50">Is filter mein koi order nahi.</p> : (
           <Table head={['Order', 'Waqt', 'Store', 'Rider', 'Customer', 'Payment', 'Raqam', 'Haal']}>
             {shown.map((r) => (
-              <tr key={r.id}>
-                <td className={`${td} font-semibold`}>{r.order_number}</td>
+              <tr key={r.id} className="cursor-pointer hover:bg-black/[0.03]" onClick={() => setOpen(r)}>
+                <td className={`${td} font-semibold underline`}>{r.order_number}</td>
                 <td className={`${td} whitespace-nowrap`}>{time(r.created_at)}</td>
                 <td className={td}>{r.store_name}</td>
                 <td className={td}>{r.rider_name ?? '—'}</td>
@@ -53,8 +71,9 @@ export function Orders({ city }: { city: number }) {
             ))}
           </Table>
         )}
-        {rows && <p className="mt-2 text-sm text-black/50">{shown.length} orders</p>}
+        {rows && <p className="mt-2 text-sm text-black/50">{shown.length} orders · order par click karein: notes, escalate, cancel</p>}
       </Panel>
+      {open && <OrderDesk order={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); setTick((t) => t + 1); }} />}
     </div>
   );
 }
