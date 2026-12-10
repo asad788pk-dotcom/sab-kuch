@@ -1,6 +1,10 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { MaskInterceptor } from './common/security/mask.interceptor';
+import { OrderDeskController } from './modules/admin/order-desk.controller';
+import { StaffAdminController, StaffAuthController } from './modules/staff/staff.controller';
+import { StaffAuthService } from './modules/staff/staff-auth.service';
 import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
 import { env } from './config/env';
@@ -51,10 +55,12 @@ import { WalletController } from './modules/wallet/wallet.controller';
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
     OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
-    RegistrationController,
+    RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: MaskInterceptor },
+    StaffAuthService,
     AuthService, RealtimeService, RealtimeGateway, StorageService,
     OrdersService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,

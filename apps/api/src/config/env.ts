@@ -60,6 +60,19 @@ const Env = z.object({
   RATE_LIMIT_PER_MIN: z.coerce.number().int().min(10).default(600),
   /** Login code checks per network address per 10 minutes (on top of the 5 tries per code). */
   OTP_VERIFY_PER_IP_10MIN: z.coerce.number().int().min(5).default(60),
+  // ---- Staff (admin panel) login ----
+  /** Staff access token life. The panel renews it while someone is working. */
+  STAFF_ACCESS_TTL: z.string().default('10m'),
+  /** Minutes without any activity after which a staff session ends. */
+  STAFF_IDLE_MIN: z.coerce.number().int().min(5).max(240).default(30),
+  /** Hours after which a staff member must log in again, however busy. */
+  STAFF_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
+  /** Wrong password / authenticator codes in a row before the staff login is paused (15 min, doubling). */
+  STAFF_LOCK_AFTER: z.coerce.number().int().min(3).max(20).default(5),
+  /** Staff login attempts per network address per 10 minutes. */
+  STAFF_LOGIN_PER_IP_10MIN: z.coerce.number().int().min(5).default(20),
+  /** Key that encrypts authenticator secrets in the database (32+ chars). Empty = derived from JWT_SECRET. */
+  TOTP_ENC_KEY: z.string().default(''),
 });
 export type AppEnv = z.infer<typeof Env>;
 
