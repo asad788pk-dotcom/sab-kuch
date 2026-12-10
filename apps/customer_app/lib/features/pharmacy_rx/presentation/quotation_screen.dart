@@ -68,7 +68,18 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
     final total = _subtotal + q.deliveryFee;
     final empty = _subtotal <= 0;
     return Scaffold(
-      appBar: AppBar(title: Text(q.storeName)),
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(q.storeName),
+          Text(
+              [
+                '${(q.distanceM / 1000).toStringAsFixed(1)} km',
+                if (q.validUntil != null)
+                  'Qeemat ${q.validUntil!.hour.toString().padLeft(2, '0')}:${q.validUntil!.minute.toString().padLeft(2, '0')} tak pakki',
+              ].join(' · '),
+              style: const TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w400)),
+        ]),
+      ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
         const Card(
           color: SkColors.okBg,
@@ -99,7 +110,7 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
             padding: const EdgeInsets.all(14),
             child: Column(children: [
               _row('Dawaiyan', rupees(_subtotal)),
-              _row('Delivery', rupees(q.deliveryFee)),
+              _row('Delivery (${(q.distanceM / 1000).toStringAsFixed(1)} km)', rupees(q.deliveryFee)),
               const Divider(),
               _row('Kul', rupees(total), bold: true),
               if (_changed) const Align(alignment: Alignment.centerLeft, child: Text('Aap ne tadaad badli hai: order isi bill par lagega.', style: TextStyle(color: SkColors.ok))),
@@ -167,15 +178,31 @@ class _BillLine extends StatelessWidget {
           if (i.isAvailable)
             removed
                 ? TextButton(onPressed: () => onChanged(i.quantity), child: const Text('Wapas daalein'))
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                      tooltip: qty == 1 ? 'Hata dein' : 'Kam karein',
-                      onPressed: () => onChanged(qty - 1),
-                      icon: Icon(qty == 1 ? Icons.delete_outline : Icons.remove_circle_outline),
-                    ),
-                    Semantics(label: '${i.name} tadaad', child: Text('$qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                    IconButton(tooltip: 'Zyada karein', onPressed: qty >= 500 ? null : () => onChanged(qty + 1), icon: const Icon(Icons.add_circle_outline)),
-                  ]),
+                : Container(
+                    // Figma "Qty Stepper": one bordered box, - | n | +
+                    decoration: BoxDecoration(border: Border.all(color: SkColors.line), borderRadius: BorderRadius.circular(10)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: qty == 1 ? 'Hata dein' : 'Kam karein',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onChanged(qty - 1),
+                        icon: Icon(qty == 1 ? Icons.delete_outline : Icons.remove, size: 20),
+                      ),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        color: const Color(0xFFF2F0F5),
+                        child: Semantics(
+                            label: '${i.name} tadaad', child: Text('$qty', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                      ),
+                      IconButton(
+                          tooltip: 'Zyada karein',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: qty >= 500 ? null : () => onChanged(qty + 1),
+                          icon: const Icon(Icons.add, size: 20)),
+                    ]),
+                  ),
         ]),
       ),
     );

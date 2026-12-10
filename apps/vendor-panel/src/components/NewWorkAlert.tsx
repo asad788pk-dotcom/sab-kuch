@@ -84,16 +84,21 @@ export function NewWorkAlert() {
           <div className={`tabular-nums text-4xl font-black ${l ? 'text-brand' : 'text-black/40'}`} aria-live="polite">{l ?? '0:00'}</div>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/10"><div className="h-full bg-brand transition-all" style={{ width: `${Math.round(Math.min(1, Math.max(0, pct)) * 100)}%` }} /></div>
-        <p className="mt-3 text-[15px] text-black/70">
-          {top.kind === 'rx'
-            ? <>{(top.row.distance_m / 1000).toFixed(1)} km door · {kindLabel(top.row.kind)} · {top.row.ai_reading ? 'AI parh raha hai…' : top.row.ai_line_count ? `${top.row.ai_line_count} dawaiyan` : 'photo khud parhein'}</>
-            : <>{rupees(Number(top.row.total_amount))} · {top.row.payment_method === 'COD' ? 'Cash on delivery' : top.row.payment_method}</>}
-        </p>
-        <p className="mt-1 text-sm font-semibold text-black/60">
-          {top.kind === 'rx' ? 'Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.'
+        {top.kind === 'rx' ? (
+          <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
+            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{(top.row.distance_m / 1000).toFixed(1)} km door</span>
+            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-sky-800">{kindLabel(top.row.kind)}</span>
+            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{top.row.ai_reading ? 'AI parh raha hai…' : top.row.ai_line_count ? `${top.row.ai_line_count} dawaiyan` : 'Photo khud parhein'}</span>
+          </div>
+        ) : (
+          <p className="mt-3 text-[15px] text-black/70">{rupees(Number(top.row.total_amount))} · {top.row.payment_method === 'COD' ? 'Cash on delivery' : top.row.payment_method}</p>
+        )}
+        <p className={`mt-3 rounded-xl p-3 text-sm font-semibold ${top.kind === 'rx' ? 'bg-amber-50 text-amber-900' : 'text-black/60'}`}>
+          {top.kind === 'rx' ? '⚠ Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.'
             : handover ? 'Customer is bill par raazi hai. Khol kar nuskha aur dawaiyan ghaur se dekhein, phir qubool karein ya bill badlein.'
             : 'Qubool karein aur pack karna shuru karein.'}
         </p>
+        {top.kind === 'rx' && <p className="mt-2 text-xs text-black/50">Customer ka naam aur number qubool ke baad bhi chhupa rahega.</p>}
         {err && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button disabled={busy} onClick={() => act(

@@ -17,6 +17,12 @@ final myOpenRxProvider =
   return all.where((r) => !r.status.isFinal).toList();
 });
 
+/// The last few nuskhay of any status, for the home screen list.
+final myRecentRxProvider = FutureProvider.autoDispose<List<RxSummary>>((ref) async {
+  final all = await ref.watch(rxRepositoryProvider).mine();
+  return all.take(4).toList();
+});
+
 class MyOrdersScreen extends ConsumerWidget {
   const MyOrdersScreen({super.key});
 

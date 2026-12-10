@@ -14,6 +14,7 @@ import '../features/pharmacy_rx/presentation/rx_chat_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_status_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_upload_screen.dart';
 import '../features/profile/presentation/register_screen.dart';
+import '../features/help/help_screen.dart';
 import 'providers.dart';
 
 /// Rebuilds redirects whenever the session changes (login/logout).
@@ -56,6 +57,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => RxChatScreen(requestId: s.pathParameters['id']!, storeId: s.pathParameters['storeId']!, storeName: s.extra as String?),
       ),
       GoRoute(path: '/orders', builder: (_, __) => const MyOrdersScreen()),
+      GoRoute(path: '/help', builder: (_, __) => const HelpScreen()),
       GoRoute(
         path: '/order/:id',
         builder: (_, s) => OrderTrackingScreen(orderId: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1'),

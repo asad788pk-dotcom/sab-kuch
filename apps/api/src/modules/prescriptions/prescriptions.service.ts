@@ -9,6 +9,7 @@ import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
 import { quoteDelivery, round2 } from '../orders/pricing';
 import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
+import { env } from '../../config/env';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { GeminiOcrService } from './gemini-ocr.service';
@@ -492,7 +493,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     if (!r) throw new NotFoundException();
     const q = await this.db.query(
       `SELECT q.id, q.store_id, s.store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
-              q.eta_minutes, q.pharmacist_note, q.valid_until, q.status,
+              q.eta_minutes, q.pharmacist_note, q.valid_until, q.status, q.created_at,
               (SELECT json_agg(qi ORDER BY qi.ai_line_index NULLS LAST) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS items
        FROM quotations q JOIN stores s ON s.id=q.store_id
        JOIN prescription_broadcasts b ON b.request_id=q.request_id AND b.store_id=q.store_id
@@ -511,13 +512,18 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        LEFT JOIN quotations q ON q.request_id = b.request_id AND q.store_id = b.store_id AND q.status IN ('sent','accepted')
        WHERE b.request_id = $1 ORDER BY b.distance_m`, [requestId]);
     const live = p.rows.filter((x) => x.state === 'waiting' || x.state === 'pricing');
-    let timer: { label: string; due_at: string } | null = null;
+    // started_at lets the apps draw how much of the time is used (a filling bar), not only "m:ss".
+    let timer: { label: string; due_at: string; started_at?: string } | null = null;
     if (r.status === 'quoted' && q.rows.length) {
-      timer = { label: 'Qeemat chunein, warna yeh khatam ho jayegi', due_at: q.rows.map((x) => x.valid_until).sort()[0] };
+      const due = q.rows.map((x) => new Date(x.valid_until).toISOString()).sort()[0];
+      const first = q.rows.map((x) => new Date(x.created_at ?? x.valid_until).toISOString()).sort()[0];
+      timer = { label: 'Qeemat chunein, warna yeh khatam ho jayegi', due_at: due, started_at: first };
     } else if (['broadcasted', 'quoted'].includes(r.status) && live.length) {
       const pricing = live.some((x) => x.state === 'pricing');
       const due = live.map((x) => new Date(x.due_at).getTime()).reduce((m, v) => Math.max(m, v), 0);
-      timer = { label: pricing ? 'Pharmacy qeemat laga rahi hai' : 'Pharmacy ke qubool karne ka intezar', due_at: new Date(due).toISOString() };
+      const span = pricing ? env.RX_QUOTE_MIN * 60_000 : env.RX_ACCEPT_SEC * 1000;
+      timer = { label: pricing ? 'Pharmacy qeemat laga rahi hai' : 'Pharmacy ke qubool karne ka intezar',
+        due_at: new Date(due).toISOString(), started_at: new Date(due - span).toISOString() };
     }
     return { ...r, quotations: q.rows, pharmacies: p.rows, timer };
   }

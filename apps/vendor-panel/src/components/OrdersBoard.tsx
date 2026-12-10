@@ -128,9 +128,7 @@ export function OrdersBoard() {
                     </>
                   )}
                   {o.status === 'accepted' && (
-                    <button disabled={busy === o.id} onClick={() => act(o.id, () => ordersApi.ready(o.id))} className="rounded-xl bg-ok px-4 py-2 font-semibold text-white disabled:opacity-50">
-                      Pack ho gaya{o.delivery_mode === 'platform_rider' ? ', rider bulayein' : ''}
-                    </button>
+                    <PackChecklist order={o} detail={d} busy={busy === o.id} onPacked={() => act(o.id, () => ordersApi.ready(o.id))} />
                   )}
                   {o.delivery_mode === 'store_rider' && ['ready_for_pickup', 'picked_up'].includes(o.status) && <OwnDelivery id={o.id} onDone={load} />}
                 </div>
@@ -156,6 +154,51 @@ export function OrdersBoard() {
         )}
       </div>
     </Shell>
+  );
+}
+
+/**
+ * Pack step (Figma P4): tick every medicine and the safety checks; "Pack ho gaya" opens only when all are ticked.
+ * Shows what the customer pays and what the shop keeps after commission.
+ */
+function PackChecklist({ order, detail, busy, onPacked }: { order: StoreOrder; detail?: OrderDetail; busy: boolean; onPacked: () => void }) {
+  const checks = [
+    ...(detail?.items ?? []).map((i) => `${i.product_name}${i.variant_label ? ` (${i.variant_label})` : ''} × ${i.quantity}`),
+    'Expiry date check ki (6 mahine se zyada)',
+    'Bill print kar ke pack par lagaya',
+    'Pack seal kiya',
+  ];
+  const [done, setDone] = useState<Record<number, boolean>>({});
+  const all = checks.every((_, n) => done[n]);
+  const bill = Number(detail?.subtotal ?? order.subtotal ?? 0);
+  const share = bill - Number(detail?.commission_amount ?? 0);
+  return (
+    <div className="w-full">
+      <div className="rounded-xl border border-line p-3">
+        <b className="text-sm">Pack checklist</b>
+        <ul className="mt-2 space-y-1.5">
+          {checks.map((c, n) => (
+            <li key={c + n}>
+              <label className="flex cursor-pointer items-center gap-2 text-[15px]">
+                <input type="checkbox" className="h-4 w-4 accent-[#0f9d58]" checked={!!done[n]} onChange={(e) => setDone((x) => ({ ...x, [n]: e.target.checked }))} />
+                <span className={done[n] ? 'text-black/50 line-through' : ''}>{c}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900">⚠ Dawai ka pack kholna ya badalna mana hai. Customer ko pack sealed milna chahiye.</p>
+      {detail && order.payment_method === 'COD' && (
+        <div className="mt-2 rounded-xl border border-line p-2.5 text-sm">
+          <div className="flex justify-between"><span>Customer se cash{order.delivery_mode === 'platform_rider' ? ' (rider lega)' : ''}</span><b>{rupees(Number(order.total_amount))}</b></div>
+          <div className="flex justify-between text-ok"><span>Aap ko milega (commission ke baad)</span><b>{rupees(share)}</b></div>
+        </div>
+      )}
+      <button disabled={busy || !all} onClick={onPacked} className="mt-2 rounded-xl bg-ok px-4 py-2 font-semibold text-white disabled:opacity-50">
+        Pack ho gaya{order.delivery_mode === 'platform_rider' ? ', rider bulayein' : ''}
+      </button>
+      {!all && <span className="ml-2 text-sm text-black/50">Pehle sab tick karein</span>}
+    </div>
   );
 }
 

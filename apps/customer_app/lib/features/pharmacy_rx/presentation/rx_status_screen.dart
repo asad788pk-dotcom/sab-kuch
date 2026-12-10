@@ -124,11 +124,24 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
     final rx = _rx;
     return Scaffold(
       appBar: AppBar(
-          title: Text(switch (rx?.kind) {
-        RxKind.medicineList => 'Aap ki dawai list',
-        RxKind.medicinePhoto => 'Dawai ki photo',
-        _ => 'Aap ka nuskha',
-      })),
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${switch (rx?.kind) {
+            RxKind.medicineList => 'Dawai list',
+            RxKind.medicinePhoto => 'Dawai ki photo',
+            _ => 'Nuskha',
+          }} #${widget.requestId.substring(0, 6).toUpperCase()}'),
+          if (rx != null)
+            Text(
+                switch (rx.status) {
+                  RxStatus.quoted => 'Qeematein aa gayi hain',
+                  RxStatus.accepted => 'Order ban gaya',
+                  RxStatus.expired => 'Waqt khatam',
+                  RxStatus.cancelled => 'Band',
+                  _ => 'Pharmacies ko bhej diya gaya',
+                },
+                style: const TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w400)),
+        ]),
+      ),
       body: rx == null
           ? Center(
               child: _error != null
@@ -139,19 +152,25 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
               child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   children: [
+                    if (rx.timer != null && !rx.status.isFinal)
+                      LiveCountdown(
+                          label: rx.timer!.label,
+                          due: rx.timer!.due,
+                          start: rx.timer!.start,
+                          lateText: 'Bas thori der'),
+                    if (rx.pharmacies.isNotEmpty && !rx.status.isFinal)
+                      _Pharmacies(list: rx.pharmacies, requestId: rx.id),
                     _Timeline(
                         status: rx.status,
                         kind: rx.kind,
                         quotes: rx.quotations.length,
                         aiFailed: rx.aiError != null && rx.extraction == null,
                         aiReading: rx.aiReading),
-                    if (rx.timer != null && !rx.status.isFinal)
-                      LiveCountdown(
-                          label: rx.timer!.label,
-                          due: rx.timer!.due,
-                          lateText: 'Bas thori der'),
-                    if (rx.pharmacies.isNotEmpty && !rx.status.isFinal)
-                      _Pharmacies(list: rx.pharmacies, requestId: rx.id),
+                    if (!rx.status.isFinal && rx.quotations.isEmpty)
+                      const _Banner(
+                          color: SkColors.warn,
+                          text:
+                              'Koi pharmacy waqt par jawab na de to hum khud aur qareeb ki pharmacies ko bhej dete hain.'),
                     if (rx.notAPrescription && rx.status != RxStatus.expired)
                       const _Banner(
                         color: SkColors.warn,
@@ -316,57 +335,71 @@ class _Pharmacies extends StatelessWidget {
   final String requestId;
 
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${list.length} qareeb ki pharmacy ko bheja',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            for (final p in list.take(6))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(children: [
-                  Icon(
-                    switch (p.state) {
-                      'quoted' => Icons.check_circle,
-                      'pricing' => Icons.edit_note,
-                      'waiting' => Icons.hourglass_top,
-                      _ => Icons.cancel_outlined
-                    },
-                    size: 20,
-                    color: switch (p.state) {
-                      'quoted' => SkColors.ok,
-                      'pricing' || 'waiting' => SkColors.brand,
-                      _ => Colors.black38
-                    },
+  Widget build(BuildContext context) {
+    final looking = list.where((p) => p.state == 'waiting' || p.state == 'pricing' || p.state == 'quoted').length;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(looking > 0 ? '$looking qareeb ki pharmacies dekh rahi hain' : '${list.length} qareeb ki pharmacy ko bheja',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          const SizedBox(height: 8),
+          for (final p in list.take(6))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                      color: p.state == 'declined' || p.state == 'missed' ? SkColors.line : SkColors.okBg, shape: BoxShape.circle),
+                  child: Icon(Icons.verified_user_outlined,
+                      size: 20, color: p.state == 'declined' || p.state == 'missed' ? Colors.black38 : SkColors.ok),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('${(p.distanceM / 1000).toStringAsFixed(1)} km · Verified',
+                        style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  ]),
+                ),
+                _StateChip(state: p.state, label: p.stateLabel),
+                if (p.canChat)
+                  IconButton(
+                    tooltip: '${p.name} se baat karein',
+                    onPressed: () => context.push('/rx/$requestId/chat/${p.storeId}', extra: p.name),
+                    icon: Badge(
+                        isLabelVisible: p.unread > 0,
+                        label: Text('${p.unread}'),
+                        child: const Icon(Icons.chat_bubble_outline, color: SkColors.plum)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(
-                          '${p.name} · ${(p.distanceM / 1000).toStringAsFixed(1)} km',
-                          overflow: TextOverflow.ellipsis)),
-                  Text(p.stateLabel,
-                      style:
-                          const TextStyle(color: Colors.black54, fontSize: 13)),
-                  if (p.canChat)
-                    IconButton(
-                      tooltip: '${p.name} se baat karein',
-                      onPressed: () => context.push(
-                          '/rx/$requestId/chat/${p.storeId}',
-                          extra: p.name),
-                      icon: Badge(
-                          isLabelVisible: p.unread > 0,
-                          label: Text('${p.unread}'),
-                          child: const Icon(Icons.chat_bubble_outline,
-                              color: SkColors.plum)),
-                    ),
-                ]),
-              ),
-          ]),
-        ),
-      );
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _StateChip extends StatelessWidget {
+  const _StateChip({required this.state, required this.label});
+  final String state, label;
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = switch (state) {
+      'quoted' => (SkColors.ok, SkColors.okBg),
+      'pricing' => (const Color(0xFF2456C9), const Color(0xFFE8EFFC)),
+      'waiting' => (Colors.black87, const Color(0xFFEDEAF2)),
+      _ => (Colors.black45, const Color(0xFFF2F0F5)),
+    };
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 130),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text('● $label', overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
 }
 
 class _MedicineTile extends StatelessWidget {

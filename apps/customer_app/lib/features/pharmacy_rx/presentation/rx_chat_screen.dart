@@ -17,7 +17,11 @@ import '../domain/models.dart';
 /// Chat with one pharmacy about this prescription: type, or tap the mic to record a voice message
 /// and tap again to send. New messages arrive every 3 seconds.
 class RxChatScreen extends ConsumerStatefulWidget {
-  const RxChatScreen({super.key, required this.requestId, required this.storeId, this.storeName});
+  const RxChatScreen(
+      {super.key,
+      required this.requestId,
+      required this.storeId,
+      this.storeName});
   final String requestId, storeId;
   final String? storeName;
   @override
@@ -40,7 +44,8 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
     super.initState();
     _load();
     _poll = Timer.periodic(const Duration(seconds: 3), (_) => _load());
-    _player.onPlayerComplete.listen((_) => mounted ? setState(() => _playing = null) : null);
+    _player.onPlayerComplete
+        .listen((_) => mounted ? setState(() => _playing = null) : null);
   }
 
   @override
@@ -56,7 +61,9 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
 
   Future<void> _load() async {
     try {
-      final m = await ref.read(rxRepositoryProvider).chat(widget.requestId, widget.storeId);
+      final m = await ref
+          .read(rxRepositoryProvider)
+          .chat(widget.requestId, widget.storeId);
       if (!mounted) return;
       final grew = m.length != _msgs.length;
       setState(() {
@@ -70,14 +77,20 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
   }
 
   void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        if (_scroll.hasClients)
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
       });
 
-  Future<void> _send({String? text, List<int>? audio, String? mime, int? sec}) async {
+  Future<void> _send(
+      {String? text, List<int>? audio, String? mime, int? sec}) async {
     setState(() => _busy = true);
     try {
-      final m = await ref.read(rxRepositoryProvider).say(widget.requestId, widget.storeId,
-          text: text, audio: audio == null ? null : Uint8List.fromList(audio), audioMime: mime, audioSec: sec);
+      final m = await ref.read(rxRepositoryProvider).say(
+          widget.requestId, widget.storeId,
+          text: text,
+          audio: audio == null ? null : Uint8List.fromList(audio),
+          audioMime: mime,
+          audioSec: sec);
       if (!mounted) return;
       setState(() {
         if (!_msgs.any((x) => x.id == m.id)) _msgs = [..._msgs, m];
@@ -100,20 +113,29 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
       if (path == null) return;
       final bytes = await XFile(path).readAsBytes();
       final sec = DateTime.now().difference(started).inSeconds.clamp(1, 600);
-      await _send(audio: bytes, mime: kIsWeb ? 'audio/webm' : 'audio/mp4', sec: sec);
+      await _send(
+          audio: bytes, mime: kIsWeb ? 'audio/webm' : 'audio/mp4', sec: sec);
       return;
     }
     if (!await _rec.hasPermission()) {
       setState(() => _error = 'Mic ki ijazat dein, phir dobara dabayein.');
       return;
     }
-    final path = kIsWeb ? '' : '${(await getTemporaryDirectory()).path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a';
-    await _rec.start(RecordConfig(encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc, numChannels: 1), path: path);
+    final path = kIsWeb
+        ? ''
+        : '${(await getTemporaryDirectory()).path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await _rec.start(
+        RecordConfig(
+            encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
+            numChannels: 1),
+        path: path);
     setState(() => _recStarted = DateTime.now());
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted) return;
       setState(() {});
-      if (_recStarted != null && DateTime.now().difference(_recStarted!).inSeconds >= 120) _mic(); // 2 minutes at most
+      if (_recStarted != null &&
+          DateTime.now().difference(_recStarted!).inSeconds >= 120)
+        _mic(); // 2 minutes at most
     });
   }
 
@@ -123,7 +145,8 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
       setState(() => _playing = null);
       return;
     }
-    final url = m.audioUrl!.startsWith('/') ? '$apiBase${m.audioUrl}' : m.audioUrl!;
+    final url =
+        m.audioUrl!.startsWith('/') ? '$apiBase${m.audioUrl}' : m.audioUrl!;
     setState(() => _playing = m.id);
     await _player.play(UrlSource(url));
   }
@@ -131,27 +154,61 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
   @override
   Widget build(BuildContext context) {
     final recording = _recStarted != null;
-    final recSec = recording ? DateTime.now().difference(_recStarted!).inSeconds : 0;
+    final recSec =
+        recording ? DateTime.now().difference(_recStarted!).inSeconds : 0;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.storeName ?? 'Pharmacy se baat')),
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.storeName ?? 'Pharmacy se baat',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          const Text('Pharmacist · Chat',
+              style: TextStyle(fontSize: 12, color: Colors.black54)),
+        ]),
+      ),
       body: Column(children: [
+        Container(
+          width: double.infinity,
+          color: const Color(0xFFE8EFFC),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_outline, size: 18, color: Color(0xFF2456C9)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                      'Sirf dawai ki baat karein. Apna number, CNIC ya payment detail chat mein na likhein.',
+                      style: TextStyle(color: Color(0xFF2456C9), fontSize: 13)),
+                ),
+              ]),
+        ),
         Expanded(
           child: _msgs.isEmpty
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
-                    child: Text('Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein ya mic dabayein.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                    child: Text(
+                        'Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein ya mic dabayein.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.black54)),
                   ),
                 )
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.all(12),
                   itemCount: _msgs.length,
-                  itemBuilder: (_, i) => _Bubble(m: _msgs[i], playing: _playing == _msgs[i].id, onPlay: () => _play(_msgs[i])),
+                  itemBuilder: (_, i) => _Bubble(
+                      m: _msgs[i],
+                      playing: _playing == _msgs[i].id,
+                      onPlay: () => _play(_msgs[i])),
                 ),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        if (_error != null)
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(_error!,
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.error))),
         SafeArea(
           top: false,
           child: Padding(
@@ -159,14 +216,20 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
             child: Row(children: [
               Expanded(
                 child: recording
-                    ? Text('Record ho raha hai… $recSec s  (bhejne ke liye dobara dabayein)', style: const TextStyle(color: SkColors.brand, fontWeight: FontWeight.w700))
+                    ? Text(
+                        'Record ho raha hai… $recSec s  (bhejne ke liye dobara dabayein)',
+                        style: const TextStyle(
+                            color: SkColors.brand, fontWeight: FontWeight.w700))
                     : TextField(
                         controller: _text,
                         minLines: 1,
                         maxLines: 4,
                         textInputAction: TextInputAction.send,
-                        onSubmitted: (v) => v.trim().isEmpty || _busy ? null : _send(text: v.trim()),
-                        decoration: const InputDecoration(labelText: 'Paigham likhein'),
+                        onSubmitted: (v) => v.trim().isEmpty || _busy
+                            ? null
+                            : _send(text: v.trim()),
+                        decoration:
+                            const InputDecoration(labelText: 'Paigham likhein'),
                       ),
               ),
               const SizedBox(width: 6),
@@ -174,12 +237,20 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
                 tooltip: recording ? 'Awaaz bhejein' : 'Awaaz record karein',
                 onPressed: _busy ? null : _mic,
                 icon: Icon(recording ? Icons.send : Icons.mic),
-                style: recording ? IconButton.styleFrom(backgroundColor: SkColors.brand, foregroundColor: Colors.white) : null,
+                style: recording
+                    ? IconButton.styleFrom(
+                        backgroundColor: SkColors.brand,
+                        foregroundColor: Colors.white)
+                    : null,
               ),
               if (!recording)
                 IconButton.filled(
                   tooltip: 'Bhejein',
-                  onPressed: _busy ? null : () => _text.text.trim().isEmpty ? null : _send(text: _text.text.trim()),
+                  onPressed: _busy
+                      ? null
+                      : () => _text.text.trim().isEmpty
+                          ? null
+                          : _send(text: _text.text.trim()),
                   icon: const Icon(Icons.send),
                 ),
             ]),
@@ -206,21 +277,28 @@ class _Bubble extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
         constraints: const BoxConstraints(maxWidth: 300),
-        decoration: BoxDecoration(color: mine ? SkColors.plum : Colors.white, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+            color: mine ? SkColors.plum : Colors.white,
+            borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (m.body != null) Text(m.body!, style: TextStyle(color: fg, fontSize: 15)),
+          if (m.body != null)
+            Text(m.body!, style: TextStyle(color: fg, fontSize: 15)),
           if (m.audioUrl != null)
             InkWell(
               onTap: onPlay,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(playing ? Icons.stop_circle : Icons.play_circle, color: mine ? Colors.white : SkColors.brand, size: 32),
+                Icon(playing ? Icons.stop_circle : Icons.play_circle,
+                    color: mine ? Colors.white : SkColors.brand, size: 32),
                 const SizedBox(width: 6),
-                Text('Awaaz ${m.audioSec ?? ''} s', style: TextStyle(color: fg, fontWeight: FontWeight.w600)),
+                Text('Awaaz ${m.audioSec ?? ''} s',
+                    style: TextStyle(color: fg, fontWeight: FontWeight.w600)),
               ]),
             ),
           const SizedBox(height: 2),
-          Text('${mine ? 'Aap' : 'Pharmacy'} · ${TimeOfDay.fromDateTime(m.at).format(context)}',
-              style: TextStyle(color: mine ? Colors.white60 : Colors.black45, fontSize: 11)),
+          Text(
+              '${mine ? 'Aap' : 'Pharmacy'} · ${TimeOfDay.fromDateTime(m.at).format(context)}',
+              style: TextStyle(
+                  color: mine ? Colors.white60 : Colors.black45, fontSize: 11)),
         ]),
       ),
     );

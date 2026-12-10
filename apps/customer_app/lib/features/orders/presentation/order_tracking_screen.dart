@@ -269,6 +269,62 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                               'Code sirf dawai haath mein milne par batayein.',
                               style: TextStyle(
                                   color: Colors.black54, fontSize: 13)),
+                          const SizedBox(height: 10),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('Code batane se pehle check karein:',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                          for (final t in const [
+                            'Packet band (sealed) hai',
+                            'Dawaiyan bill ke mutabiq hain',
+                            'Expiry date sahi hai',
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(children: [
+                                const Icon(Icons.check_circle_outline,
+                                    size: 18, color: SkColors.ok),
+                                const SizedBox(width: 6),
+                                Expanded(child: Text(t)),
+                              ]),
+                            ),
+                          if (o.paymentMethod.toUpperCase() == 'COD') ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                  color: const Color(0xFFE9F7EF),
+                                  borderRadius: BorderRadius.circular(10)),
+                              child: Text(
+                                  'Rider ko cash dein: Rs ${o.total.toStringAsFixed(0)}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16)),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                                color: const Color(0xFFFFF4E5),
+                                borderRadius: BorderRadius.circular(10)),
+                            child: const Row(children: [
+                              Icon(Icons.warning_amber_rounded,
+                                  size: 18, color: Color(0xFFB25E00)),
+                              SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                    'SAB KUCH kabhi phone ya SMS par yeh code nahi maangta.',
+                                    style: TextStyle(
+                                        color: Color(0xFFB25E00),
+                                        fontSize: 13)),
+                              ),
+                            ]),
+                          ),
                         ]),
                       ),
                     ),
