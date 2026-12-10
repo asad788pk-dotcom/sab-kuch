@@ -28,6 +28,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           await ref.read(sessionProvider.notifier).saveServer(_server.text);
           ref.invalidate(apiClientProvider);
         }
+        final bad = phoneProblem(_phone.text);
+        if (bad != null) throw Exception(bad);
         final sent = await _auth.requestOtp(_phone.text.trim());
         setState(() {
           _sentTo = sent.phone;
@@ -82,7 +84,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
+                  TextField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(labelText: 'Mobile number', helperText: phoneCounter(_phone.text)),
+                  ),
                   const SizedBox(height: 14),
                   FilledButton(
                     onPressed: _busy ? null : _send,
