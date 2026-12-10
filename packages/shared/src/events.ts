@@ -30,7 +30,10 @@ export interface ServerToClientEvents {
   }) => void;
 
   // ---- Orders (both flows) ----
-  'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number }) => void; // -> store
+  'order.new': (p: { orderId: string; orderNumber: string; flow: string; total: number; handover?: boolean }) => void; // -> store
+  'order.withdrawn': (p: { orderId: string; reason: string }) => void; // -> store (order moved to another pharmacy)
+  'order.change_request': (p: { orderId: string; changeId: string; newTotal: number }) => void; // -> customer
+  'order.change_decided': (p: { orderId: string; changeId: string; approved: boolean }) => void; // -> store
   'order.status': (p: { orderId: string; status: OrderStatus; at: string; note?: string }) => void; // -> order room
   'order.rider_location': (p: { orderId: string; lat: number; lng: number; heading?: number; at: string }) => void;
   'order.eta': (p: { orderId: string; etaMinutes: number }) => void;

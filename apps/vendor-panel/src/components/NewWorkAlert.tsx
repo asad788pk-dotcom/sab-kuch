@@ -28,7 +28,10 @@ export function NewWorkAlert() {
       const [inbox, orders] = await Promise.all([rxApi.inbox(s.storeId), ordersApi.list(s.storeId).catch(() => [] as StoreOrder[])]);
       // A customer who already said yes to our price comes first.
       const next: Item[] = [
-        ...orders.filter((o) => o.status === 'placed').map((row) => ({ kind: 'order' as const, row })),
+        // A handed-over order is studied on the Orders page itself (photos, list, "Bill badlein"), so no popup there.
+        ...orders.filter((o) => o.status === 'placed' && o.change_status !== 'pending'
+            && !((o.handover_count ?? 0) > 0 && window.location.pathname.startsWith('/orders')))
+          .map((row) => ({ kind: 'order' as const, row })),
         ...inbox.filter((r) => !r.accepted_at && !r.my_quotation_id && left(r.accept_by, Date.now())).map((row) => ({ kind: 'rx' as const, row })),
       ].filter((i) => !dismissed.current.has(i.row.id));
       if (next.some((i) => !known.current.has(i.row.id))) ding();
@@ -60,6 +63,7 @@ export function NewWorkAlert() {
   const l = left(due, now);
   const pct = used(top.kind === 'rx' ? top.row.notified_at : start, due, now);
 
+  const handover = top.kind === 'order' && (top.row.handover_count ?? 0) > 0;
   const act = async (fn: () => Promise<unknown>, then?: () => void) => {
     setBusy(true); setErr(null);
     try { await fn(); dismissed.current.add(top.row.id); setItems((x) => x.slice(1)); then?.(); }
@@ -72,7 +76,7 @@ export function NewWorkAlert() {
       <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? 'Naya nuskha aaya' : 'Naya order aaya'}</div>
+            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? 'Naya nuskha aaya' : handover ? 'Dusri pharmacy se order aaya' : 'Naya order aaya'}</div>
             <h2 id="nwa-title" className="text-2xl font-extrabold">
               {top.kind === 'rx' ? rxName(top.row.id, top.row.kind) : top.row.order_number}
             </h2>
@@ -86,17 +90,24 @@ export function NewWorkAlert() {
             : <>{rupees(Number(top.row.total_amount))} · {top.row.payment_method === 'COD' ? 'Cash on delivery' : top.row.payment_method}</>}
         </p>
         <p className="mt-1 text-sm font-semibold text-black/60">
-          {top.kind === 'rx' ? 'Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.' : 'Qubool karein aur pack karna shuru karein.'}
+          {top.kind === 'rx' ? 'Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.'
+            : handover ? 'Customer is bill par raazi hai. Khol kar nuskha aur dawaiyan ghaur se dekhein, phir qubool karein ya bill badlein.'
+            : 'Qubool karein aur pack karna shuru karein.'}
         </p>
         {err && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button disabled={busy} onClick={() => act(
               () => (top.kind === 'rx' ? rxApi.decline(s.storeId, top.row.id, 'not_available') : ordersApi.reject(top.row.id, 'Store ne mana kar diya')))}
             className="h-12 rounded-xl border border-line font-semibold disabled:opacity-50">Mana karein</button>
+          {handover ? (
+            <button autoFocus onClick={() => { window.location.href = '/orders/'; }}
+              className="h-12 rounded-xl bg-brand font-bold text-white">Khol kar dekhein</button>
+          ) : (
           <button disabled={busy} autoFocus onClick={() => act(
               () => (top.kind === 'rx' ? rxApi.accept(s.storeId, top.row.id) : ordersApi.accept(top.row.id)),
               () => { window.location.href = top.kind === 'rx' ? `/prescriptions/?id=${top.row.id}` : '/orders/'; })}
             className="h-12 rounded-xl bg-brand font-bold text-white disabled:opacity-50">Qubool karein</button>
+          )}
         </div>
         {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">Aur {items.length - 1} intezar mein</p>}
       </div>

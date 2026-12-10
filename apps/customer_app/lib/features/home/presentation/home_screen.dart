@@ -22,7 +22,10 @@ class HomeScreen extends ConsumerWidget {
     // The saved home address is the delivery address until the customer picks another on the map.
     final home = me?.defaultAddress;
     if (home != null && ref.read(deliveryAddressProvider) == null) {
-      Future.microtask(() => ref.read(deliveryAddressProvider.notifier).state ??= PickedAddress(point: LatLng(home.lat, home.lng), text: home.text));
+      Future.microtask(() => ref
+              .read(deliveryAddressProvider.notifier)
+              .state ??=
+          PickedAddress(point: LatLng(home.lat, home.lng), text: home.text));
     }
     // Later these come from GET /cities/:id/verticals so the admin switch decides.
     const verticals = [
@@ -33,7 +36,9 @@ class HomeScreen extends ConsumerWidget {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(me?.firstName.isNotEmpty == true ? 'Assalam o Alaikum, ${me!.firstName}' : 'Assalam o Alaikum'),
+        title: Text(me?.firstName.isNotEmpty == true
+            ? 'Assalam o Alaikum, ${me!.firstName}'
+            : 'Assalam o Alaikum'),
         actions: [
           IconButton(
             tooltip: 'Mera profile',
@@ -52,73 +57,104 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-        Text('Multan · $phone', style: t.bodyMedium!.copyWith(color: Colors.black54)),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: SkColors.brand, borderRadius: BorderRadius.circular(18)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Dawai mangwayein', style: t.titleLarge!.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            const Text('Qareeb ki pharmacies apni qeemat bhejengi, aap sasti chunein', style: TextStyle(color: Colors.white)),
-            const SizedBox(height: 14),
-            for (final (kind, icon) in const [
-              (RxKind.prescription, Icons.receipt_long_outlined),
-              (RxKind.medicineList, Icons.edit_note),
-              (RxKind.medicinePhoto, Icons.medication_outlined),
-            ])
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            Text('Multan · $phone',
+                style: t.bodyMedium!.copyWith(color: Colors.black54)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                  color: SkColors.brand,
+                  borderRadius: BorderRadius.circular(18)),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Dawai mangwayein',
+                        style: t.titleLarge!.copyWith(
+                            color: Colors.white, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    const Text(
+                        'Qareeb ki pharmacies apni qeemat bhejengi, aap sasti chunein',
+                        style: TextStyle(color: Colors.white)),
+                    const SizedBox(height: 14),
+                    for (final (kind, icon) in const [
+                      (RxKind.prescription, Icons.receipt_long_outlined),
+                      (RxKind.medicineList, Icons.edit_note),
+                      (RxKind.medicinePhoto, Icons.medication_outlined),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: SkColors.brand,
+                                alignment: Alignment.centerLeft),
+                            onPressed: () =>
+                                context.push('/rx/new?kind=${kind.api}'),
+                            icon: Icon(icon),
+                            label: Text(kind.label),
+                          ),
+                        ),
+                      ),
+                  ]),
+            ),
+            // A nuskha sent earlier is easy to find again: prices waiting = green card on top.
+            for (final r in openRx.take(2))
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white, foregroundColor: SkColors.brand, alignment: Alignment.centerLeft),
-                    onPressed: () => context.push('/rx/new?kind=${kind.api}'),
-                    icon: Icon(icon),
-                    label: Text(kind.label),
+                padding: const EdgeInsets.only(top: 12),
+                child: AttentionPulse(
+                  active: r.status == RxStatus.quoted,
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    color: r.status == RxStatus.quoted ? SkColors.okBg : null,
+                    child: ListTile(
+                      onTap: () async {
+                        await context.push('/rx/${r.id}');
+                        ref.invalidate(myOpenRxProvider);
+                      },
+                      leading: const Icon(Icons.description_outlined),
+                      title: Text('Aap ka nuskha: ${r.label}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      trailing: const Icon(Icons.chevron_right),
+                    ),
                   ),
                 ),
               ),
-          ]),
-        ),
-        // A nuskha sent earlier is easy to find again: prices waiting = green card on top.
-        for (final r in openRx.take(2))
-          Card(
-            margin: const EdgeInsets.only(top: 12),
-            color: r.status == RxStatus.quoted ? SkColors.okBg : null,
-            child: ListTile(
-              onTap: () async {
-                await context.push('/rx/${r.id}');
-                ref.invalidate(myOpenRxProvider);
-              },
-              leading: const Icon(Icons.description_outlined),
-              title: Text('Aap ka nuskha: ${r.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              trailing: const Icon(Icons.chevron_right),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.6,
+              children: [
+                for (final (name, color, open) in verticals)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        color: open ? color : SkColors.line,
+                        borderRadius: BorderRadius.circular(16)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(name,
+                              style: t.titleMedium!.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: open ? Colors.white : Colors.black45)),
+                          Text(open ? 'Abhi khula hai' : 'Jald aa raha hai',
+                              style: TextStyle(
+                                  color: open ? Colors.white : Colors.black45)),
+                        ]),
+                  ),
+              ],
             ),
-          ),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.6,
-          children: [
-            for (final (name, color, open) in verticals)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: open ? color : SkColors.line, borderRadius: BorderRadius.circular(16)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(name, style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800, color: open ? Colors.white : Colors.black45)),
-                  Text(open ? 'Abhi khula hai' : 'Jald aa raha hai', style: TextStyle(color: open ? Colors.white : Colors.black45)),
-                ]),
-              ),
-          ],
-        ),
-      ]),
+          ]),
     );
   }
 }

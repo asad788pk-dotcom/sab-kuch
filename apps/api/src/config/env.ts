@@ -46,6 +46,14 @@ const Env = z.object({
   ORDER_ACCEPT_MIN: z.coerce.number().int().min(1).default(3),
   /** Minutes to pack an accepted order. */
   ORDER_PACK_MIN: z.coerce.number().int().min(1).default(15),
+  /** A refused / timed-out prescription order moves to the next pharmacy, which gets this many minutes to study it. */
+  ORDER_HANDOVER_ACCEPT_MIN: z.coerce.number().int().min(1).default(8),
+  /** How many times one order may move to another pharmacy before it is closed. */
+  ORDER_HANDOVER_MAX: z.coerce.number().int().min(0).default(3),
+  /** How far (m) from the customer to look for the next pharmacy. */
+  ORDER_HANDOVER_RADIUS_M: z.coerce.number().int().min(500).default(7000),
+  /** Minutes the customer has to approve a pharmacy's change to the bill (shown as a countdown). */
+  ORDER_CHANGE_APPROVE_MIN: z.coerce.number().int().min(1).default(10),
   /** Minutes for a rider to reach the pharmacy once assigned (or to be found). */
   ORDER_PICKUP_MIN: z.coerce.number().int().min(1).default(10),
   /** Gemini thinking level for reading prescriptions: low is much faster; high reads hard handwriting a bit better. */

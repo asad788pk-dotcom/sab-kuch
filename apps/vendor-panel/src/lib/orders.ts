@@ -14,9 +14,19 @@ export interface StoreOrder {
   timer_label?: string | null;
   timer_started_at?: string | null;
   timer_due_at?: string | null;
+  /** >0: this order came from another pharmacy that could not do it. */
+  handover_count?: number;
+  /** 'pending' while the customer decides on a changed bill. */
+  change_status?: string | null;
 }
-export interface OrderItem { id: string; product_name: string; variant_label: string; quantity: number; line_total: string }
-export interface OrderDetail extends StoreOrder { items: OrderItem[]; delivery_address?: string; rider_name?: string | null; rider_phone?: string | null }
+export interface OrderItem { id: string; product_name: string; variant_label: string; quantity: number; unit_price: string; line_total: string }
+export interface ChangeLine { name: string; label?: string; quantity: number; unitPrice: number; note?: string }
+export interface OrderDetail extends StoreOrder {
+  items: OrderItem[]; delivery_address?: string; rider_name?: string | null; rider_phone?: string | null;
+  /** The customer's own photos and typed list (prescription orders). */
+  rx?: { kind: string; image_urls: string[]; customer_items?: { name: string; quantity?: number; unit?: string }[] | null; customer_note?: string | null } | null;
+  handovers?: { reason: string; created_at: string }[];
+}
 
 export const ACTIVE = ['placed', 'accepted', 'ready_for_pickup', 'rider_assigned', 'picked_up'];
 
@@ -38,6 +48,8 @@ export const ordersApi = {
   detail: (id: string) => api<OrderDetail>(`/orders/${id}`),
   accept: (id: string) => api(`/orders/${id}/accept`, { method: 'POST' }),
   reject: (id: string, reason: string) => api(`/orders/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  change: (id: string, lines: ChangeLine[], note?: string) =>
+    api<{ changeId: string; newTotal: number }>(`/orders/${id}/changes`, { method: 'POST', body: JSON.stringify({ lines, note }) }),
   ready: (id: string) => api(`/orders/${id}/ready`, { method: 'POST' }),
   deliverOwn: (id: string, otp: string) => api(`/orders/${id}/deliver`, { method: 'POST', body: JSON.stringify({ otp }) }),
 };
