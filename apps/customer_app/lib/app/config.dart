@@ -1,5 +1,22 @@
 /// Build-time settings, passed with --dart-define.
 ///   flutter run --dart-define=API_BASE=https://api.sabkuch.pk
 ///   flutter run --dart-define=DEMO=true   (no server needed, fake data)
-const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:4000');
+const _builtInApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:4000');
+
+/// Phone test build: the login screen asks for the server address once (the owner's PC on home
+/// Wi-Fi, e.g. 192.168.1.5, or later an online server like https://api.example.pk).
+///   flutter build apk --dart-define=ASK_SERVER=true
+const askServer = bool.fromEnvironment('ASK_SERVER');
+
+/// Server address in use. Fixed at build time, except in an ASK_SERVER build where it is typed once.
+String apiBase = _builtInApiBase;
+
+/// "192.168.1.5" or "192.168.1.5:4000" -> "http://192.168.1.5:4000"; a full http(s):// address is kept as typed.
+String normaliseServer(String s) {
+  var v = s.trim().replaceAll(RegExp(r'/+$'), '');
+  if (v.isEmpty) return _builtInApiBase;
+  if (v.startsWith('http://') || v.startsWith('https://')) return v;
+  if (!RegExp(r':\d+$').hasMatch(v)) v = '$v:4000';
+  return 'http://$v';
+}
 const demoMode = bool.fromEnvironment('DEMO');

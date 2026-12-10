@@ -27,6 +27,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Plain http:// only in the phone test build (SK_CLEARTEXT=true, .github/workflows/phone-test-apks.yml).
+        manifestPlaceholders["cleartext"] = System.getenv("SK_CLEARTEXT") ?: "false"
     }
 
     buildTypes {

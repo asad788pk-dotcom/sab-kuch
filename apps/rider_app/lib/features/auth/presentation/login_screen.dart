@@ -78,7 +78,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     TextField(
                       controller: _server,
                       keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(labelText: 'Computer ka address', helperText: 'PHONE-TEST.bat jo number dikhaye, jaise 192.168.1.5'),
+                      decoration: const InputDecoration(labelText: 'Server ka address', helperText: 'PHONE-TEST.bat jo address dikhaye, jaise 192.168.1.5'),
                     ),
                     const SizedBox(height: 12),
                   ],
