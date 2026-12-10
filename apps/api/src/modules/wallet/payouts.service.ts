@@ -48,8 +48,17 @@ export class PayoutsService {
   }
 
   async approve(payoutId: string, adminUserId: string) {
-    await this.db.query(`UPDATE payouts SET status = 'approved', approved_by = $2 WHERE id = $1 AND status = 'draft'`, [payoutId, adminUserId]);
-    return { ok: true };
+    return this.db.tx(async (c) => {
+      const p = await this.db.one(
+        `UPDATE payouts SET status = 'approved', approved_by = $2 WHERE id = $1 AND status = 'draft' RETURNING id, net_amount, status`,
+        [payoutId, adminUserId], c);
+      if (p) {
+        await this.db.query(
+          `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,'payout.approve','payout',$2,$3,$4)`,
+          [adminUserId, payoutId, { status: 'draft' }, p], c);
+      }
+      return { ok: !!p };
+    });
   }
 
   async markPaid(payoutId: string, adminUserId: string, transferRef: string) {
@@ -66,6 +75,9 @@ export class PayoutsService {
       await this.db.query(
         `UPDATE payouts SET status = 'paid', paid_at = NOW(), transfer_ref = $2, journal_id = $3 WHERE id = $1`,
         [payoutId, transferRef, journalId], c);
+      await this.db.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,'payout.paid','payout',$2,$3,$4)`,
+        [adminUserId, payoutId, { status: p.status }, { status: 'paid', net_amount: p.net_amount, transfer_ref: transferRef }], c);
       return { ok: true };
     });
   }

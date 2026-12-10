@@ -89,5 +89,42 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
   console.log('admin un-verifies rider:', (await call('PATCH', `/admin/riders/${RID}/verify`, admin, { isVerified: false })).is_verified === false,
     '-> rider offline:', (await call('GET', '/admin/cities/1/riders', admin)).find((r) => r.id === RID).is_online === false);
   console.log('admin re-verifies rider:', (await call('PATCH', `/admin/riders/${RID}/verify`, admin, { isVerified: true })).is_verified);
+
+  console.log('--- ZONES + AUDIT + BACKGROUND GPS');
+  const ring = [[71.40, 30.15], [71.52, 30.15], [71.52, 30.25], [71.40, 30.25]];
+  const z = await call('POST', '/admin/cities/1/zones', admin, { name: 'Gulgasht Test', polygon: ring, baseDeliveryFee: 90, perKmFee: 25 });
+  console.log('zone created:', z.name, 'area km2', z.area_km2, 'stores inside', z.stores, 'geojson', z.boundary.type);
+  try { await call('POST', '/admin/cities/1/zones', admin, { name: 'Bowtie', polygon: [[71.40, 30.15], [71.52, 30.25], [71.52, 30.15], [71.40, 30.25]] }); }
+  catch (e) { console.log('self-crossing zone rejected:', e.message.includes('400')); }
+  try { await call('POST', '/admin/cities/1/zones', cust, { name: 'X', polygon: ring }); } catch (e) { console.log('customer blocked from zones:', e.message.includes('403')); }
+  const zu = await call('PATCH', `/admin/zones/${z.id}`, admin, { perKmFee: 30 });
+  console.log('zone fee updated:', zu.per_km_fee === 30, '| list has it:', (await call('GET', '/admin/cities/1/zones', admin)).some((x) => x.id === z.id));
+  console.log('lookup point in zone (smallest wins):', (await call('GET', '/admin/cities/1/zones/lookup?lat=30.2&lng=71.47', admin)).zone?.name);
+  await call('PATCH', `/admin/zones/${z.id}`, admin, { isActive: false });
+  const au = await call('GET', '/admin/audit?entityType=zone', admin);
+  console.log('audit for zones:', au.rows.map((r) => r.action).join(','), '| actor', au.rows[0]?.actor_phone, '| no geometry in log:', au.rows.every((r) => !r.after?.boundary));
+  const all = await call('GET', '/admin/audit?limit=2', admin);
+  const page2 = await call('GET', `/admin/audit?limit=2&beforeId=${all.nextBeforeId}`, admin);
+  console.log('audit paging works:', all.rows.length === 2 && page2.rows.length > 0 && Number(page2.rows[0].id) < Number(all.rows[1].id) + 1);
+  try { await call('GET', '/admin/audit', rider); } catch (e) { console.log('rider blocked from audit:', e.message.includes('403')); }
+
+  await call('POST', '/rider/online', rider, { online: true }); // was set offline by the un-verify check above
+  // Rx order: pharmacy packs it, platform rider takes it, then uploads GPS queued in the background.
+  await call('POST', `/orders/${acc.orderId}/accept`, pharm);
+  await call('POST', `/orders/${acc.orderId}/ready`, pharm);
+  let off2; for (let i = 0; i < 20 && !(off2 = ev.filter((e) => e[1] === 'dispatch.offer').find((e) => e[2].orderId === acc.orderId)); i++) await sleep(300);
+  await call('POST', `/rider/offers/${off2[2].offerId}/respond`, rider, { accept: true });
+  sockets[0].emit('order.subscribe', { orderId: acc.orderId });
+  await sleep(300);
+  const t0 = Date.now();
+  const batch = await call('POST', '/rider/location', rider, { points: [
+    { lat: 30.2001, lng: 71.4601, at: new Date(t0 - 20_000).toISOString() },
+    { lat: 30.2003, lng: 71.4605, at: new Date(t0 - 10_000).toISOString() },
+    { lat: 30.2006, lng: 71.4610, at: new Date(t0 - 1_000).toISOString() },
+    { lat: 1, lng: 1, at: new Date(t0 - 24 * 3600_000).toISOString() }] });
+  await sleep(300);
+  const live = ev.filter((e) => e[0] === 'customer' && e[1] === 'order.rider_location' && e[2].orderId === acc.orderId).pop();
+  console.log('background GPS batch:', batch.accepted, 'points kept (1 stale dropped), order', batch.orderId === acc.orderId, '| customer saw latest point:', live?.[2].lat === 30.2006);
+  try { await call('POST', '/rider/location', rider, { points: [] }); } catch (e) { console.log('empty batch rejected:', e.message.includes('400')); }
   sockets.forEach((s) => s.close()); process.exit(0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

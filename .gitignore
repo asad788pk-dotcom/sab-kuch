@@ -17,3 +17,6 @@ build/
 .flutter-plugins-dependencies
 out/
 *.zip
+.storage/
+*.tsbuildinfo
+next-env.d.ts

@@ -7,6 +7,7 @@ import { env } from './config/env';
 import { AuthGuard } from './common/auth/auth.guard';
 import { DatabaseModule } from './database/database.module';
 import { AdminController } from './modules/admin/admin.controller';
+import { ZonesController } from './modules/admin/zones.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { CartController } from './modules/cart/cart.controller';
@@ -45,7 +46,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
   ],
   controllers: [
     AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController,
+    OrdersController, PrescriptionsController, RidersController, WalletController, PaymentsController, AdminController, ZonesController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

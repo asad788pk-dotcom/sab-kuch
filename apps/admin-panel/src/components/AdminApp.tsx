@@ -7,8 +7,10 @@ import { Verticals } from './Verticals';
 import { Stores } from './Stores';
 import { Riders } from './Riders';
 import { Payouts } from './Payouts';
+import { Zones } from './Zones';
+import { Audit } from './Audit';
 
-export type Tab = 'dashboard' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts';
+export type Tab = 'dashboard' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal' },
   { id: 'orders', label: 'Orders' },
@@ -16,8 +18,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'stores', label: 'Stores' },
   { id: 'riders', label: 'Riders' },
   { id: 'payouts', label: 'Payouts' },
+  { id: 'zones', label: 'Zones' },
+  { id: 'audit', label: 'Audit log' },
 ];
-const SOON = ['Zones', 'Audit log'];
 
 /** One-page admin: the tab lives in the URL hash so a tab can be bookmarked. */
 export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
@@ -51,11 +54,6 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
               {t.label}
             </button>
           ))}
-          {SOON.map((n) => (
-            <span key={n} className="flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[15px] text-white/45">
-              {n}<span className="rounded-full bg-white/10 px-2 py-0.5 text-[12px]">jald</span>
-            </span>
-          ))}
         </nav>
         <div className="hidden px-5 text-sm text-white/70 md:block">
           {DEMO ? 'Demo mode · sample data' : (
@@ -70,6 +68,8 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'stores' && <Stores city={s.cityId} />}
         {tab === 'riders' && <Riders city={s.cityId} />}
         {tab === 'payouts' && <Payouts />}
+        {tab === 'zones' && <Zones city={s.cityId} />}
+        {tab === 'audit' && <Audit />}
       </main>
     </div>
   );
