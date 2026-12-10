@@ -15,6 +15,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phone = TextEditingController(text: demoMode ? '0300 1234567' : '');
   final _code = TextEditingController();
+  final _server = TextEditingController(text: apiBase.replaceFirst(RegExp(r'^http://'), '').replaceFirst(RegExp(r':4000$'), ''));
   String? _sentTo;
   String? _error;
   bool _busy = false;
@@ -43,6 +44,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _send() => _run(() async {
+        if (askServer) {
+          await ref.read(sessionProvider.notifier).saveServer(_server.text);
+          ref.invalidate(apiClientProvider);
+        }
         final sent = await ref.read(authRepositoryProvider).requestOtp(_phone.text.trim());
         setState(() {
           _sentTo = sent.phone;
@@ -69,6 +74,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text('Dawai ghar par, Multan mein', style: t.titleMedium),
           const SizedBox(height: 32),
           if (_sentTo == null) ...[
+            if (askServer) ...[
+              TextField(
+                controller: _server,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(labelText: 'Server ka address', helperText: 'Jo SAB KUCH team ne diya, jaise 192.168.1.5'),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,

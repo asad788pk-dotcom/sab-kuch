@@ -10,6 +10,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SkMap.demoTiles = demoMode;
   final container = ProviderContainer();
+  await container.read(sessionProvider.notifier).restoreServer();
   await container.read(sessionProvider.notifier).restore();
   runApp(UncontrolledProviderScope(container: container, child: const App()));
 }
