@@ -50,7 +50,7 @@ export function Registry() {
       </div>
       <p className="max-w-[75ch] text-black/60">
         Yahan se aap khud kisi ko bhi register kar sakte hain. Admin ka add kiya hua rider aur pharmacy foran manzoor hote hain.
-        Woh sirf apna mobile number daal kar OTP se login karte hain. Kisi ka bhi naam dabayein to uska poora record khulta hai.
+        Woh mobile number aur password se login karte hain (password unka record khol kar "Login password" mein banayein). Kisi ka bhi naam dabayein to uska poora record khulta hai.
       </p>
       {msg && <p className="rounded-xl bg-okbg p-3 text-ok">{msg}</p>}
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
@@ -129,9 +129,7 @@ function PersonEditor({ id, back }: { id: string; back: () => void }) {
             onChange={(v) => run(v ? 'Login chalu kar diya.' : 'Login band kar diya. Woh ab app/panel mein nahi aa sakte.', () => adminApi.editPerson(p.id, { isActive: v }))} />
           <span>{p.is_active ? 'Yeh shakhs login kar sakta hai.' : 'Login band hai.'}</span>
         </div>
-        <p className="mt-3 text-black/60">
-          Login ka tareeqa: neeche wala panel kholein, mobile <b>{local(p.phone)}</b> likhein, us number par aaya OTP daalein.
-        </p>
+        <PasswordBox p={p} onDone={() => adminApi.person(p.id).then(setP, () => {})} />
         <div className="mt-3 flex flex-wrap gap-2">
           {isStore && <a target="_blank" rel="noreferrer" href={appUrl('pharmacy')} className="rounded-xl bg-plum px-4 py-2.5 text-sm font-semibold text-white">Pharmacy panel kholein ↗</a>}
           {isRider && <a target="_blank" rel="noreferrer" href={appUrl('rider')} className="rounded-xl bg-plum px-4 py-2.5 text-sm font-semibold text-white">Rider app kholein ↗</a>}
@@ -144,6 +142,49 @@ function PersonEditor({ id, back }: { id: string; back: () => void }) {
       {isRider && <RiderForm key={`r-${p.rider!.id}`} p={p} run={run} />}
       {p.stores.map((s) => <StoreForm key={`s-${s.id}`} pid={p.id} s={s} run={run} />)}
       {(p.role === 'customer' || p.addresses.length > 0) && <AddressBox p={p} run={run} />}
+    </div>
+  );
+}
+
+/**
+ * App login password: the office makes a new one (or types one) and tells the person. Shown only once.
+ * Mobile number + this password opens the customer app, rider app or pharmacy panel.
+ */
+function PasswordBox({ p, onDone }: { p: Person; onDone: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [shown, setShown] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!['customer', 'rider', 'vendor'].includes(p.role)) {
+    return <p className="mt-3 text-black/60">Staff ka password aur authenticator Staff tab se badlein.</p>;
+  }
+  const make = async () => {
+    setBusy(true); setErr(null); setShown(null);
+    try { setShown((await adminApi.setPassword(p.id, typed.trim() || undefined)).password); setTyped(''); onDone(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const l = p.login;
+  return (
+    <div className="mt-3 space-y-2 rounded-xl border border-line p-3">
+      <p className="font-semibold">Login password</p>
+      <p className="text-black/60">
+        Login: mobile <b>{local(p.phone)}</b> + password.{' '}
+        {l ? (l.hasPassword ? `Password bana hua hai (${when(l.setAt)}).` : 'Abhi koi password nahi, is liye yeh login nahi kar sakte.') : ''}
+        {l?.lockedUntil ? ` Ghalat password ki wajah se login ${when(l.lockedUntil)} tak ruka hai; naya password banane se khul jayega.` : ''}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label="Naya password" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Khaali chhorein: system khud banaye"
+          className="h-11 w-64 rounded-xl border border-line px-3" />
+        <button disabled={busy} onClick={make} className="h-11 rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-50">
+          {l?.hasPassword ? 'Naya password banayein' : 'Password banayein'}
+        </button>
+      </div>
+      {shown && (
+        <p className="rounded-xl bg-okbg p-3 text-ok">
+          Naya password: <b className="font-mono text-lg tracking-wider">{shown}</b> . Yeh {local(p.phone)} wale shakhs ko bata dein; yeh dobara nazar nahi aayega. Purana password aur un ke khule login band ho gaye.
+        </p>
+      )}
+      {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
     </div>
   );
 }

@@ -48,6 +48,21 @@ const Env = z.object({
    * The admin panel's first-time setup never takes the test code: staff always need a real code.
    */
   TEST_PHONES: z.string().default('03001111111,03002222222,03003333333,03004444444,03006666666,03007777777,0300000*'),
+  /**
+   * How the apps and the pharmacy panel log in: 'otp' = SMS code (needs a working SMS provider),
+   * 'password' = mobile number + password set by the office in the admin panel, 'both' = either.
+   * The admin panel always uses the staff login (password + authenticator).
+   */
+  APP_LOGIN: z.enum(['otp', 'password', 'both']).default('otp'),
+  /**
+   * Test server only: at start, every test-number account (TEST_PHONES) that has no password yet gets this one.
+   * Empty = off. A password the office sets later is kept.
+   */
+  TEST_APP_PASSWORD: z.string().default('').transform((v) => v.trim()),
+  /** Wrong passwords in a row before an app login pauses (15 minutes, doubling, at most 24 hours). */
+  APP_LOCK_AFTER: z.coerce.number().int().min(3).max(50).default(8),
+  /** App password login tries per network address per 10 minutes. */
+  APP_LOGIN_PER_IP_10MIN: z.coerce.number().int().min(5).default(60),
   /** Online test server only: when no rider is near enough, offer the order to the nearest online rider anywhere. */
   TEST_RIDER_ANY_DISTANCE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Share of the delivery fee a platform rider earns, in % (the rest is the platform's). Applies to new orders. */
@@ -120,6 +135,8 @@ export function checkSecrets(e: AppEnv): string[] {
     problems.push('DEV_OTP_INBOX=true on a public server would show every login code. Remove it.');
   }
   if (e.TEST_LOGIN_CODE && !/^\d{6}$/.test(e.TEST_LOGIN_CODE)) problems.push('TEST_LOGIN_CODE must be exactly 6 digits (or empty).');
+  if (e.TEST_APP_PASSWORD && e.TEST_APP_PASSWORD.length < 6) problems.push('TEST_APP_PASSWORD must be 6+ characters (or empty).');
+  if (e.TEST_APP_PASSWORD && !e.TEST_LOGIN_CODE) problems.push('TEST_APP_PASSWORD needs TEST_LOGIN_CODE (test server only).');
   return problems;
 }
 

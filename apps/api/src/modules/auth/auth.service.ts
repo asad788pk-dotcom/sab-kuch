@@ -42,10 +42,16 @@ export class AuthService {
    */
   async requestOtp(rawPhone: string, ip?: string, opts: { allowTestCode?: boolean } = {}) {
     const phone = normalisePkPhone(rawPhone);
+    // APP_LOGIN=password: the apps log in with number + password (AppPasswordService). No SMS is sent; the
+    // answer only tells the app to ask for the password. Staff first-time setup (allowTestCode: false) still
+    // gets a real code.
+    if (env.APP_LOGIN === 'password' && opts.allowTestCode !== false) {
+      return { phone, method: 'password' as const, expiresInSec: 0, resendAfterSec: 0 };
+    }
     // Online test server: test numbers use the fixed TEST_LOGIN_CODE (shared by many testers), so no SMS,
     // no stored code and no per-phone limits. The per-address limits on checking codes still apply.
     // Staff (admin panel) first-time setup passes allowTestCode: false, so it always needs a real code.
-    if (opts.allowTestCode !== false && isTestPhone(phone)) return { phone, expiresInSec: 300, resendAfterSec: 5 };
+    if (opts.allowTestCode !== false && isTestPhone(phone)) return { phone, method: 'otp' as const, expiresInSec: 300, resendAfterSec: 5 };
     const s = await this.db.one<{ last_at: Date | null; hour_n: number; hour_oldest: Date | null; day_n: number; day_oldest: Date | null }>(
       `WITH last_login AS (SELECT max(consumed_at) AS t FROM otp_codes WHERE phone = $1)
        SELECT max(created_at) AS last_at,
@@ -76,7 +82,7 @@ export class AuthService {
       if (this.devInbox.length > 50) this.devInbox.shift();
     }
     await this.sendSms(phone, `Your SAB KUCH code is ${code}. Valid for 5 minutes.`);
-    return { phone, expiresInSec: 300, resendAfterSec: env.OTP_RESEND_COOLDOWN_SEC };
+    return { phone, method: 'otp' as const, expiresInSec: 300, resendAfterSec: env.OTP_RESEND_COOLDOWN_SEC };
   }
 
   /**
@@ -116,6 +122,7 @@ export class AuthService {
 
   /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
   async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
+    if (env.APP_LOGIN === 'password') throw new BadRequestException('SMS code se login abhi band hai. Mobile number aur password se login karein.');
     const phone = await this.consumeOtp(rawPhone, code, ip);
     const user = await this.db.one(
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())

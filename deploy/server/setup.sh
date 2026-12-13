@@ -63,8 +63,10 @@ JWT_SECRET=$(rnd)
 OTP_PEPPER=$(rnd)
 TOTP_ENC_KEY=$(rnd)
 # Test phase: test numbers log in with this code, test pharmacies/riders exist, far riders get orders.
-# Before real customers: empty TEST_LOGIN_CODE, DEMO_DATA=false, TEST_RIDER_ANY_DISTANCE=false (see SERVER-PARHEIN.txt).
+# Before real customers: empty TEST_LOGIN_CODE and TEST_APP_PASSWORD, DEMO_DATA=false, TEST_RIDER_ANY_DISTANCE=false (see SERVER-PARHEIN.txt).
 TEST_LOGIN_CODE=$(( 100000 + $(od -An -N4 -tu4 /dev/urandom) % 900000 ))
+# Test accounts (local-test/TEST-ACCOUNTS.txt) log in with this password. Empty it before real customers.
+TEST_APP_PASSWORD=$(( 100000 + $(od -An -N4 -tu4 /dev/urandom) % 900000 ))
 DEMO_DATA=true
 TEST_RIDER_ANY_DISTANCE=true
 EOT
@@ -79,6 +81,7 @@ cat > deploy/server/runtime/links.json <<EOT
   "pharmacy": "https://pharmacy.$SITE_DOMAIN",
   "admin": "https://admin.$SITE_DOMAIN",
   "code": "$TEST_LOGIN_CODE",
+  "password": "${TEST_APP_PASSWORD:-}",
   "fixed": true,
   "web": true
 }
@@ -100,7 +103,7 @@ say "=================================================================="
 say "Testers aur naye users ka page:  https://$SITE_DOMAIN"
 say "Pharmacy panel:                  https://pharmacy.$SITE_DOMAIN"
 say "Admin panel:                     https://admin.$SITE_DOMAIN"
-say "Test login code:                 ${TEST_LOGIN_CODE:-band}"
+say "Test accounts ka password:       ${TEST_APP_PASSWORD:-band}"
 say "Apne (admin) login codes dekhne ke liye:  bash $ROOT/deploy/server/codes.sh"
 say "GitHub par main badalte hi 5 minute mein server khud taaza ho jata hai."
 say "=================================================================="

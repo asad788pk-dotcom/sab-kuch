@@ -4,13 +4,15 @@ import { env } from '../../config/env';
 import { z } from 'zod';
 import { Public } from '../../common/auth/decorators';
 import { AuthService } from './auth.service';
+import { AppPasswordService } from './app-password.service';
 
 const RequestOtp = z.object({ phone: z.string().max(20) });
+const PasswordLogin = z.object({ phone: z.string().max(20), password: z.string().min(1).max(128), deviceId: z.string().max(200).optional() });
 const VerifyOtp = z.object({ phone: z.string().max(20), code: z.string().regex(/^\d{6}$/), deviceId: z.string().max(200).optional() });
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(private auth: AuthService, private passwords: AppPasswordService) {}
 
   @Public() @Post('otp/request')
   async request(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -34,6 +36,13 @@ export class AuthController {
   verify(@Body() body: unknown, @Req() req: Request) {
     const b = VerifyOtp.parse(body);
     return this.auth.verifyOtp(b.phone, b.code, b.deviceId, req.ip);
+  }
+
+  /** Mobile number + password (APP_LOGIN = password | both). The office sets the password in the admin panel. */
+  @Public() @Post('password/login')
+  passwordLogin(@Body() body: unknown, @Req() req: Request) {
+    const b = PasswordLogin.parse(body);
+    return this.passwords.login(b.phone, b.password, b.deviceId, req.ip?.replace(/^::ffff:/, ''));
   }
 
   @Public() @Post('refresh')
