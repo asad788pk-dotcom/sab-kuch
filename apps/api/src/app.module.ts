@@ -41,6 +41,11 @@ import { VerticalsController } from './modules/verticals/verticals.controller';
 import { LedgerService } from './modules/wallet/ledger.service';
 import { PayoutsService } from './modules/wallet/payouts.service';
 import { WalletController } from './modules/wallet/wallet.controller';
+import { BusinessTypesController } from './modules/platform/business-types.controller';
+import { BusinessesController } from './modules/platform/businesses.controller';
+import { BookingsController } from './modules/platform/bookings.controller';
+import { BookingsService } from './modules/platform/bookings.service';
+import { ExternalController, WebhookService } from './modules/platform/external.controller';
 
 /**
  * Modular monolith: one deployable, clear module boundaries. Split out (e.g. OCR worker,
@@ -59,6 +64,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
     OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
+    BusinessTypesController, BusinessesController, BookingsController, ExternalController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
@@ -68,6 +74,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
     OrdersService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,
+    BookingsService, WebhookService,
   ],
 })
 export class AppModule {}

@@ -154,7 +154,8 @@ export class RegistrationController {
       `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, kyc_note, applied_at
        FROM riders WHERE user_id = $1`, [u.sub]);
     const stores = await this.db.query(
-      `SELECT s.id, s.store_name, s.address, s.is_verified, s.is_open, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical
+      `SELECT s.id, s.store_name, s.address, s.is_verified, s.is_open, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical,
+              v.kind AS vertical_kind, v.name AS vertical_name, v.name_ur AS vertical_name_ur, s.category_ids, s.public_code
        FROM stores s JOIN verticals v ON v.id = s.vertical_id
        WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1 AND is_active)
        ORDER BY s.created_at`, [u.sub]);
@@ -275,7 +276,8 @@ export class RegistrationController {
       `SELECT s.id, 'store' AS kind, s.store_name, s.address, s.phone AS store_phone, s.license_or_reg_no, s.license_expiry,
               s.is_24_hours, s.has_own_riders, s.doc_urls, s.kyc_status, s.kyc_note, s.applied_at, s.is_verified,
               ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng,
-              u.full_name AS owner_name, u.phone AS owner_phone, u.cnic AS owner_cnic, v.name AS vertical,
+              u.full_name AS owner_name, u.phone AS owner_phone, u.cnic AS owner_cnic, v.name AS vertical, v.kind AS vertical_kind,
+              s.description, (SELECT array_agg(c.name ORDER BY c.display_order) FROM categories c WHERE c.id = ANY (s.category_ids)) AS category_names,
               (SELECT json_agg(json_build_object('name', pu.full_name, 'phone', pu.phone, 'reg_no', st.pharmacist_reg_no))
                  FROM store_staff st JOIN users pu ON pu.id = st.user_id WHERE st.store_id = s.id AND st.role = 'pharmacist') AS pharmacists
        FROM stores s JOIN users u ON u.id = s.owner_user_id JOIN verticals v ON v.id = s.vertical_id

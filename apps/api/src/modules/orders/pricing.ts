@@ -18,6 +18,26 @@ export async function resolveCommissionRate(db: DatabaseService, storeId: string
 }
 
 /**
+ * Commission on one order or job. Percent (the old way) unless the business type is set to a fixed amount
+ * per order and no store / city percent overrides it. A fixed amount is never more than the bill.
+ * Returns the rate stored on the order (for a fixed amount: the share of the bill it comes to).
+ */
+export async function resolveCommission(db: DatabaseService, storeId: string, subtotal: number, c?: PoolClient) {
+  const r = await db.one<{ override: string | null; rate: string; type: string; fixed: string }>(
+    `SELECT COALESCE(s.commission_rate, cv.commission_rate) AS override, v.default_commission_rate AS rate,
+            v.commission_type AS type, v.commission_fixed AS fixed
+     FROM stores s JOIN verticals v ON v.id = s.vertical_id
+     LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
+     WHERE s.id = $1`, [storeId], c);
+  if (r && r.override == null && r.type === 'fixed') {
+    const amount = round2(Math.min(Number(r.fixed), Math.max(0, subtotal)));
+    return { rate: subtotal > 0 ? Math.min(99.99, round2((amount / subtotal) * 100)) : 0, amount };
+  }
+  const rate = Number(r?.override ?? r?.rate ?? 10);
+  return { rate, amount: round2((subtotal * rate) / 100) };
+}
+
+/**
  * Delivery fee from the drop-off zone: base fee covers the first 2 km, then per-km.
  * Returns distance too so it can be stored on the order.
  */

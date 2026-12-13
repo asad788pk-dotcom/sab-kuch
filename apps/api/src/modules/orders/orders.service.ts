@@ -7,7 +7,7 @@ import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { DispatchService } from '../dispatch/dispatch.service';
-import { quoteDelivery, resolveCommissionRate, riderShare, round2 } from './pricing';
+import { quoteDelivery, resolveCommission, riderShare, round2 } from './pricing';
 
 export interface CheckoutInput {
   storeId: string;
@@ -19,7 +19,7 @@ export interface CheckoutInput {
   note?: string;
 }
 
-interface LineIn {
+export interface LineIn {
   variantId: string | null;
   productName: string;
   variantLabel: string;
@@ -117,10 +117,50 @@ export class OrdersService {
     return order;
   }
 
+  // ------------------------------------------------------------------
+  // FLOW 3: an order from the business's own website (API key) or its SAB KUCH order page
+  // ------------------------------------------------------------------
+  /**
+   * lines: catalog items (variantId) and/or free text lines with the website's own price. Delivery is by
+   * the store's own riders unless it uses platform riders. Same stock, commission and history as an app order.
+   */
+  async createExternal(customerId: string, storeId: string, inp: CheckoutInput, lines: LineIn[],
+                       source: 'website' | 'widget', externalRef: string | null) {
+    const result = await this.db.tx(async (c) => {
+      const store = await this.assertStoreCanSell(storeId, c);
+      if (!lines.length) throw new BadRequestException('Order mein kam az kam aik cheez honi chahiye.');
+      return this.insertOrder(c, {
+        customerId, store, flow: 'direct_cart', lines, inp, source, externalRef,
+        deliveryMode: inp.deliveryMode ?? (store.has_own_riders ? 'store_rider' : 'platform_rider'),
+      });
+    });
+    this.afterPlaced(result);
+    return result;
+  }
+
+  /** Price and name of catalog items for an outside order (only this store's, only available ones). */
+  async catalogLines(storeId: string, items: { variantId: string; quantity: number }[]): Promise<LineIn[]> {
+    if (!items.length) return [];
+    const r = await this.db.query(
+      `SELECT v.id, p.name, p.is_rx_only, v.label, v.unit_type, v.unit_value, COALESCE(v.discount_price, v.price) AS unit_price
+       FROM product_variants v JOIN products p ON p.id = v.product_id
+       WHERE v.id = ANY($1::uuid[]) AND p.store_id = $2 AND v.is_available AND p.is_available`,
+      [items.map((i) => i.variantId), storeId]);
+    const byId = new Map(r.rows.map((x) => [x.id, x]));
+    return items.map((i) => {
+      const v = byId.get(i.variantId);
+      if (!v) throw new BadRequestException({ message: 'Yeh cheez is dukaan mein nahi mili.', variantId: i.variantId });
+      if (v.is_rx_only) throw new BadRequestException('Nuskhay wali dawai website se nahi mangwa sakte.');
+      return { variantId: v.id, productName: v.name, variantLabel: v.label, unitType: v.unit_type,
+               unitValue: Number(v.unit_value), quantity: i.quantity, unitPrice: Number(v.unit_price) };
+    });
+  }
+
   /** Shared insert: freezes prices + commission, deducts stock, writes items + history. */
   private async insertOrder(c: PoolClient, a: {
     customerId: string; store: any; flow: 'direct_cart' | 'prescription_quote'; lines: LineIn[];
     inp: CheckoutInput; deliveryMode: DeliveryMode; quotationId?: string; requestId?: string; quotedDeliveryFee?: number;
+    source?: 'app' | 'website' | 'widget'; externalRef?: string | null;
   }) {
     // 1. Stock: conditional decrement, fails if anyone else bought the last unit first.
     for (const l of a.lines) {
@@ -139,8 +179,7 @@ export class OrdersService {
     const deliveryFee = a.quotedDeliveryFee ?? d.deliveryFee;
     // The rider's share comes from the fee the customer actually pays (a pharmacy quote may differ from the zone fee).
     const riderFee = a.deliveryMode === 'platform_rider' ? riderShare(deliveryFee) : 0;
-    const rate = await resolveCommissionRate(this.db, a.store.id, c);
-    const commission = round2((subtotal * rate) / 100);
+    const { rate, amount: commission } = await resolveCommission(this.db, a.store.id, subtotal, c);
     const total = round2(subtotal + deliveryFee);
     const status: OrderStatus = a.inp.paymentMethod === 'COD' ? 'placed' : 'pending_payment';
 
@@ -148,13 +187,15 @@ export class OrdersService {
     const order = await this.db.one(
       `INSERT INTO orders (order_number, customer_id, store_id, vertical_id, city_id, zone_id, order_flow,
           prescription_request_id, quotation_id, delivery_address, delivery_location, delivery_distance_m, delivery_mode,
-          status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note)
+          status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note,
+          source, external_ref)
        VALUES (next_order_number($1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
-          ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+          ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
        RETURNING id, order_number, status, total_amount, delivery_otp`,
       [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
        a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
-       status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null], c);
+       status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null,
+       a.source ?? 'app', a.externalRef ?? null], c);
 
     for (const l of a.lines) {
       await this.db.query(

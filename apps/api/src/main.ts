@@ -46,6 +46,15 @@ async function bootstrap() {
     name: 'feedback', max: 30, windowSec: 3600,
     match: (r) => r.method === 'POST' && r.path === '/v1/feedback',
   }));
+  // Orders from businesses' own websites (API key) and their SAB KUCH order page: a few per address.
+  app.use(rateLimit({
+    name: 'external_orders', max: 60, windowSec: 600,
+    match: (r) => r.method === 'POST' && r.path === '/v1/external/orders',
+  }));
+  app.use(rateLimit({
+    name: 'order_page', max: 10, windowSec: 600,
+    match: (r) => r.method === 'POST' && r.path.startsWith('/v1/w/'),
+  }));
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();
