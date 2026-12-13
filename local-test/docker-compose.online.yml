@@ -56,6 +56,7 @@ services:
       - ./local-test/online/nginx-online.conf:/etc/nginx/conf.d/default.conf:ro
       - ./local-test/online/start:/srv/start:ro
       - ./local-test/apk:/srv/apk:ro
+      - ./local-test/web:/srv/web:ro
       - ./local-test/online/runtime:/srv/runtime:ro
     # This computer only (for a quick look): http://localhost:8101 (start page), :8102 pharmacy, :8103 admin
     ports: ["127.0.0.1:8101:8101", "127.0.0.1:8102:8102", "127.0.0.1:8103:8103"]

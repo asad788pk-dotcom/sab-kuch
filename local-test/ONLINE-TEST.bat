@@ -8,6 +8,21 @@ cd /d "%~dp0.."
 echo.
 echo  ===== SAB KUCH: internet par test server =====
 echo.
+rem  "auto" = started by itself when the test-server computer turns on (TEST-SERVER-PC.bat): wait for Docker.
+if /i "%~1"=="auto" (
+  echo  Computer abhi on hua hai. Docker Desktop ke chalne ka intezar ^(10 minute tak^)...
+  set /a dw=0
+  goto dockerwait
+)
+goto dockercheck
+:dockerwait
+docker info >nul 2>&1
+if not errorlevel 1 goto dockercheck
+set /a dw+=1
+if %dw% geq 60 goto dockercheck
+timeout /t 10 /nobreak >nul
+goto dockerwait
+:dockercheck
 docker info >nul 2>&1
 if errorlevel 1 (
   echo  Docker Desktop band hai. Pehle Start menu se "Docker Desktop" kholein,

@@ -30,6 +30,7 @@ $code = ''
 foreach ($l in Get-Content (Join-Path $runtime 'secrets.env')) { if ($l -match '^ONLINE_TEST_LOGIN_CODE=(\d{6})') { $code = $Matches[1] } }
 $links = [ordered]@{
   main = $urls['tunnel-main']; pharmacy = $urls['tunnel-pharmacy']; admin = $urls['tunnel-admin']; code = $code
+  web = (Test-Path (Join-Path $PSScriptRoot 'web\customer\index.html'))
   startedAt = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
 }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
