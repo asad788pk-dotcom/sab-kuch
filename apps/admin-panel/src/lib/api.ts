@@ -9,7 +9,8 @@ export interface AdminSession {
 }
 
 const ALL_PERMS = ['dashboard.view', 'orders.view', 'orders.act', 'rx.view', 'people.view', 'people.edit', 'kyc.decide', 'users.block',
-  'settings.manage', 'zones.manage', 'finance.view', 'finance.act', 'audit.view', 'staff.manage'];
+  'settings.manage', 'zones.manage', 'finance.view', 'finance.act', 'audit.view', 'staff.manage', 'commission.manage', 'ledger.view',
+  'tickets.view', 'tickets.act', 'export.run', 'integrations.manage'];
 
 export function getSession(): AdminSession | null {
   if (DEMO) return { accessToken: 'demo', phone: '+923005555555', cityId: 1, role: 'super_admin', perms: ALL_PERMS, name: 'Demo owner' };

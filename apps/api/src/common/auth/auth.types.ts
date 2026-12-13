@@ -1,4 +1,4 @@
-export type Role = 'customer' | 'vendor' | 'rider' | 'admin' | 'super_admin' | 'ops' | 'support';
+export type Role = 'customer' | 'vendor' | 'rider' | 'admin' | 'super_admin' | 'ops' | 'support' | 'accounts' | 'logistics' | 'marketing';
 
 export interface AuthUser {
   sub: string; // users.id

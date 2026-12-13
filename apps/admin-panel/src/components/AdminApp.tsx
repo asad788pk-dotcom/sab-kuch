@@ -18,9 +18,14 @@ import { Applications } from './Applications';
 import { Customers } from './Customers';
 import { Registry } from './Registry';
 import { adminApi } from '@/lib/admin';
+import { Commission } from './Commission';
+import { Ledgers } from './Ledgers';
+import { Tickets } from './Tickets';
+import { Sheets } from './Sheets';
 
-export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account';
-/** Each tab shows only for roles allowed to use it (the API checks every call again). */
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account' | 'commission' | 'ledgers' | 'tickets' | 'sheets';
+/** Each tab shows only for roles allowed to use it (the API checks every call again). 'a|b' = either permission. */
+const allowed = (perm: string) => perm.split('|').some((p) => hasPerm(p));
 const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal', perm: 'dashboard.view' },
   { id: 'registry', label: 'Registration', perm: 'people.view' },
@@ -33,7 +38,11 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'bookings', label: 'Service bookings', perm: 'orders.view' },
   { id: 'stores', label: 'Stores', perm: 'people.view' },
   { id: 'riders', label: 'Riders', perm: 'people.view' },
+  { id: 'tickets', label: 'Shikayatein', perm: 'tickets.view' },
+  { id: 'ledgers', label: 'Hisaab (ledger)', perm: 'ledger.view' },
+  { id: 'commission', label: 'Commission', perm: 'finance.view' },
   { id: 'payouts', label: 'Payouts', perm: 'finance.view' },
+  { id: 'sheets', label: 'Sheets aur darwazay', perm: 'export.run|integrations.manage' },
   { id: 'zones', label: 'Zones', perm: 'zones.manage' },
   { id: 'audit', label: 'Audit log', perm: 'audit.view' },
   { id: 'feedback', label: 'Tester ki shikayatein', perm: 'audit.view' },
@@ -59,9 +68,9 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
     // Old SMS-code sessions (no staff permissions) go back to the new staff login.
     if (!ses || !ses.perms?.length) { setSession(null); window.location.href = './login/'; return; }
     setS(ses);
-    const read = () => { const h = window.location.hash.slice(1) as Tab; if (TABS.some((t) => t.id === h && hasPerm(t.perm))) setTab(h); };
+    const read = () => { const h = window.location.hash.slice(1) as Tab; if (TABS.some((t) => t.id === h && allowed(t.perm))) setTab(h); };
     read();
-    if (!hasPerm(TABS.find((t) => t.id === initial)?.perm ?? '')) setTab('account');
+    if (!allowed(TABS.find((t) => t.id === initial)?.perm ?? '')) setTab('account');
     if (hasPerm('people.view')) adminApi.applications().then((a) => setPending(a.riders.length + a.stores.length)).catch(() => {});
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
@@ -78,7 +87,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
           <div className="text-sm text-white/70">{ROLE_LABEL[s.role ?? ''] ?? 'Staff'} · Multan</div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
-          {TABS.filter((t) => hasPerm(t.perm)).map((t) => (
+          {TABS.filter((t) => allowed(t.perm)).map((t) => (
             <button key={t.id} onClick={() => go(t.id)}
               className={`shrink-0 rounded-xl px-3 py-2.5 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
               {t.label}
@@ -104,6 +113,10 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'bookings' && <Bookings canAct={hasPerm('orders.act')} />}
         {tab === 'stores' && <Stores city={s.cityId} />}
         {tab === 'riders' && <Riders city={s.cityId} />}
+        {tab === 'tickets' && <Tickets />}
+        {tab === 'ledgers' && <Ledgers />}
+        {tab === 'commission' && <Commission />}
+        {tab === 'sheets' && <Sheets />}
         {tab === 'payouts' && <Payouts />}
         {tab === 'zones' && <Zones city={s.cityId} />}
         {tab === 'audit' && <Audit />}

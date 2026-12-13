@@ -135,11 +135,14 @@ const DEMO_STAFF: StaffRow[] = [
 const post = (path: string, b: unknown) => api(path, { method: 'POST', body: JSON.stringify(b) });
 
 export const adminApi = {
-  staff: (): Promise<{ staff: StaffRow[] }> => (DEMO ? Promise.resolve({ staff: DEMO_STAFF }) : api('/admin/staff')),
+  staff: (): Promise<{ staff: StaffRow[]; matrix?: Record<string, string[]> }> => (DEMO ? Promise.resolve({ staff: DEMO_STAFF }) : api('/admin/staff')),
   addStaff: (b: { phone: string; fullName: string; role: string }) => (DEMO ? Promise.resolve({ id: 'demo' }) : post('/admin/staff', b)),
   editStaff: (id: string, b: { role?: string; isActive?: boolean; remove?: true }) =>
     (DEMO ? Promise.resolve({ ok: true }) : api(`/admin/staff/${id}`, { method: 'PATCH', body: JSON.stringify(b) })),
   logout: (refreshToken: string) => (DEMO ? Promise.resolve({ ok: true }) : post('/staff/logout', { refreshToken })),
+  /** Owner gives a staff member a one-time password (shown once). */
+  oneTimePassword: (id: string): Promise<{ oneTimePassword: string; note: string }> =>
+    (DEMO ? Promise.resolve({ oneTimePassword: 'Demo-Abcd-2345', note: '' }) : api<{ oneTimePassword: string; note: string }>(`/admin/staff/${id}/one-time-password`, { method: 'POST', body: '{}' })),
   resetStaff: (id: string) => (DEMO ? Promise.resolve({ ok: true }) : post(`/admin/staff/${id}/reset`, {})),
   changePassword: (oldPassword: string, newPassword: string) => (DEMO ? Promise.resolve({ ok: true }) : post('/staff/password', { oldPassword, newPassword })),
   orderNotes: (id: string): Promise<OrderNote[]> => (DEMO ? Promise.resolve([]) : api(`/admin/orders/${id}/notes`)),

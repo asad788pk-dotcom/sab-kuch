@@ -69,12 +69,13 @@ const sendList = (token) => { const fd = new FormData();
   const o1 = await orderAtA();
   const before = await call('GET', `/orders/${o1.orderId}`, cust.accessToken);
   ok('order is at A', await storeHas(A, o1.orderId));
+  const c0 = await call('GET', `/orders/${o1.orderId}`, cust.accessToken); // the code name the customer knows (never the real name)
   await call('POST', `/orders/${o1.orderId}/reject`, A.tok, { reason: 'Augmentin khatam' });
   ok('A no longer has it', !(await storeHas(A, o1.orderId)));
   ok('B has it now', await storeHas(Bs, o1.orderId));
   const c1 = await call('GET', `/orders/${o1.orderId}`, cust.accessToken);
   ok('customer: still placed', c1.status === 'placed', c1.status);
-  ok('customer: same pharmacy name as the bill they accepted', c1.store_name === A.name, c1.store_name);
+  ok('customer: same pharmacy code name as the bill they accepted', c1.store_name === c0.store_name && c1.store_name !== A.name && /#[0-9A-F]{4}$/.test(c1.store_name), c1.store_name);
   ok('customer: same total', c1.total_amount === before.total_amount, c1.total_amount);
   ok('customer: label "Order process mein hai"', c1.timer_label === 'Order process mein hai', c1.timer_label);
   ok('customer: no handover details leak', c1.handover_count === undefined && c1.original_store_id === undefined);

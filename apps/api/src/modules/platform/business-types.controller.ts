@@ -145,15 +145,15 @@ export class BusinessTypesController {
     const dist = near ? `ST_Distance(s.location, ST_SetSRID(ST_MakePoint($4::float8, $3::float8), 4326)::geography)::int` : 'NULL::int';
     const pt = near ? [p.lat, p.lng] : [];
     const businesses = await this.db.query(
-      `SELECT s.id, s.store_name, s.address, s.description, s.is_open, s.rating_avg, ${dist} AS distance_m,
+      `SELECT s.id, partner_alias(s.id) AS store_name, s.description, s.is_open, s.rating_avg, ${dist} AS distance_m,
               v.slug AS type_slug, v.name AS type_name, v.kind, v.color, v.icon
        FROM stores s JOIN verticals v ON v.id = s.vertical_id AND v.is_active ${live}
        WHERE s.is_verified AND v.kind <> 'rx'
-         AND ${match(`lower(s.store_name || ' ' || COALESCE(s.description,'') || ' ' || COALESCE((SELECT string_agg(c.name || ' ' ||
+         AND ${match(`lower(COALESCE(s.description,'') || ' ' || COALESCE((SELECT string_agg(c.name || ' ' ||
                COALESCE(c.name_ur,'') || ' ' || COALESCE(c.keywords,''), ' ') FROM categories c WHERE c.id = ANY (s.category_ids)), ''))`)}
        ORDER BY s.is_open DESC, ${near ? 'distance_m' : 's.rating_avg DESC NULLS LAST'} LIMIT 15`, [p.cityId, ws, ...pt]);
     const products = await this.db.query(
-      `SELECT p.id, p.name, p.image_urls, s.id AS store_id, s.store_name, s.is_open, ${dist} AS distance_m,
+      `SELECT p.id, p.name, p.image_urls, s.id AS store_id, partner_alias(s.id) AS store_name, s.is_open, ${dist} AS distance_m,
               v.slug AS type_slug, v.color,
               (SELECT COALESCE(pv.discount_price, pv.price) FROM product_variants pv
                 WHERE pv.product_id = p.id AND pv.is_available ORDER BY pv.is_default DESC, pv.display_order LIMIT 1) AS price
@@ -170,7 +170,7 @@ export class BusinessTypesController {
     const p = parse(Nearby, raw);
     const r = await this.db.query(
       `WITH pt AS (SELECT ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography AS g)
-       SELECT s.id, s.store_name, s.address, s.description, s.is_open, s.rating_avg, s.rating_count, s.has_own_riders,
+       SELECT s.id, partner_alias(s.id) AS store_name, s.description, s.is_open, s.rating_avg, s.rating_count, s.has_own_riders,
               s.category_ids, ST_Distance(s.location, pt.g)::int AS distance_m,
               COALESCE(s.visit_fee, (SELECT c.visit_fee FROM categories c WHERE c.id = $4), v.visit_fee) AS visit_fee,
               (SELECT array_agg(c.name ORDER BY c.display_order) FROM categories c WHERE c.id = ANY (s.category_ids)) AS category_names
@@ -189,8 +189,8 @@ export class BusinessTypesController {
   async business(@Param('id') id: string) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException();
     const s = await this.db.one(
-      `SELECT s.id, s.store_name, s.address, s.description, s.is_open, s.rating_avg, s.rating_count, s.has_own_riders,
-              s.opening_hours, s.is_24_hours, s.website_url, ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng,
+      `SELECT s.id, partner_alias(s.id) AS store_name, s.description, s.is_open, s.rating_avg, s.rating_count, s.has_own_riders,
+              s.opening_hours, s.is_24_hours,
               COALESCE(s.visit_fee, v.visit_fee) AS visit_fee, s.category_ids,
               v.id AS type_id, v.slug AS type_slug, v.name AS type_name, v.name_ur AS type_name_ur, v.kind, v.color, v.icon,
               cv.min_order_amount,

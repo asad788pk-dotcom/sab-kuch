@@ -6,6 +6,7 @@ import { requireApprovedStore } from '@/lib/me';
 import { accountApi, type Account } from '@/lib/orders';
 import { rupees } from '@/lib/rx';
 import { getSession, setSession, type Session } from '@/lib/session';
+import { HelpBox, PeriodLedger } from '@/components/Ledger';
 
 const WHERE: Record<string, string> = { rider: 'Rider ke paas', company: 'Company ke paas', shop: 'Aap ke paas (apna rider)' };
 
@@ -76,6 +77,8 @@ export default function WalletPage() {
             </tbody>
           </table>
         </div>
+        <PeriodLedger storeId={session.storeId} />
+        <HelpBox />
       </div>
     </Shell>
   );

@@ -46,6 +46,12 @@ import { BusinessesController } from './modules/platform/businesses.controller';
 import { BookingsController } from './modules/platform/bookings.controller';
 import { BookingsService } from './modules/platform/bookings.service';
 import { ExternalController, WebhookService } from './modules/platform/external.controller';
+import { CommissionController } from './modules/backoffice/commission.controller';
+import { LedgersController } from './modules/backoffice/ledgers.controller';
+import { TicketsController } from './modules/backoffice/tickets.controller';
+import { ExportsController } from './modules/backoffice/exports.controller';
+import { IntegrationsController } from './modules/backoffice/integrations.controller';
+import { OutboxService } from './modules/backoffice/outbox.service';
 
 /**
  * Modular monolith: one deployable, clear module boundaries. Split out (e.g. OCR worker,
@@ -65,6 +71,7 @@ import { ExternalController, WebhookService } from './modules/platform/external.
     OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
     BusinessTypesController, BusinessesController, BookingsController, ExternalController,
+    CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
@@ -74,7 +81,7 @@ import { ExternalController, WebhookService } from './modules/platform/external.
     OrdersService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,
-    BookingsService, WebhookService,
+    BookingsService, WebhookService, OutboxService,
   ],
 })
 export class AppModule {}

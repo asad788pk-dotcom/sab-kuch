@@ -7,34 +7,79 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 /** A platform rider's earning from a delivery fee (RIDER_FEE_SHARE_PCT, default 80%). */
 export const riderShare = (deliveryFee: number) => round2((deliveryFee * env.RIDER_FEE_SHARE_PCT) / 100);
 
-/** Commission precedence: store override -> city+vertical -> vertical default. */
-export async function resolveCommissionRate(db: DatabaseService, storeId: string, c?: PoolClient): Promise<number> {
-  const r = await db.one<{ rate: string }>(
-    `SELECT COALESCE(s.commission_rate, cv.commission_rate, v.default_commission_rate) AS rate
-     FROM stores s JOIN verticals v ON v.id = s.vertical_id
-     LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
-     WHERE s.id = $1`, [storeId], c);
-  return Number(r?.rate ?? 10);
+export interface CommissionTerms {
+  type: 'percent' | 'fixed';
+  rate: number;            // percent of the bill (type = percent)
+  fixed: number;           // rupees per order / job (type = fixed)
+  min: number | null;      // never less than this (if set)
+  max: number | null;      // never more than this (if set)
+  /** Which rule gave it: 'plan:store:12', 'store', 'plan:type:3', 'city', 'type'. Stored on the order. */
+  source: string;
 }
 
 /**
- * Commission on one order or job. Percent (the old way) unless the business type is set to a fixed amount
- * per order and no store / city percent overrides it. A fixed amount is never more than the bill.
- * Returns the rate stored on the order (for a fixed amount: the share of the bill it comes to).
+ * The commission rule for one business right now. Precedence (most specific first):
+ *   1. an active commission plan for this business (Admin > Commission, "Is karobar ke liye")
+ *   2. the business's own percent (Karobar > commission override, the older single field)
+ *   3. an active commission plan for its business type (city-specific first)
+ *   4. the city's percent for the business type (city_verticals)
+ *   5. the business type's default (percent or fixed, from the business type form)
+ * A plan only counts between its valid_from and valid_to, so "5% for 3 months, then 8%" is two plans.
  */
-export async function resolveCommission(db: DatabaseService, storeId: string, subtotal: number, c?: PoolClient) {
-  const r = await db.one<{ override: string | null; rate: string; type: string; fixed: string }>(
-    `SELECT COALESCE(s.commission_rate, cv.commission_rate) AS override, v.default_commission_rate AS rate,
-            v.commission_type AS type, v.commission_fixed AS fixed
+export async function commissionTerms(db: DatabaseService, storeId: string, c?: PoolClient, at?: Date): Promise<CommissionTerms> {
+  const when = at ?? new Date();
+  const r = await db.one(
+    `SELECT s.commission_rate AS store_rate, cv.commission_rate AS city_rate,
+            v.commission_type AS type_kind, v.default_commission_rate AS type_rate, v.commission_fixed AS type_fixed,
+            sp.id AS sp_id, sp.commission_type AS sp_type, sp.rate AS sp_rate, sp.fixed_amount AS sp_fixed, sp.min_amount AS sp_min, sp.max_amount AS sp_max,
+            tp.id AS tp_id, tp.commission_type AS tp_type, tp.rate AS tp_rate, tp.fixed_amount AS tp_fixed, tp.min_amount AS tp_min, tp.max_amount AS tp_max
      FROM stores s JOIN verticals v ON v.id = s.vertical_id
      LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
-     WHERE s.id = $1`, [storeId], c);
-  if (r && r.override == null && r.type === 'fixed') {
-    const amount = round2(Math.min(Number(r.fixed), Math.max(0, subtotal)));
-    return { rate: subtotal > 0 ? Math.min(99.99, round2((amount / subtotal) * 100)) : 0, amount };
-  }
-  const rate = Number(r?.override ?? r?.rate ?? 10);
-  return { rate, amount: round2((subtotal * rate) / 100) };
+     LEFT JOIN LATERAL (SELECT * FROM commission_plans p WHERE p.scope = 'store' AND p.store_id = s.id AND p.is_active
+                          AND p.valid_from <= $2 AND (p.valid_to IS NULL OR p.valid_to > $2)
+                        ORDER BY p.valid_from DESC, p.id DESC LIMIT 1) sp ON TRUE
+     LEFT JOIN LATERAL (SELECT * FROM commission_plans p WHERE p.scope = 'type' AND p.vertical_id = s.vertical_id AND p.is_active
+                          AND (p.city_id IS NULL OR p.city_id = s.city_id)
+                          AND p.valid_from <= $2 AND (p.valid_to IS NULL OR p.valid_to > $2)
+                        ORDER BY (p.city_id IS NULL), p.valid_from DESC, p.id DESC LIMIT 1) tp ON TRUE
+     WHERE s.id = $1`, [storeId, when], c);
+  const num = (v: unknown) => (v == null ? null : Number(v));
+  const plan = (pre: 'sp' | 'tp', scope: string): CommissionTerms => ({
+    type: r[`${pre}_type`], rate: Number(r[`${pre}_rate`]), fixed: Number(r[`${pre}_fixed`]),
+    min: num(r[`${pre}_min`]), max: num(r[`${pre}_max`]), source: `plan:${scope}:${r[`${pre}_id`]}`,
+  });
+  const pct = (rate: unknown, source: string): CommissionTerms => ({ type: 'percent', rate: Number(rate), fixed: 0, min: null, max: null, source });
+  if (!r) return pct(10, 'default');
+  if (r.sp_id) return plan('sp', 'store');
+  if (r.store_rate != null) return pct(r.store_rate, 'store');
+  if (r.tp_id) return plan('tp', 'type');
+  if (r.city_rate != null) return pct(r.city_rate, 'city');
+  if (r.type_kind === 'fixed') return { type: 'fixed', rate: 0, fixed: Number(r.type_fixed), min: null, max: null, source: 'type' };
+  return pct(r.type_rate ?? 10, 'type');
+}
+
+/**
+ * Commission on a bill. `base` is the bill AFTER any discount (never the delivery fee).
+ * Percent or fixed, then the plan's minimum / maximum, and never more than the bill itself.
+ * Returns the amount and the percent stored on the order (for a fixed amount: the share of the bill it comes to).
+ */
+export function applyCommission(t: Pick<CommissionTerms, 'type' | 'rate' | 'fixed' | 'min' | 'max'>, base: number) {
+  const b = Math.max(0, round2(base));
+  let amount = t.type === 'fixed' ? Number(t.fixed) : (b * Number(t.rate)) / 100;
+  if (t.min != null) amount = Math.max(amount, Number(t.min));
+  if (t.max != null) amount = Math.min(amount, Number(t.max));
+  amount = round2(Math.min(Math.max(0, amount), b));
+  const rate = t.type === 'percent' && t.min == null && t.max == null
+    ? Number(t.rate)
+    : b > 0 ? Math.min(99.99, round2((amount / b) * 100)) : 0;
+  return { amount, rate };
+}
+
+/** Commission for an order of this business: rule + amount on (subtotal - discount). */
+export async function resolveCommission(db: DatabaseService, storeId: string, subtotal: number, c?: PoolClient, discount = 0) {
+  const terms = await commissionTerms(db, storeId, c);
+  const base = round2(Math.max(0, subtotal - discount));
+  return { ...applyCommission(terms, base), base, source: terms.source, terms };
 }
 
 /**

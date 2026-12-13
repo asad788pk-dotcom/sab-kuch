@@ -10,7 +10,7 @@ if (!phone || !process.env.DATABASE_URL) { console.error('Usage: DATABASE_URL=..
 (async () => {
   const c = new Client({ connectionString: process.env.DATABASE_URL });
   await c.connect();
-  const u = (await c.query(`SELECT id, role FROM users WHERE phone = $1 AND role::text IN ('super_admin','admin','ops','support')`, [phone])).rows[0];
+  const u = (await c.query(`SELECT id, role FROM users WHERE phone = $1 AND role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing')`, [phone])).rows[0];
   if (!u) { console.error('Yeh staff number nahi.'); process.exit(1); }
   await c.query(`DELETE FROM staff_credentials WHERE user_id = $1`, [u.id]);
   await c.query(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND kind = 'staff' AND revoked_at IS NULL`, [u.id]);

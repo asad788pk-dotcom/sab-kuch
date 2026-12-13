@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { hasPerm } from '@/lib/api';
 import { adminApi, STATUS_LABEL, type OrderNote, type OrderRow } from '@/lib/admin';
 import { Pill } from './ui';
+import { OrderTrail } from './Ledgers';
 
 const KIND: Record<OrderNote['kind'], string> = { note: 'Note', escalation: 'Admin ko escalate', cancel: 'Cancel' };
 
@@ -13,6 +14,7 @@ export function OrderDesk({ order, onClose, onChanged }: { order: OrderRow; onCl
   const [escalate, setEscalate] = useState(false);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [trail, setTrail] = useState(false);
   const canAct = hasPerm('orders.act');
   const load = () => adminApi.orderNotes(order.id).then(setNotes).catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, [order.id]);
@@ -30,6 +32,9 @@ export function OrderDesk({ order, onClose, onChanged }: { order: OrderRow; onCl
           </div>
           <button aria-label="Band karein" onClick={onClose} className="text-2xl">×</button>
         </div>
+
+        <button className="mt-3 h-10 rounded-xl border border-line px-4 font-semibold" onClick={() => setTrail(true)}>Poori kahani (kab, kahan, kis ne, paisay)</button>
+        {trail && <OrderTrail orderId={order.id} onClose={() => setTrail(false)} />}
 
         <h3 className="mt-5 font-bold">Notes</h3>
         {!notes ? <p className="text-black/50">…</p> : notes.length === 0 ? <p className="text-black/50">Abhi koi note nahi.</p> : (

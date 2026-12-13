@@ -451,7 +451,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       }
       await this.db.query(`UPDATE prescription_requests SET status='quoted', updated_at=NOW() WHERE id=$1`, [requestId], c);
       const b = await this.db.one(
-        `SELECT b.distance_m, s.store_name FROM prescription_broadcasts b JOIN stores s ON s.id=b.store_id
+        `SELECT b.distance_m, partner_alias(s.id) AS store_name FROM prescription_broadcasts b JOIN stores s ON s.id=b.store_id
          WHERE b.request_id=$1 AND b.store_id=$2`, [requestId, storeId], c);
       return { q, r, b };
     });
@@ -492,7 +492,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       [requestId, customerId]);
     if (!r) throw new NotFoundException();
     const q = await this.db.query(
-      `SELECT q.id, q.store_id, s.store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
+      `SELECT q.id, q.store_id, partner_alias(s.id) AS store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
               q.eta_minutes, q.pharmacist_note, q.valid_until, q.status, q.created_at,
               (SELECT json_agg(qi ORDER BY qi.ai_line_index NULLS LAST) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS items
        FROM quotations q JOIN stores s ON s.id=q.store_id
@@ -500,7 +500,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId]);
     // What each pharmacy is doing right now, with its own deadline, so the customer sees live progress.
     const p = await this.db.query(
-      `SELECT b.store_id, s.store_name, b.distance_m, b.accepted_at IS NOT NULL AS can_chat,
+      `SELECT b.store_id, partner_alias(s.id) AS store_name, b.distance_m, b.accepted_at IS NOT NULL AS can_chat,
               (SELECT count(*)::int FROM rx_messages m WHERE m.request_id = b.request_id AND m.store_id = b.store_id
                  AND m.sender = 'store' AND m.read_at IS NULL) AS unread,
               CASE WHEN q.id IS NOT NULL THEN 'quoted' WHEN b.declined_at IS NOT NULL THEN 'declined'

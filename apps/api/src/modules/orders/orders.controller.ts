@@ -49,7 +49,7 @@ export class OrdersController {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.total_amount, o.payment_method, o.order_flow, o.created_at,
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
-              COALESCE(os.store_name, s.store_name) AS store_name, o.change_status, ${orderTimerSql('o')}
+              partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name, o.change_status, ${orderTimerSql('o')}
        FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN stores os ON os.id = o.original_store_id
        WHERE o.customer_id = $1
        ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (pageNo(page) - 1) * 20]);
@@ -62,7 +62,7 @@ export class OrdersController {
     const o = await this.db.one(
       `SELECT o.*, r.user_id AS rider_user_id, ${orderTimerSql('o')},
               ST_Y(o.delivery_location::geometry) AS drop_lat, ST_X(o.delivery_location::geometry) AS drop_lng,
-              s.store_name, s.phone AS store_phone,
+              s.store_name, s.phone AS store_phone, partner_alias(COALESCE(o.original_store_id, o.store_id)) AS partner_alias,
               ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
               ru.full_name AS rider_name, ru.phone AS rider_phone, r.vehicle_type AS rider_vehicle,
               ST_Y(r.current_location::geometry) AS rider_lat, ST_X(r.current_location::geometry) AS rider_lng
@@ -70,6 +70,7 @@ export class OrdersController {
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
        WHERE o.id = $1`, [id]);
     const isCustomer = o?.customer_id === u.sub;
+    const isRiderView = !!o && o.rider_user_id === u.sub && !can(u, 'orders.view');
     const allowed = o && (isCustomer || o.rider_user_id === u.sub || u.storeIds?.includes(o.store_id) || can(u, 'orders.view'));
     if (!allowed) throw new ForbiddenException();
     if (!isCustomer) delete o.delivery_otp;   // never leak OTP to store/rider
@@ -78,17 +79,32 @@ export class OrdersController {
     const change = await this.db.one(
       `SELECT id, status, note, old_items, new_items, old_total, new_subtotal, new_total, created_at
        FROM order_change_requests WHERE order_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, [id]);
+    const staff = can(u, 'orders.view');
+    const firstName = (n: unknown) => (n ? String(n).split(' ')[0] : null);
     if (isCustomer) {
-      // The customer is not told the order moved to another pharmacy: they keep seeing the shop whose bill they accepted.
-      if (o.original_store_id) {
-        const os = await this.db.one(`SELECT store_name FROM stores WHERE id = $1`, [o.original_store_id]);
-        o.store_name = os?.store_name ?? o.store_name;
-        o.store_phone = null;
-      }
-      for (const k of ['original_store_id', 'handover_count', 'accept_minutes', 'commission_rate', 'commission_amount']) delete o[k];
+      // The customer never learns which shop it is (only "Pharmacy #8FCB", the same one even after a hand-over),
+      // nor any phone number: calls go through the company helpline. Rider: first name only.
+      o.store_name = o.partner_alias;
+      o.rider_name = firstName(o.rider_name);
+      for (const k of ['partner_alias', 'store_phone', 'store_lat', 'store_lng', 'rider_phone', 'original_store_id', 'handover_count',
+        'accept_minutes', 'commission_rate', 'commission_amount', 'commission_base', 'commission_source', 'rider_fee',
+        'rider_user_id', 'cancelled_by', 'api_key_id', 'external_ref', 'webhook_status', 'webhook_attempts']) delete o[k];
       return { ...o, items: items.rows, pending_change: change };
     }
+    delete o.partner_alias;
+    if (!staff) {
+      // Riders and businesses: no phone numbers of anybody, no customer identity. The rider needs the drop point;
+      // a business needs it only when it delivers with its own rider.
+      o.rider_name = firstName(o.rider_name);
+      for (const k of ['store_phone', 'rider_phone', 'customer_id', 'cancelled_by', 'commission_base', 'commission_source']) delete o[k];
+      if (isRiderView) for (const k of ['commission_rate', 'commission_amount', 'original_store_id', 'handover_count']) delete o[k];
+      if (!isRiderView && o.delivery_mode === 'platform_rider') {
+        for (const k of ['delivery_address', 'drop_lat', 'drop_lng', 'rider_lat', 'rider_lng']) delete o[k];
+      }
+      delete o.rider_user_id;
+    }
     // Pharmacy (and admin): a handed-over order carries the customer's own photos and typed list to study.
+    if (isRiderView) return { ...o, items: items.rows };   // the rider carries a sealed pack: no prescription, no bill talk
     let rx: unknown = null;
     if (o.prescription_request_id) {
       const r = await this.db.one(
@@ -100,7 +116,7 @@ export class OrdersController {
        FROM order_handovers h JOIN stores fs ON fs.id = h.from_store_id LEFT JOIN stores ts ON ts.id = h.to_store_id
        WHERE h.order_id = $1 ORDER BY h.created_at`, [id]);
     // A pharmacy only learns that the order came from another shop, not which one.
-    const handovers = u.role.includes('admin') ? moves.rows : moves.rows.map((m) => ({ reason: m.reason, created_at: m.created_at }));
+    const handovers = can(u, 'ledger.view') || (u.amr === 'mfa' && u.role.includes('admin')) ? moves.rows : moves.rows.map((m) => ({ reason: m.reason, created_at: m.created_at }));
     return { ...o, items: items.rows, pending_change: change, rx, handovers };
   }
 

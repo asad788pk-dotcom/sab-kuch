@@ -22,7 +22,7 @@ export class StoresController {
   async nearby(@Query() q: unknown) {
     const p = Nearby.parse(q);
     const r = await this.db.query(
-      `SELECT n.store_id AS id, n.store_name, n.distance_m, s.rating_avg, s.address, s.has_own_riders
+      `SELECT n.store_id AS id, partner_alias(n.store_id) AS store_name, n.distance_m, s.rating_avg, s.has_own_riders
        FROM verticals v, LATERAL stores_near($1, $2, v.id, $3) n JOIN stores s ON s.id = n.store_id
        WHERE v.slug = $4 LIMIT 50`,
       [p.lng, p.lat, p.radiusM, p.vertical]);
@@ -32,7 +32,7 @@ export class StoresController {
   @Public() @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.db.one(
-      `SELECT id, store_name, vertical_id, address, ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng,
+      `SELECT id, partner_alias(id) AS store_name, vertical_id,
               is_open, opening_hours, rating_avg, rating_count FROM stores WHERE id = $1 AND is_verified`, [id]);
   }
 

@@ -132,7 +132,7 @@ class FakeRiderRepository implements RiderRepository {
     _jobs['order-$n'] = {
       'id': 'order-$n', 'order_number': 'SK-229$n', 'status': 'rider_assigned', 'payment_method': 'COD', 'total_amount': 1266,
       'rider_fee': 112, 'delivery_address': 'House 12, Street 4, Gulgasht Colony, Multan', 'drop_lat': _drop.latitude, 'drop_lng': _drop.longitude,
-      'store_name': 'Ali Medical Store', 'store_address': 'Nishtar Road, Multan', 'store_phone': '0300 1112233',
+      'store_name': 'Ali Medical Store', 'store_address': 'Nishtar Road, Multan',
       'store_lat': _store.latitude, 'store_lng': _store.longitude, 'item_count': 3, 'delivery_otp_attempts': 0,
       'timer_started_at': DateTime.now().toIso8601String(), 'timer_due_at': DateTime.now().add(const Duration(minutes: 10)).toIso8601String(),
     };

@@ -249,7 +249,7 @@ export class RegistrationController {
       // Admins keep their role (owner testing); anyone else becomes a store account.
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = $3, city_id = COALESCE(city_id, $4),
-           role = CASE WHEN role::text IN ('admin','super_admin','ops','support') THEN role ELSE 'vendor' END,
+           role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END,
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic, city], c);
       const s = await this.insertStore(c, u.sub, city, vertical.id, a, docs, false);
@@ -373,7 +373,7 @@ export class RegistrationController {
       const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
       if (owner.role === 'rider') throw new ConflictException('Yeh number rider account hai.');
       await this.db.query(
-        `UPDATE users SET cnic = $2, role = CASE WHEN role::text IN ('admin','super_admin','ops','support') THEN role ELSE 'vendor' END WHERE id = $1`,
+        `UPDATE users SET cnic = $2, role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END WHERE id = $1`,
         [owner.id, a.ownerCnic], c);
       const s = await this.insertStore(c, owner.id, city, vertical.id, a, [], true);
       await this.audit(c, u.sub, 'store.create', 'store', s, null, { name: a.storeName, ownerPhone: a.ownerPhone });

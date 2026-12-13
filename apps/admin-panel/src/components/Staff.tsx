@@ -6,35 +6,44 @@ import { Panel, Pill, Table, td } from './ui';
 
 export const ROLE_LABEL: Record<string, string> = {
   super_admin: 'Owner (super admin)', admin: 'Admin', ops: 'Office staff', support: 'Call center',
+  accounts: 'Accounts (hisaab)', logistics: 'Logistics (riders)', marketing: 'Marketing',
 };
+/** Roles the owner can give, in the order shown in the form. */
+const ASSIGNABLE = ['support', 'ops', 'logistics', 'accounts', 'marketing', 'admin'];
+const MATRIX_ROLES = ['super_admin', 'admin', 'ops', 'support', 'accounts', 'logistics', 'marketing'];
 
-/** The permission table, in the same words the owner sees in the guide. Must match apps/api/src/common/auth/permissions.ts. */
-const MATRIX: [string, boolean, boolean, boolean, boolean][] = [
-  // kaam                                                        owner  admin  office  call center
-  ['Aaj ka haal (dashboard)', true, true, true, true],
-  ['Orders dekhna, note likhna, admin ko escalate karna', true, true, true, true],
-  ['Order cancel (rider ke uthane se pehle)', true, true, true, true],
-  ['Order cancel (rider ke uthane ke baad)', true, true, false, false],
-  ['Nuskhay dekhna', true, true, true, true],
-  ['Customers / riders / dukaanein dekhna (call center ko number chhupe hue)', true, true, true, true],
-  ['Shanakhti card / license ki tasveerein dekhna', true, true, true, false],
-  ['Naye log aur dukaanein register / edit karna', true, true, true, false],
-  ['Dukaan / rider approve ya reject karna', true, true, false, false],
-  ['Kisi ka login band / chalu karna', true, true, false, false],
-  ['Khaanay on/off, commission, minimum order', true, true, false, false],
-  ['Zones aur delivery fee', true, true, false, false],
-  ['Payouts aur rider cash dekhna', true, true, true, false],
-  ['Payouts banana / approve / paid, cash jama verify, rider cash limit', true, true, false, false],
-  ['Audit log', true, true, false, false],
-  ['Staff banana, role badalna, password/authenticator reset', true, false, false, false],
+/** What each permission means, in the owner's words. Keys come from apps/api/src/common/auth/permissions.ts. */
+const PERM_LABEL: [string, string][] = [
+  ['dashboard.view', 'Aaj ka haal (dashboard)'],
+  ['orders.view', 'Orders dekhna, order ki poori kahani'],
+  ['orders.act', 'Order par note, escalate, cancel'],
+  ['rx.view', 'Nuskhay dekhna'],
+  ['people.view', 'Customers / riders / karobar dekhna'],
+  ['people.edit', 'Log aur karobar register / edit karna'],
+  ['kyc.decide', 'Karobar / rider approve ya reject'],
+  ['users.block', 'Kisi ka login band / chalu'],
+  ['settings.manage', 'Karobar ki qismein on/off, minimum order'],
+  ['zones.manage', 'Zones aur delivery fee'],
+  ['finance.view', 'Payouts, rider cash, paisay ka hisaab dekhna'],
+  ['finance.act', 'Payout banana / paid, cash jama verify, wasooli'],
+  ['commission.manage', 'Commission form (naya rule, rule khatam)'],
+  ['ledger.view', 'Rider aur karobar ke ledger'],
+  ['tickets.view', 'Shikayatein dekhna'],
+  ['tickets.act', 'Shikayat darj karna, jawab, band karna'],
+  ['export.run', 'Excel sheet nikalna'],
+  ['integrations.manage', 'Email / Facebook darwazay'],
+  ['audit.view', 'Audit log'],
+  ['staff.manage', 'Staff banana, role, ek dafa ka password'],
 ];
 
 export function Staff() {
   const [rows, setRows] = useState<StaffRow[] | null>(null);
+  const [matrix, setMatrix] = useState<Record<string, string[]> | null>(null);
+  const [otp, setOtp] = useState<{ name: string; password: string } | null>(null);
   const [f, setF] = useState({ phone: '', fullName: '', role: 'support' });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = () => adminApi.staff().then((r) => setRows(r.staff)).catch((e) => setErr((e as Error).message));
+  const load = () => adminApi.staff().then((r) => { setRows(r.staff); if (r.matrix) setMatrix(r.matrix); }).catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, []);
 
   const act = (p: Promise<unknown>, ok: string) => { setErr(null); setMsg(null); p.then(() => { setMsg(ok); load(); }).catch((e) => setErr((e as Error).message)); };
@@ -44,14 +53,22 @@ export function Staff() {
       <h1 className="text-3xl font-extrabold tracking-tight">Staff</h1>
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       {msg && <p className="rounded-xl bg-okbg p-3 text-ok">{msg}</p>}
+      {otp && (
+        <div role="status" className="rounded-xl border-2 border-plum bg-white p-4">
+          <p className="font-semibold">{otp.name} ka ek dafa ka password (sirf abhi dikh raha hai):</p>
+          <p className="my-2 select-all font-mono text-2xl tracking-wider">{otp.password}</p>
+          <p className="text-sm text-black/60">Yeh password usay khud batayein (WhatsApp ya kagaz par na chhorein). Pehli login par woh apna password banayega aur authenticator lagayega.</p>
+          <button className="mt-2 underline" onClick={() => setOtp(null)}>Chhupa dein</button>
+        </div>
+      )}
 
       <Panel title="Naya staff member">
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act(adminApi.addStaff(f), 'Staff ban gaya. Ab woh admin panel par "Pehli dafa login" se password aur authenticator lagaye.'); }}>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act(adminApi.addStaff(f), 'Staff ban gaya. Ab list mein us ke saamne "Ek dafa ka password" dabayein aur woh password usay khud batayein.'); }}>
           <label className="text-sm font-semibold">Naam<input aria-label="Staff naam" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} className="mt-1 block h-11 rounded-xl border border-line px-3 text-base font-normal" /></label>
           <label className="text-sm font-semibold">Mobile<input aria-label="Staff mobile" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" className="mt-1 block h-11 rounded-xl border border-line px-3 text-base font-normal" /></label>
           <label className="text-sm font-semibold">Role
             <select aria-label="Staff role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} className="mt-1 block h-11 rounded-xl border border-line px-3 text-base font-normal">
-              <option value="support">Call center</option><option value="ops">Office staff</option><option value="admin">Admin</option>
+              {ASSIGNABLE.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select>
           </label>
           <button className="h-11 rounded-xl bg-brand px-5 font-bold text-white">Banayein</button>
@@ -68,7 +85,7 @@ export function Staff() {
                 <td className={td}>
                   {r.role === 'super_admin' ? ROLE_LABEL[r.role] : (
                     <select aria-label={`Role ${r.full_name}`} value={r.role} onChange={(e) => act(adminApi.editStaff(r.id, { role: e.target.value }), 'Role badal gaya. Us ka purana login khatam.')} className="h-9 rounded-lg border border-line px-2">
-                      <option value="support">Call center</option><option value="ops">Office staff</option><option value="admin">Admin</option>
+                      {ASSIGNABLE.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                     </select>
                   )}
                 </td>
@@ -79,6 +96,11 @@ export function Staff() {
                   {r.role !== 'super_admin' && (
                     <span className="flex gap-2 text-sm">
                       <button className="underline" onClick={() => act(adminApi.editStaff(r.id, { isActive: !r.is_active }), r.is_active ? 'Login band kar diya.' : 'Login chalu.')}>{r.is_active ? 'Band karein' : 'Chalu karein'}</button>
+                      <button className="font-semibold text-plum underline" onClick={() => {
+                        if (!window.confirm(`${r.full_name ?? r.phone} ka naya ek dafa ka password banayein? Purana password aur authenticator khatam ho jayenge.`)) return;
+                        setErr(null); setMsg(null);
+                        adminApi.oneTimePassword(r.id).then((x) => { setOtp({ name: r.full_name ?? r.phone, password: x.oneTimePassword }); load(); }).catch((e) => setErr((e as Error).message));
+                      }}>Ek dafa ka password</button>
                       <button className="underline" onClick={() => act(adminApi.resetStaff(r.id), 'Password aur authenticator saaf. Woh "Pehli dafa login" dobara kare.')}>Reset</button>
                       <button className="text-red-700 underline" onClick={() => act(adminApi.editStaff(r.id, { remove: true }), 'Staff se hata diya.')}>Hatayein</button>
                     </span>
@@ -91,11 +113,13 @@ export function Staff() {
       </Panel>
 
       <Panel title="Kaun kya kar sakta hai">
-        <Table head={['Kaam', 'Owner', 'Admin', 'Office staff', 'Call center']}>
-          {MATRIX.map(([k, ...v]) => (
-            <tr key={k}><td className={td}>{k}</td>{v.map((x, i) => <td key={i} className={`${td} text-center`}>{x ? '✅' : '—'}</td>)}</tr>
+        <Table head={['Kaam', ...MATRIX_ROLES.map((r) => ROLE_LABEL[r])]}>
+          {PERM_LABEL.map(([k, label]) => (
+            <tr key={k}><td className={td}>{label}</td>{MATRIX_ROLES.map((r) => (
+              <td key={r} className={`${td} text-center`}>{r === 'super_admin' || matrix?.[r]?.includes(k) ? '✅' : '—'}</td>))}</tr>
           ))}
         </Table>
+        {!matrix && <p className="mt-2 text-sm text-black/50">Server se list aa rahi hai…</p>}
         <p className="mt-2 text-sm text-black/60">Har staff login: mobile + password + authenticator app ka code. 30 minute kuch na karein to login khatam, 12 ghante baad dobara login. 5 ghalat koshishon par login 15 minute ruk jata hai.</p>
       </Panel>
     </div>
