@@ -36,13 +36,13 @@
 ---------------------------------------------
   03004444444   Usman Karyana
 
-نئی دکانیں (پارٹنر پینل میں "Orders" اور "Saman")
+نئی دکانیں (پارٹنر پینل میں "Orders" اور "Catalog")
 -----------------------------------------------
   03000000041   Hina Beauty Store            (Cosmetics)
   03000000042   Rafiq Sabzi Mandi Point      (Fresh Produce)
   03000000043   Imran Plastic & Wholesale    (Wholesale)
 
-مستری / سروس (پارٹنر پینل میں "Bookings")
+مستری / سروس (پارٹنر پینل میں "Kaam (bookings)")
 ---------------------------------------
   03000000031   Akram Plumbing Services      (Plumber)
   03000000032   Naveed Electric & AC         (Electrician, AC)

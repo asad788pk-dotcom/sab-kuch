@@ -3,7 +3,7 @@
 A business on SAB KUCH can send orders from its own website. Each order appears in the SAB KUCH partner panel
 next to app orders, and a SAB KUCH rider (or the shop's own rider) delivers it. Payment is cash on delivery.
 
-You get the API key from the partner panel (**Website** > **Nayi key**) or from SAB KUCH support. It is shown once.
+You get the API key from the partner panel (**Website se jorein** > **Nayi key**) or from SAB KUCH support. It is shown once.
 Keep it on your server and never put it in browser JavaScript.
 
 Base URL: `https://<sab-kuch-server>/v1`
