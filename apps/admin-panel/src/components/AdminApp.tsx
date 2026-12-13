@@ -5,7 +5,9 @@ import { MyAccount, ROLE_LABEL, Staff } from './Staff';
 import { Dashboard } from './Dashboard';
 import { Orders } from './Orders';
 import { Prescriptions } from './Prescriptions';
-import { Verticals } from './Verticals';
+import { BusinessTypes } from './BusinessTypes';
+import { Businesses } from './Businesses';
+import { Bookings } from './Bookings';
 import { Stores } from './Stores';
 import { Riders } from './Riders';
 import { Payouts } from './Payouts';
@@ -17,7 +19,7 @@ import { Customers } from './Customers';
 import { Registry } from './Registry';
 import { adminApi } from '@/lib/admin';
 
-export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account';
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account';
 /** Each tab shows only for roles allowed to use it (the API checks every call again). */
 const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal', perm: 'dashboard.view' },
@@ -26,7 +28,9 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'customers', label: 'Customers', perm: 'people.view' },
   { id: 'prescriptions', label: 'Nuskhay', perm: 'rx.view' },
   { id: 'orders', label: 'Orders', perm: 'orders.view' },
-  { id: 'verticals', label: 'Khaanay aur commission', perm: 'settings.manage' },
+  { id: 'verticals', label: 'Karobar ki qismein', perm: 'settings.manage' },
+  { id: 'businesses', label: 'Karobar', perm: 'people.view' },
+  { id: 'bookings', label: 'Service bookings', perm: 'orders.view' },
   { id: 'stores', label: 'Stores', perm: 'people.view' },
   { id: 'riders', label: 'Riders', perm: 'people.view' },
   { id: 'payouts', label: 'Payouts', perm: 'finance.view' },
@@ -95,7 +99,9 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'customers' && <Customers city={s.cityId} />}
         {tab === 'prescriptions' && <Prescriptions city={s.cityId} />}
         {tab === 'orders' && <Orders city={s.cityId} />}
-        {tab === 'verticals' && <Verticals city={s.cityId} />}
+        {tab === 'verticals' && <BusinessTypes city={s.cityId} />}
+        {tab === 'businesses' && <Businesses city={s.cityId} />}
+        {tab === 'bookings' && <Bookings canAct={hasPerm('orders.act')} />}
         {tab === 'stores' && <Stores city={s.cityId} />}
         {tab === 'riders' && <Riders city={s.cityId} />}
         {tab === 'payouts' && <Payouts />}

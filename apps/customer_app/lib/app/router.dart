@@ -15,6 +15,11 @@ import '../features/pharmacy_rx/presentation/rx_status_screen.dart';
 import '../features/pharmacy_rx/presentation/rx_upload_screen.dart';
 import '../features/profile/presentation/register_screen.dart';
 import '../features/help/help_screen.dart';
+import '../features/market/presentation/booking_form_screen.dart';
+import '../features/market/presentation/booking_screen.dart';
+import '../features/market/presentation/business_screen.dart';
+import '../features/market/presentation/module_screen.dart';
+import '../features/market/presentation/search_screen.dart';
 import 'providers.dart';
 
 /// Rebuilds redirects whenever the session changes (login/logout).
@@ -61,6 +66,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/order/:id',
         builder: (_, s) => OrderTrackingScreen(orderId: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1'),
+      ),
+      GoRoute(path: '/search', builder: (_, s) => SearchScreen(initial: s.uri.queryParameters['q'])),
+      GoRoute(
+        path: '/m/:slug',
+        builder: (_, s) => ModuleScreen(slug: s.pathParameters['slug']!, categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? '')),
+      ),
+      GoRoute(path: '/b/:id', builder: (_, s) => BusinessScreen(id: s.pathParameters['id']!, query: s.uri.queryParameters['q'])),
+      GoRoute(
+        path: '/book/:slug',
+        builder: (_, s) => BookingFormScreen(
+          slug: s.pathParameters['slug']!,
+          categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? ''),
+          storeId: s.uri.queryParameters['store'],
+        ),
+      ),
+      GoRoute(
+        path: '/booking/:id',
+        builder: (_, s) => BookingScreen(id: s.pathParameters['id']!, justBooked: s.uri.queryParameters['new'] == '1'),
       ),
       GoRoute(path: '/address', builder: (_, s) => AddressPickerScreen(initial: s.extra as PickedAddress?)),
     ],

@@ -34,11 +34,17 @@ export function rateLimit(o: { name: string; max: number; windowSec: number; mat
 /** Safe defaults for an API that only returns JSON and signed files (what helmet would set). */
 export const securityHeaders: Mw = (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); // panels on other ports show Rx photos
-  // JSON answers never need scripts; signed files (photos, PDFs, voice) are left to the browser's viewer.
-  if (!req.path.startsWith('/v1/files/')) res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (req.path.startsWith('/v1/w/')) {
+    // A business's order page: plain HTML with no scripts, which its own website may show in a frame.
+    res.setHeader('Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'; frame-ancestors *");
+  } else {
+    res.setHeader('X-Frame-Options', 'DENY');
+    // JSON answers never need scripts; signed files (photos, PDFs, voice) are left to the browser's viewer.
+    if (!req.path.startsWith('/v1/files/')) res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  }
   if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   next();
 };

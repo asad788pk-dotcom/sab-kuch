@@ -29,7 +29,7 @@ export function RxWorkbench() {
   useEffect(() => {
     const s = getSession();
     if (!s && !DEMO) { window.location.href = './login/'; return; }
-    requireApprovedStore().then((ok) => {
+    requireApprovedStore(['rx']).then((ok) => {
       if (!ok) return;
       setS(s);
       setReady(true);

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import { getMe, type Me, type MyStore } from '@/lib/me';
+import { getMe, homeFor, type Me, type MyStore } from '@/lib/me';
 import { getSession, setSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 
@@ -90,7 +90,8 @@ export default function RegisterPage() {
   function openPanel() {
     const s = getSession()!;
     if (store) setSession({ ...s, storeId: store.id });
-    window.location.href = '/prescriptions/';
+    if (store?.vertical_kind) localStorage.setItem('sab_vendor_kind', store.vertical_kind);
+    window.location.href = homeFor(store?.vertical_kind ?? 'rx');
   }
 
   const status = store?.kyc_status;
@@ -128,7 +129,7 @@ export default function RegisterPage() {
             )}
             {status === 'approved' && (
               <>
-                <p className="mt-4 rounded-xl bg-okbg p-3 text-ok">✅ Mubarak! Aap ki pharmacy manzoor ho gayi.</p>
+                <p className="mt-4 rounded-xl bg-okbg p-3 text-ok">✅ Mubarak! {store.vertical_kind && store.vertical_kind !== 'rx' ? 'Aap ka karobar manzoor ho gaya.' : 'Aap ki pharmacy manzoor ho gayi.'}</p>
                 <button className="mt-3 h-11 rounded-xl bg-brand px-5 font-bold text-white" onClick={openPanel}>Panel kholein</button>
               </>
             )}
@@ -137,7 +138,12 @@ export default function RegisterPage() {
 
         {formVisible && (
           <form onSubmit={submit} className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
-            <p className="text-black/70">Form bharein. Admin check kar ke manzoor karega, phir qareeb ke nuskhay aap ko milne lagenge.</p>
+            {!store && (
+              <a href="/register/business/" className="block rounded-xl border-2 border-brand/30 bg-brand/5 p-3 font-semibold text-brand">
+                Pharmacy nahi? Dukaan, wholesale ya service (plumber, electrician, painter …) ke liye yahan register karein →
+              </a>
+            )}
+            <p className="text-black/70">Pharmacy ka form bharein. Admin check kar ke manzoor karega, phir qareeb ke nuskhay aap ko milne lagenge.</p>
             <h2 className="pt-2 font-bold">Store</h2>
             {input('storeName', 'Store ka naam *', { placeholder: 'Al-Shifa Pharmacy' })}
             {input('licenseNo', 'Drug Sale License number *')}

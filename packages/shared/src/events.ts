@@ -58,7 +58,17 @@ export interface ServerToClientEvents {
   'kyc.decision': (p: { kind: 'rider' | 'store'; id: string; status: 'approved' | 'rejected'; note: string | null }) => void; // -> user
   'admin.application': (p: { kind: 'rider' | 'store'; id: string; name: string }) => void; // -> admin:city:{id}
   'admin.escalation': (p: { orderId: string; orderNumber: string; body: string }) => void; // -> admin:city:{id}
+
+  // ---- Service bookings (plumber, electrician, mechanic ...) ----
+  'booking.new': (p: {                          // -> store:{id} (providers of that type nearby)
+    bookingId: string; bookingNumber: string; category: string | null; distanceM: number;
+    preferredDate: string; timeSlot: string; description: string;
+  }) => void;
+  'booking.closed': (p: { bookingId: string; reason: 'taken' | 'cancelled' | 'expired' }) => void; // -> store:{id}
+  'booking.status': (p: { bookingId: string; status: BookingStatus; at: string; note?: string }) => void; // -> user + store
 }
+
+export type BookingStatus = 'requested' | 'accepted' | 'on_the_way' | 'started' | 'completed' | 'cancelled' | 'expired';
 
 export interface ClientToServerEvents {
   'rider.location': (p: { lat: number; lng: number; heading?: number; speed?: number; orderId?: string }) => void;

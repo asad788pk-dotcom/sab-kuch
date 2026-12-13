@@ -39,3 +39,29 @@ export function Table({ head, children }: { head: string[]; children: React.Reac
 }
 
 export const td = 'border-b border-line px-2 py-2.5 align-middle';
+
+/** A centred dialog over the page (closes with its own buttons only, so a half-filled form isn't lost). */
+export function Modal({ title, children, wide }: { title: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/50 p-4">
+      <div className={`my-6 w-full ${wide ? 'max-w-3xl' : 'max-w-md'} rounded-2xl bg-white p-5`}>
+        <h2 className="text-xl font-bold">{title}</h2>
+        <div className="mt-3">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Label + input/select/textarea with an optional hint under it. */
+export function Field({ label, hint, children, className = '' }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="block text-[15px] font-semibold">{label}</span>
+      <span className="mt-1 block">{children}</span>
+      {hint && <span className="mt-1 block text-sm text-black/50">{hint}</span>}
+    </label>
+  );
+}
+export const inputCls = 'h-11 w-full rounded-xl border border-line bg-white px-3';
+export const btn = 'h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-40';
+export const btnMain = 'h-11 rounded-xl bg-plum px-4 font-bold text-white disabled:opacity-40';

@@ -21,7 +21,7 @@ export function OrdersBoard() {
   useEffect(() => {
     const s = getSession();
     if (!s) { window.location.href = '/login/'; return; }
-    requireApprovedStore().then((ok) => ok && setS(s));
+    requireApprovedStore(['rx', 'shop']).then((ok) => ok && setS(s));
   }, []);
 
   const load = useCallback(async () => {

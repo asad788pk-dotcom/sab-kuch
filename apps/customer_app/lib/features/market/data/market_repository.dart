@@ -1,0 +1,197 @@
+import 'package:flutter_core/flutter_core.dart';
+
+import 'market.dart';
+
+abstract class MarketRepository {
+  Future<List<BizType>> types();
+  Future<SearchResult> search(String q, {double? lat, double? lng});
+  Future<List<Business>> nearby(String type, {int? categoryId, required double lat, required double lng});
+  Future<Business> business(String id);
+  Future<List<Product>> products(String storeId);
+  Future<Cart> cart(String storeId);
+  Future<void> setQty(String storeId, String variantId, int qty);
+  Future<String> checkout(String storeId, {required String address, required double lat, required double lng, String? note});
+  Future<Booking> book({
+    required String typeSlug, int? categoryId, String? storeId, required String address, required double lat, required double lng,
+    required String date, required String slot, required String description,
+  });
+  Future<List<Booking>> myBookings();
+  Future<Booking> booking(String id);
+  Future<void> cancelBooking(String id, {String? reason});
+}
+
+class ApiMarketRepository implements MarketRepository {
+  ApiMarketRepository(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<List<BizType>> types() async {
+    final r = await _api.dio.get('/business-types', queryParameters: {'cityId': 1});
+    return [for (final t in r.data as List) BizType.fromJson(t as Map)];
+  }
+
+  @override
+  Future<SearchResult> search(String q, {double? lat, double? lng}) async {
+    final r = await _api.dio.get('/search', queryParameters: {'q': q, 'cityId': 1, if (lat != null) 'lat': lat, if (lng != null) 'lng': lng});
+    return SearchResult.fromJson(r.data as Map);
+  }
+
+  @override
+  Future<List<Business>> nearby(String type, {int? categoryId, required double lat, required double lng}) async {
+    final r = await _api.dio.get('/businesses/nearby',
+        queryParameters: {'type': type, if (categoryId != null) 'categoryId': categoryId, 'lat': lat, 'lng': lng});
+    return [for (final b in r.data as List) Business.fromJson(b as Map)];
+  }
+
+  @override
+  Future<Business> business(String id) async => Business.fromJson((await _api.dio.get('/businesses/$id')).data as Map);
+
+  @override
+  Future<List<Product>> products(String storeId) async {
+    final r = await _api.dio.get('/stores/$storeId/products', queryParameters: {'page': 1});
+    final out = [for (final p in r.data as List) Product.fromJson(p as Map)];
+    // A big shop: read a few more pages (30 a page).
+    for (var page = 2; page <= 6 && out.length == (page - 1) * 30; page++) {
+      final more = await _api.dio.get('/stores/$storeId/products', queryParameters: {'page': page});
+      out.addAll([for (final p in more.data as List) Product.fromJson(p as Map)]);
+    }
+    return out;
+  }
+
+  @override
+  Future<Cart> cart(String storeId) async => Cart.fromJson((await _api.dio.get('/carts/$storeId')).data as Map);
+
+  @override
+  Future<void> setQty(String storeId, String variantId, int qty) =>
+      _api.dio.put('/carts/$storeId/items', data: {'variantId': variantId, 'quantity': qty});
+
+  @override
+  Future<String> checkout(String storeId, {required String address, required double lat, required double lng, String? note}) async {
+    final r = await _api.dio.post('/orders/checkout', data: {
+      'storeId': storeId, 'addressText': address, 'lat': lat, 'lng': lng, 'paymentMethod': 'COD', if (note != null && note.isNotEmpty) 'note': note,
+    });
+    return '${(r.data as Map)['id']}';
+  }
+
+  @override
+  Future<Booking> book({
+    required String typeSlug, int? categoryId, String? storeId, required String address, required double lat, required double lng,
+    required String date, required String slot, required String description,
+  }) async {
+    final r = await _api.dio.post('/bookings', data: {
+      'typeSlug': typeSlug, if (categoryId != null) 'categoryId': categoryId, if (storeId != null) 'storeId': storeId,
+      'addressText': address, 'lat': lat, 'lng': lng, 'preferredDate': date, 'timeSlot': slot, 'description': description,
+    });
+    return Booking.fromJson(r.data as Map);
+  }
+
+  @override
+  Future<List<Booking>> myBookings() async => [for (final b in (await _api.dio.get('/bookings/mine')).data as List) Booking.fromJson(b as Map)];
+
+  @override
+  Future<Booking> booking(String id) async => Booking.fromJson((await _api.dio.get('/bookings/$id')).data as Map);
+
+  @override
+  Future<void> cancelBooking(String id, {String? reason}) => _api.dio.post('/bookings/$id/cancel', data: {if (reason != null) 'reason': reason});
+}
+
+/// DEMO builds: sample types, shops and a plumber, no server.
+class FakeMarketRepository implements MarketRepository {
+  static const _types = [
+    BizType(id: 2, slug: 'grocery', name: 'Grocery', nameUr: 'گروسری', kind: BizKind.shop, tagline: 'Ghar ka saman, ghar par', icon: 'grocery', color: '#43A047', live: true,
+        categories: [BizCategory(id: 1, name: 'Atta, chawal, daal'), BizCategory(id: 2, name: 'Doodh, dahi')]),
+    BizType(id: 3, slug: 'cosmetics', name: 'Cosmetics', nameUr: 'کاسمیٹکس', kind: BizKind.shop, tagline: 'Makeup aur skin care', icon: 'cosmetics', color: '#D81B60', live: true),
+    BizType(id: 4, slug: 'fresh-produce', name: 'Fresh Produce', nameUr: 'تازہ سبزی', kind: BizKind.shop, tagline: 'Mandi se taza', icon: 'fresh', color: '#7CB342', live: true),
+    BizType(id: 5, slug: 'home-services', name: 'Home Services', nameUr: 'گھر کی سروسز', kind: BizKind.service, tagline: 'Plumber, electrician, painter ghar par',
+        icon: 'home_repair', color: '#1E88E5', providerLabel: 'Mistri', visitFee: 300, live: true,
+        categories: [BizCategory(id: 19, name: 'Plumber', nameUr: 'پلمبر', icon: 'plumbing'), BizCategory(id: 18, name: 'Electrician', nameUr: 'الیکٹریشن', icon: 'electric')]),
+    BizType(id: 7, slug: 'wholesale', name: 'Wholesale', nameUr: 'ہول سیل', kind: BizKind.shop, tagline: 'Plastic, packing, bulk saman', icon: 'warehouse', color: '#6D4C41'),
+  ];
+  static const _shop = Business(id: 'demo-shop', name: 'Usman Karyana', address: 'Gulgasht, Multan', distanceM: 900, typeSlug: 'grocery', typeName: 'Grocery');
+  static const _plumber = Business(id: 'demo-plumber', name: 'Akram Plumbing Services', address: 'Gulgasht, Multan', distanceM: 960, visitFee: 300,
+      kind: BizKind.service, typeSlug: 'home-services', typeName: 'Home Services', categoryNames: ['Plumber']);
+  final Map<String, int> _cart = {};
+  final List<Booking> _bookings = [];
+  static const _products = [
+    Product(id: 'p1', name: 'Basmati Chawal', categoryId: 1, variants: [Variant(id: 'v1', label: '1 kg', price: 380), Variant(id: 'v2', label: '5 kg', price: 1850)]),
+    Product(id: 'p2', name: 'Doodh (Olpers)', categoryId: 2, variants: [Variant(id: 'v3', label: '1 litre', price: 290)]),
+  ];
+
+  Future<void> _wait() => Future<void>.delayed(const Duration(milliseconds: 250));
+
+  @override
+  Future<List<BizType>> types() async {
+    await _wait();
+    return _types;
+  }
+  @override
+  Future<SearchResult> search(String q, {double? lat, double? lng}) async {
+    await _wait();
+    final w = q.toLowerCase();
+    return SearchResult(
+      types: _types.where((t) => t.name.toLowerCase().contains(w)).toList(),
+      businesses: [_shop, _plumber].where((b) => b.name.toLowerCase().contains(w) || b.categoryNames.any((c) => c.toLowerCase().contains(w))).toList(),
+      products: [for (final p in _products) if (p.name.toLowerCase().contains(w)) Product(id: p.id, name: p.name, storeId: 'demo-shop', storeName: 'Usman Karyana', price: p.variants.first.price)],
+    );
+  }
+
+  @override
+  Future<List<Business>> nearby(String type, {int? categoryId, required double lat, required double lng}) async {
+    await _wait();
+    return type == 'home-services' ? [_plumber] : [_shop];
+  }
+  @override
+  Future<Business> business(String id) async {
+    await _wait();
+    return id == 'demo-plumber' ? _plumber : _shop;
+  }
+  @override
+  Future<List<Product>> products(String storeId) async {
+    await _wait();
+    return _products;
+  }
+  @override
+  Future<Cart> cart(String storeId) async {
+    final lines = <CartLine>[];
+    for (final p in _products) {
+      for (final v in p.variants) {
+        final q = _cart[v.id] ?? 0;
+        if (q > 0) lines.add(CartLine(variantId: v.id, name: p.name, label: v.label, qty: q, unitPrice: v.price));
+      }
+    }
+    return Cart(lines: lines, subtotal: lines.fold<num>(0, (s, l) => s + l.qty * l.unitPrice));
+  }
+
+  @override
+  Future<void> setQty(String storeId, String variantId, int qty) async => qty <= 0 ? _cart.remove(variantId) : _cart[variantId] = qty;
+  @override
+  Future<String> checkout(String storeId, {required String address, required double lat, required double lng, String? note}) async {
+    _cart.clear();
+    return 'o1';
+  }
+
+  @override
+  Future<Booking> book({
+    required String typeSlug, int? categoryId, String? storeId, required String address, required double lat, required double lng,
+    required String date, required String slot, required String description,
+  }) async {
+    await _wait();
+    final b = Booking(id: 'b${_bookings.length + 1}', number: 'SRV-MUL-DEMO-${_bookings.length + 1}', status: BookingStatus.requested,
+        typeName: 'Home Services', category: 'Plumber', date: date, slot: slot, description: description, address: address, visitFee: 300, code: '4821',
+        createdAt: DateTime.now());
+    _bookings.insert(0, b);
+    return b;
+  }
+
+  @override
+  Future<List<Booking>> myBookings() async => List.of(_bookings);
+  @override
+  Future<Booking> booking(String id) async => _bookings.firstWhere((b) => b.id == id);
+  @override
+  Future<void> cancelBooking(String id, {String? reason}) async {
+    final i = _bookings.indexWhere((b) => b.id == id);
+    final b = _bookings[i];
+    _bookings[i] = Booking(id: b.id, number: b.number, status: BookingStatus.cancelled, typeName: b.typeName, category: b.category, date: b.date,
+        slot: b.slot, description: b.description, address: b.address, visitFee: b.visitFee);
+  }
+}
