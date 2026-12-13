@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAB KUCH: دوائیں گھر پر</title>
+<meta name="description" content="ملتان میں دوائیں گھر پر۔ نسخے کی تصویر بھیجیں، فارمیسی دیکھ کر قیمت بتائے گی، ادائیگی ڈیلیوری پر۔">
+<style>
+  :root { --g: #0f766e; --bg: #f6f7f8; --line: #e3e6ea; --muted: #5b6470; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.9 "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  header { background: var(--g); color: #fff; padding: 26px 16px 22px; text-align: center; }
+  header h1 { margin: 0; font-size: 34px; letter-spacing: 1px; }
+  header p { margin: 6px 0 0; font-size: 20px; }
+  main { max-width: 720px; margin: 0 auto; padding: 12px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
+  h2 { margin: 0 0 8px; font-size: 21px; color: var(--g); }
+  .btn { display: block; text-align: center; background: var(--g); color: #fff; text-decoration: none; border-radius: 12px; padding: 12px 16px; margin: 8px 0; font-size: 19px; }
+  .btn.light { background: #e6f2f1; color: var(--g); }
+  .steps { list-style: none; padding: 0; margin: 0; }
+  .steps li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .steps li:last-child { border-bottom: 0; }
+  .n { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--g); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; font-family: Tahoma, sans-serif; }
+  .note { color: var(--muted); font-size: 15px; }
+  .test { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SAB KUCH</h1>
+  <p>ملتان میں دوائیں، گھر کے دروازے پر</p>
+</header>
+<main>
+
+<section class="test" id="testNote" hidden>
+  ابھی یہ ٹیسٹ چل رہا ہے۔ آرڈر اصل میں نہیں پہنچتے اور کوئی پیسہ نہیں لگتا۔
+</section>
+
+<section>
+  <h2>آرڈر کیسے دیں</h2>
+  <ol class="steps">
+    <li><span class="n">1</span><span>ایپ کھولیں اور اپنا موبائل نمبر لکھیں۔</span></li>
+    <li><span class="n">2</span><span>نسخے کی تصویر بھیجیں، دواؤں کے نام لکھ دیں، یا دوا کے ڈبے کی تصویر لیں۔</span></li>
+    <li><span class="n">3</span><span>قریبی فارمیسی کا فارماسسٹ ہر دوا دیکھ کر قیمت بتائے گا۔</span></li>
+    <li><span class="n">4</span><span>قیمت ٹھیک لگے تو آرڈر پکا کریں۔ رائیڈر دوا لے کر آپ کے گھر آئے گا۔</span></li>
+    <li><span class="n">5</span><span>پیسے دوا ملنے پر نقد دیں (کیش آن ڈیلیوری)۔</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>ایپ لیں</h2>
+  <a class="btn" href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>Android فون کے لیے ایپ ڈاؤن لوڈ کریں</a>
+  <p class="note">فون پوچھے کہ اس ایپ کو انسٹال کرنے کی اجازت دیں؟ تو اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔</p>
+  <div id="iphone" hidden>
+    <a class="btn light" href="/customer/">iPhone کے لیے ایپ کھولیں</a>
+    <p class="note">iPhone پر یہ بٹن Safari میں کھولیں، پھر نیچے شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔</p>
+  </div>
+</section>
+
+<section>
+  <h2>کیوں SAB KUCH</h2>
+  <ul>
+    <li>ہر دوا رجسٹرڈ فارمیسی کا فارماسسٹ خود دیکھ کر دیتا ہے۔</li>
+    <li>قیمت پہلے پتا چل جاتی ہے، پھر آپ فیصلہ کرتے ہیں۔</li>
+    <li>آرڈر کہاں پہنچا، ایپ میں ہر لمحہ نظر آتا ہے۔</li>
+    <li>رائیڈر کو دوا دیتے وقت ایپ والا کوڈ بتائیں، تاکہ دوا صحیح ہاتھوں میں جائے۔</li>
+  </ul>
+</section>
+
+<section id="rider">
+  <h2>فارمیسی یا رائیڈر ہیں؟</h2>
+  <p>فارمیسی والے اپنی دکان SAB KUCH پر لانے کے لیے، اور موٹر سائیکل والے رائیڈر بننے کے لیے ہم سے رابطہ کریں۔</p>
+  <a class="btn light" href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر کی ایپ (Android)</a>
+</section>
+
+</main>
+<footer>SAB KUCH، ملتان</footer>
+<script>
+  fetch('/links.json', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (l) {
+      if (!l) return;
+      if (l.code) document.getElementById('testNote').hidden = false;
+      if (l.web) document.getElementById('iphone').hidden = false;
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>

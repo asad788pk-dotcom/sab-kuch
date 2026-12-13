@@ -1,7 +1,11 @@
 import type { PoolClient } from 'pg';
+import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A platform rider's earning from a delivery fee (RIDER_FEE_SHARE_PCT, default 80%). */
+export const riderShare = (deliveryFee: number) => round2((deliveryFee * env.RIDER_FEE_SHARE_PCT) / 100);
 
 /** Commission precedence: store override -> city+vertical -> vertical default. */
 export async function resolveCommissionRate(db: DatabaseService, storeId: string, c?: PoolClient): Promise<number> {
@@ -28,7 +32,7 @@ export async function quoteDelivery(
      WHERE s.id = $1`, [storeId, lng, lat], c);
   const km = r.distance_m / 1000;
   const fee = mode === 'self_pickup' ? 0 : round2(Number(r.base) + Math.max(0, km - 2) * Number(r.per_km));
-  // Platform rider keeps 80% of the delivery fee; store riders are paid by the store.
-  const riderFee = mode === 'platform_rider' ? round2(fee * 0.8) : 0;
+  // A platform rider keeps RIDER_FEE_SHARE_PCT of the delivery fee (80% unless set); store riders are paid by the store.
+  const riderFee = mode === 'platform_rider' ? riderShare(fee) : 0;
   return { distanceM: r.distance_m as number, zoneId: r.zone_id as number | null, deliveryFee: fee, riderFee };
 }

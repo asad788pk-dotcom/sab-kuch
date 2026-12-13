@@ -33,11 +33,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           final typed = _server.text.trim();
           if (typed.isEmpty)
             throw Exception(
-                'Pehle "Server ka address" likhein: computer par WIFI-START.bat ki window mein bade harfon mein likha hai.');
+                'Pehle "Server ka address" likhein: jo aap ko test ke liye bheja gaya (ghar ke Wi-Fi par: WIFI-START.bat ki window mein).');
           if (!await serverReachable(normaliseServer(typed))) {
             throw Exception(
-                '"$typed" par server nahi mila. Computer par WIFI-START.bat chal raha ho, phone usi Wi-Fi par ho, '
-                'aur address wohi likhein jo computer ki window mein hai.');
+                '"$typed" par server nahi mila. Address dobara check karein (jo aap ko bheja gaya). '
+                'Server band ho sakta hai: test chalane wale se poochein.');
           }
           await ref.read(sessionProvider.notifier).saveServer(typed);
           ref.invalidate(apiClientProvider);
@@ -117,9 +117,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           keyboardType: TextInputType.url,
                           decoration: const InputDecoration(
                               labelText: 'Server ka address',
-                              hintText: 'jaise 192.168.1.7',
+                              hintText: 'jaise abc.trycloudflare.com',
                               helperText:
-                                  'Computer ki WIFI-START window mein likha hai'),
+                                  'Jo address aap ko bheja gaya'),
                         ),
                         const SizedBox(height: 12),
                       ],

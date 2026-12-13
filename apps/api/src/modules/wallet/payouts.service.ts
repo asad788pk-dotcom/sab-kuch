@@ -24,13 +24,16 @@ export class PayoutsService {
               COALESCE(SUM(o.commission_amount) FILTER (WHERE o.store_id = w.owner_id), 0),
               COALESCE(SUM(o.total_amount) FILTER (WHERE o.store_id = w.owner_id AND o.payment_method = 'COD'
                                                    AND o.delivery_mode <> 'platform_rider'), 0),
-              w.balance                                     -- net = what we owe them right now
+              w.balance - pend.amount                       -- net = what we owe them now, minus sheets not yet paid
        FROM wallets w CROSS JOIN period p
+       -- An earlier week's sheet that is still open already covers part of the balance: never pay that part twice.
+       CROSS JOIN LATERAL (SELECT COALESCE(SUM(p2.net_amount), 0) AS amount FROM payouts p2
+                           WHERE p2.wallet_id = w.id AND p2.status IN ('draft', 'approved', 'processing')) pend
        LEFT JOIN payout_accounts pa ON pa.wallet_id = w.id AND pa.is_default
        LEFT JOIN orders o ON o.store_id = w.owner_id AND o.status = 'delivered'
             AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN p.ps AND p.pe
-       WHERE w.owner_type IN ('store', 'rider') AND w.balance > 0
-       GROUP BY w.id, pa.id, p.ps, p.pe
+       WHERE w.owner_type IN ('store', 'rider') AND w.balance - pend.amount > 0
+       GROUP BY w.id, pa.id, p.ps, p.pe, pend.amount
        ON CONFLICT (wallet_id, period_start, period_end) DO NOTHING
        RETURNING period_start`);
     const ps = await this.db.one(

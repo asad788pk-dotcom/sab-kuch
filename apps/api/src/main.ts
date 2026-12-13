@@ -37,6 +37,11 @@ async function bootstrap() {
     name: 'staff_login', max: env.STAFF_LOGIN_PER_IP_10MIN, windowSec: 600,
     match: (r) => r.method === 'POST' && /^\/v1\/staff\/(login|setup)/.test(r.path),
   }));
+  // Tester problem reports need no login, so keep each network address to a few per hour.
+  app.use(rateLimit({
+    name: 'feedback', max: 30, windowSec: 3600,
+    match: (r) => r.method === 'POST' && r.path === '/v1/feedback',
+  }));
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();

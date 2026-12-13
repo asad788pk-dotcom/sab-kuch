@@ -38,10 +38,25 @@ jobs:
           name: ${{ matrix.app }}-phone-test
           path: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/SAB-KUCH-${{ matrix.app }}-phone-test.apk
           retention-days: 30
+  # The same two apps as web apps (iPhone: Safari > Add to Home Screen), served at /customer/ and /rider/ by the
+  # home Wi-Fi test (WIFI-START.bat) and by the rented server (deploy/server).
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash scripts/local-test/build-web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-builds
+          path: local-test/web
+          retention-days: 30
   # Put both APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
   # computer and WIFI-START.bat serves them to phones on the home Wi-Fi (http://<computer>:8090).
   publish:
-    needs: build
+    needs: [build, web]
     if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     permissions:
@@ -61,8 +76,10 @@ jobs:
             mkdir -p local-test/apk
             cp dl/*/SAB-KUCH-*.apk local-test/apk/
             git add local-test/apk/*.apk
+            rm -rf local-test/web && cp -r dl/web-builds local-test/web
+            git add -A local-test/web
             git diff --cached --quiet && exit 0
-            git commit -q -m "Phone test APKs for WIFI-START.bat (built from ${GITHUB_SHA::7})"
+            git commit -q -m "Phone test APKs and web apps (built from ${GITHUB_SHA::7})"
             git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i * 10))
           done

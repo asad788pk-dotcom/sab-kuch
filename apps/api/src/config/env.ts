@@ -37,6 +37,21 @@ const Env = z.object({
   /** Local testing only: keep recent codes in memory and show them at /v1/dev/otp. Never set on a live server. */
   DEV_OTP_INBOX: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   SMS_PROVIDER: z.string().default('console'),
+  /**
+   * Online test server only (local-test/ONLINE-TEST.bat): the numbers in TEST_PHONES log in with this fixed
+   * 6-digit code, no SMS. Testers anywhere can then use the test accounts. Empty = off (live servers).
+   */
+  TEST_LOGIN_CODE: z.string().default('').transform((v) => v.trim()),
+  /**
+   * Which numbers take TEST_LOGIN_CODE: comma-separated, 03xxxxxxxxx, and an entry ending in * covers every number
+   * that starts with it (0300000* = 03000000000 to 03000009999, for testers who sign up as new users).
+   * The admin panel's first-time setup never takes the test code: staff always need a real code.
+   */
+  TEST_PHONES: z.string().default('03001111111,03002222222,03003333333,03004444444,03006666666,03007777777,0300000*'),
+  /** Online test server only: when no rider is near enough, offer the order to the nearest online rider anywhere. */
+  TEST_RIDER_ANY_DISTANCE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Share of the delivery fee a platform rider earns, in % (the rest is the platform's). Applies to new orders. */
+  RIDER_FEE_SHARE_PCT: z.coerce.number().min(0).max(100).default(80),
   // ---- Timers (shown as live countdowns in the apps and panels) ----
   /** Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. */
   RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(180),
@@ -104,7 +119,19 @@ export function checkSecrets(e: AppEnv): string[] {
   if (e.DEV_OTP_INBOX && /^https:\/\//.test(e.PUBLIC_API_URL) && !/localhost|127\.0\.0\.1/.test(e.PUBLIC_API_URL)) {
     problems.push('DEV_OTP_INBOX=true on a public server would show every login code. Remove it.');
   }
+  if (e.TEST_LOGIN_CODE && !/^\d{6}$/.test(e.TEST_LOGIN_CODE)) problems.push('TEST_LOGIN_CODE must be exactly 6 digits (or empty).');
   return problems;
+}
+
+/**
+ * Test-number check for TEST_LOGIN_CODE. Takes a normalised +923xxxxxxxxx number.
+ * Off (always false) when TEST_LOGIN_CODE is empty.
+ */
+export function isTestPhone(phone: string, e: Pick<AppEnv, 'TEST_LOGIN_CODE' | 'TEST_PHONES'> = env): boolean {
+  if (!e.TEST_LOGIN_CODE) return false;
+  const local = phone.replace(/^\+92/, '0');
+  return e.TEST_PHONES.split(',').map((x) => x.trim().replace(/[\s-]/g, '')).filter(Boolean)
+    .some((t) => (t.endsWith('*') ? local.startsWith(t.slice(0, -1)) : local === t));
 }
 
 export const env: AppEnv = Env.parse(process.env);
@@ -116,4 +143,8 @@ if (secretProblems.length) {
   console.error(`\n[SECURITY] API will not start:\n - ${secretProblems.join('\n - ')}\n` +
     `Make random values with: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"\n`);
   process.exit(1);
+}
+if (env.TEST_LOGIN_CODE) {
+  // eslint-disable-next-line no-console
+  console.warn(`[TEST SERVER] Test numbers (${env.TEST_PHONES}) log in with a fixed code. Never use this on the real (public) service.`);
 }

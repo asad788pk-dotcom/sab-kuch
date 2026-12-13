@@ -1,0 +1,104 @@
+@echo off
+setlocal
+rem  ONLINE-TEST.bat = SAB KUCH ko internet par test server bana deta hai (muft, Cloudflare ke raaste).
+rem  Testers kahin se bhi (doosre shehar se bhi) apps aur panels chala sakte hain, jab tak yeh computer
+rem  aur Docker Desktop on hain. Ghar wala test (START.bat / WIFI-START.bat) alag rehta hai, us ka data alag.
+title SAB KUCH - online test server
+cd /d "%~dp0.."
+echo.
+echo  ===== SAB KUCH: internet par test server =====
+echo.
+rem  "auto" = started by itself when the test-server computer turns on (TEST-SERVER-PC.bat): wait for Docker.
+if /i "%~1"=="auto" (
+  echo  Computer abhi on hua hai. Docker Desktop ke chalne ka intezar ^(10 minute tak^)...
+  set /a dw=0
+  goto dockerwait
+)
+goto dockercheck
+:dockerwait
+docker info >nul 2>&1
+if not errorlevel 1 goto dockercheck
+set /a dw+=1
+if %dw% geq 60 goto dockercheck
+timeout /t 10 /nobreak >nul
+goto dockerwait
+:dockercheck
+docker info >nul 2>&1
+if errorlevel 1 (
+  echo  Docker Desktop band hai. Pehle Start menu se "Docker Desktop" kholein,
+  echo  jab neeche "Engine running" likha aa jaye to yeh file dobara chalayein.
+  echo.
+  pause
+  exit /b 1
+)
+if not exist ".env" (
+  copy "local-test\env-template.txt" ".env" >nul
+  echo  Pehli baar: Notepad mein .env file khul rahi hai.
+  echo  GEMINI_API_KEY= ke baad apni key paste karein, ADMIN_PHONE= ke baad apna number,
+  echo  phir Save karke Notepad band karein.
+  notepad ".env"
+)
+if not exist "local-test\online\runtime\secrets.env" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0online-secrets.ps1" -Path "%~dp0online\runtime\secrets.env"
+  if errorlevel 1 goto failed
+)
+set ONL=docker compose -p sabkuch-online --env-file .env --env-file local-test\online\runtime\secrets.env -f docker-compose.yml -f local-test\docker-compose.online.yml
+
+echo  Server aur panels tayyar ho rahe hain. Pehli baar 10 se 20 minute lag sakte hain...
+echo.
+for %%S in (api pharmacy admin) do (
+  call :build %%S
+  if errorlevel 1 goto failed
+)
+%ONL% --profile full up -d
+if errorlevel 1 goto failed
+
+echo.
+echo  Server ke jagne ka intezar...
+set /a tries=0
+:wait
+set /a tries+=1
+curl -s -f http://localhost:8101/v1/health >nul 2>&1
+if not errorlevel 1 goto ready
+if %tries% geq 60 (
+  echo  Server 5 minute mein nahi jaga. Is command ka screenshot bhejein:
+  echo  %ONL% logs api
+  pause
+  exit /b 1
+)
+timeout /t 5 /nobreak >nul
+goto wait
+
+:ready
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0online-links.ps1" -Root "%CD%"
+if errorlevel 1 goto failed
+echo.
+echo  Apne (owner / staff) login codes ki window khul rahi hai: usay khula rakhein.
+echo  (Testers ke test numbers ko code ki zaroorat nahi: woh start page par likha hai.)
+start "" "%~dp0ONLINE-CODES.bat"
+for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /b /c:"Testers ka page" "local-test\online\runtime\LINKS.txt"`) do set MAINLINK=%%B
+if defined MAINLINK start "" %MAINLINK%
+echo.
+echo  Band karna ho: ONLINE-STOP.bat  (data mehfooz rehta hai)
+echo.
+pause
+exit /b 0
+
+:build
+set /a n=0
+:build_again
+set /a n+=1
+echo  [%1] tayyar ho raha hai (koshish %n% / 3)...
+%ONL% --profile full build %1
+if not errorlevel 1 exit /b 0
+if %n% geq 3 exit /b 1
+echo  [%1] internet ka masla lagta hai, 20 second baad dobara koshish...
+timeout /t 20 /nobreak >nul
+goto build_again
+
+:failed
+echo.
+echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
+echo  (Aksar internet ki wajah se hota hai: ONLINE-TEST.bat dobara chalayein, jo ban chuka hai woh dobara nahi banega.)
+pause
+exit /b 1

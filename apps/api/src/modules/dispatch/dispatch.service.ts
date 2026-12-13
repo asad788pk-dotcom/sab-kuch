@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { ConflictException, forwardRef, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
@@ -65,7 +66,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
     const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
     let rider: { rider_id: string; distance_m: number } | null = null;
-    for (const radius of RADIUS_STEPS_M) {
+    // Online test server: testers' rider phones may be in another city, so as a last step look anywhere.
+    const steps = env.TEST_RIDER_ANY_DISTANCE ? [...RADIUS_STEPS_M, 3_000_000] : RADIUS_STEPS_M;
+    for (const radius of steps) {
       rider = await this.db.one(
         `SELECT n.rider_id, n.distance_m FROM riders_near($1, $2, $3, $4, 10) n
          WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id

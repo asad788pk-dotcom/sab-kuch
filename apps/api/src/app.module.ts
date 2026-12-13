@@ -16,6 +16,7 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { CartController } from './modules/cart/cart.controller';
 import { HealthController } from './modules/health/health.controller';
+import { FeedbackController } from './modules/feedback/feedback.controller';
 import { CatalogController } from './modules/catalog/catalog.controller';
 import { DispatchProcessor, DispatchService } from './modules/dispatch/dispatch.service';
 import { OrdersController } from './modules/orders/orders.controller';
@@ -56,7 +57,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
     OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
-    RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController,
+    RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -1,0 +1,64 @@
+# SAB KUCH server: free automatic https for the three addresses (Let's Encrypt), and the routes behind them.
+(server) {
+	encode gzip
+	# The API and its live updates sit behind every address, so each page calls its own address.
+	handle /v1/* {
+		reverse_proxy api:4000
+	}
+	handle /socket.io/* {
+		reverse_proxy api:4000
+	}
+}
+
+{$SITE_DOMAIN} {
+	import server
+	header -Server
+	# Android apps
+	handle_path /apk/* {
+		root * /srv/apk
+		header Cache-Control "no-cache, must-revalidate"
+		file_server
+	}
+	# Web apps (iPhone: open in Safari > Share > Add to Home Screen)
+	redir /customer /customer/
+	handle_path /customer/* {
+		root * /srv/web/customer
+		header Cache-Control "no-cache, must-revalidate"
+		try_files {path} /index.html
+		file_server
+	}
+	redir /rider /rider/
+	handle_path /rider/* {
+		root * /srv/web/rider
+		header Cache-Control "no-cache, must-revalidate"
+		try_files {path} /index.html
+		file_server
+	}
+	# Written by setup.sh: addresses and the test login code for the start page.
+	handle /links.json {
+		root * /srv/runtime
+		header Cache-Control "no-store"
+		file_server
+	}
+	# Start page for testers and new users
+	handle {
+		root * /srv/start
+		header Cache-Control "no-cache, must-revalidate"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+pharmacy.{$SITE_DOMAIN} {
+	import server
+	handle {
+		reverse_proxy pharmacy:3000
+	}
+}
+
+admin.{$SITE_DOMAIN} {
+	import server
+	handle {
+		reverse_proxy admin:3000
+	}
+}

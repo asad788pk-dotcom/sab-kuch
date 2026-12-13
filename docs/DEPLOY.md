@@ -42,6 +42,8 @@ https://railway.com/pricing before deciding.
 | `PUBLIC_API_URL` | leave empty on Railway (uses its domain); elsewhere `https://<api-domain>` |
 | `OTP_RESEND_COOLDOWN_SEC` / `OTP_MAX_PER_PHONE_HOUR` / `OTP_MAX_PER_PHONE_DAY` / `OTP_MAX_PER_IP_HOUR` | leave unset for the live defaults 60 s / 5 / 15 / 100 (see below) |
 | `DEV_OTP_INBOX` | **never set on a live server** (local testing only: shows login codes at `/v1/auth/dev/otp`) |
+| `TEST_LOGIN_CODE` / `TEST_PHONES` / `TEST_RIDER_ANY_DISTANCE` | **leave unset on the real service.** Test servers only: the numbers in `TEST_PHONES` log in with the fixed 6-digit `TEST_LOGIN_CODE` (no SMS), and with `TEST_RIDER_ANY_DISTANCE=true` an order goes to the nearest online rider anywhere when nobody is within 8 km. Staff first-time setup never takes the test code. `/v1/health` shows `testServer: true` while it is on |
+| `RIDER_FEE_SHARE_PCT` | share of the delivery fee the platform rider earns, 0 to 100 (default 80). Used for new orders only; the rest stays with the platform |
 | `CORS_ORIGINS` | the two panel URLs, comma-separated (empty = any website may call the API; a warning is logged) |
 | `TRUST_PROXY` | leave unset on Railway (1 automatically). Elsewhere: number of proxies in front of the API, 0 if none |
 | `RATE_LIMIT_PER_MIN` / `OTP_VERIFY_PER_IP_10MIN` | leave unset: 600 requests per address per minute, 60 login-code checks per address per 10 minutes |
@@ -112,3 +114,23 @@ tampering, file uploads and headers. Run it after big changes, with the local ki
     OWNER_PHONE=03001234567 node scripts/security/pentest.js
 
 A WARN about a forged token is expected locally (the local kit uses a known secret on purpose).
+
+## Test server for outside testers
+
+Before going live, `local-test/ONLINE-TEST.bat` runs the whole system on the owner's Windows computer and reaches it from
+anywhere through free Cloudflare quick tunnels (no account, a new random `https://...trycloudflare.com` address on each start;
+see `local-test/ONLINE-PARHEIN.txt`). Testers open one start page (`local-test/online/start/`) with the Android apps, the server
+address, the test numbers and code, and a problem form; reports appear in the admin panel under "Tester ki shikayatein".
+For a test server that stays on with a fixed address, use the Railway steps above with the three `TEST_*` variables set,
+`DEMO_DATA=true`, and the panels built with `NEXT_PUBLIC_API_URL=/v1` only if they sit behind the same address as the API.
+
+## Rented server (one Ubuntu VPS, automatic https and updates)
+
+`deploy/server/` runs the whole system on one rented Ubuntu 24.04 VPS (2 cores and 4 GB is enough for the pilot) behind Caddy, which gets free Let's Encrypt certificates on its own. Step-by-step Urdu guide for the owner: `deploy/server/SERVER-PARHEIN.txt`.
+
+- First time: clone the repo to `/opt/sabkuch` with a read-only deploy key, then `bash /opt/sabkuch/deploy/server/setup.sh`. It installs Docker if needed, asks for the address (own domain, or a free `<ip>.sslip.io` address), the owner's mobile number and the Gemini key, writes secrets to `deploy/server/.env.server` (git-ignored, mode 600) and starts everything.
+- Addresses: `SITE_DOMAIN` (start page, `/get.html` customer page, `/poster.html` printable QR posters, `/apk/`, iPhone web apps at `/customer/` and `/rider/`), `pharmacy.SITE_DOMAIN`, `admin.SITE_DOMAIN`. With an own domain, point three A records at the server.
+- Updates: a cron job runs `deploy/server/update.sh` every 5 minutes; when `main` has moved it rebuilds and restarts. APKs and web apps are rebuilt by the "Phone test APKs" workflow and committed, so they arrive the same way.
+- Backups: `deploy/server/backup.sh` nightly at 03:30, `pg_dump` to `/root/sabkuch-backups`, 14 days kept.
+- Login codes while SMS is off: `deploy/server/codes.sh`.
+- The server starts in test mode (`TEST_LOGIN_CODE` set, `DEMO_DATA=true`, `TEST_RIDER_ANY_DISTANCE=true`). Before real customers: SMS provider on, those three off, test data reset, then `update.sh --force`.

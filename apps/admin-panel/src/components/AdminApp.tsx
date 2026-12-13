@@ -11,12 +11,13 @@ import { Riders } from './Riders';
 import { Payouts } from './Payouts';
 import { Zones } from './Zones';
 import { Audit } from './Audit';
+import { Feedback } from './Feedback';
 import { Applications } from './Applications';
 import { Customers } from './Customers';
 import { Registry } from './Registry';
 import { adminApi } from '@/lib/admin';
 
-export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'staff' | 'account';
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account';
 /** Each tab shows only for roles allowed to use it (the API checks every call again). */
 const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'dashboard', label: 'Aaj ka haal', perm: 'dashboard.view' },
@@ -25,12 +26,13 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'customers', label: 'Customers', perm: 'people.view' },
   { id: 'prescriptions', label: 'Nuskhay', perm: 'rx.view' },
   { id: 'orders', label: 'Orders', perm: 'orders.view' },
-  { id: 'verticals', label: 'Khaanay (on/off)', perm: 'settings.manage' },
+  { id: 'verticals', label: 'Khaanay aur commission', perm: 'settings.manage' },
   { id: 'stores', label: 'Stores', perm: 'people.view' },
   { id: 'riders', label: 'Riders', perm: 'people.view' },
   { id: 'payouts', label: 'Payouts', perm: 'finance.view' },
   { id: 'zones', label: 'Zones', perm: 'zones.manage' },
   { id: 'audit', label: 'Audit log', perm: 'audit.view' },
+  { id: 'feedback', label: 'Tester ki shikayatein', perm: 'audit.view' },
   { id: 'staff', label: 'Staff', perm: 'staff.manage' },
   { id: 'account', label: 'Mera account', perm: 'dashboard.view' },
 ];
@@ -99,6 +101,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'payouts' && <Payouts />}
         {tab === 'zones' && <Zones city={s.cityId} />}
         {tab === 'audit' && <Audit />}
+        {tab === 'feedback' && <Feedback />}
         {tab === 'staff' && <Staff />}
         {tab === 'account' && <MyAccount />}
       </main>

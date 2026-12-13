@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from './orders.service';
-import { quoteDelivery, resolveCommissionRate, round2 } from './pricing';
+import { quoteDelivery, resolveCommissionRate, riderShare, round2 } from './pricing';
 
 const SWEEP_EVERY_MS = 20_000;
 
@@ -81,7 +81,7 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
             commission_rate = $8, commission_amount = round(subtotal * $8 / 100, 2), rider_fee = $9, updated_at = NOW()
          WHERE id = $1`,
         [orderId, next.store_id, o.store_id, env.ORDER_HANDOVER_ACCEPT_MIN, mode, d.distanceM, d.zoneId, rate,
-         mode === 'platform_rider' ? round2(fee * 0.8) : 0], c);
+         mode === 'platform_rider' ? riderShare(fee) : 0], c);
       await this.db.query(
         `INSERT INTO order_status_history (order_id, from_status, to_status, actor_user_id, note) VALUES ($1,'placed','placed',$2,$3)`,
         [orderId, actorUserId, `Pharmacy badli (${reason === 'timeout' ? 'waqt khatam' : 'mana kiya'})`], c);

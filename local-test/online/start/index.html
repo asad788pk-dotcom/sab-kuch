@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SAB KUCH ٹیسٹ</title>
+<style>
+  :root { --g: #0f766e; --bg: #f6f7f8; --card: #fff; --line: #e3e6ea; --muted: #5b6470; --warn: #b45309; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.8 "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  header { background: var(--g); color: #fff; padding: 18px 16px; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 4px 0 0; opacity: .9; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+  h2 { margin: 0 0 8px; font-size: 20px; color: var(--g); }
+  .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .btn { display: inline-block; background: var(--g); color: #fff; text-decoration: none; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; cursor: pointer; margin: 4px 0 4px 8px; }
+  .btn.light { background: #e6f2f1; color: var(--g); }
+  .box { background: #f1f5f4; border-radius: 10px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .big { font-size: 22px; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: right; vertical-align: top; }
+  .note { color: var(--muted); font-size: 15px; }
+  .warn { color: var(--warn); }
+  ol, ul { margin: 4px 0; padding-right: 22px; }
+  label { display: block; margin-top: 10px; font-weight: bold; }
+  input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #c9ced5; border-radius: 8px; background: #fff; }
+  textarea { min-height: 90px; }
+  #fbMsg { margin-top: 10px; font-weight: bold; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SAB KUCH: ٹیسٹ کا صفحہ</h1>
+  <p>ملتان کی دوائیں گھر پہنچانے والی ایپ۔ یہ صرف ٹیسٹ ہے، اصل آرڈر نہیں بنتے۔</p>
+</header>
+<main>
+
+<section>
+  <h2>پہلے یہ پڑھ لیں</h2>
+  <ul>
+    <li>یہ ٹیسٹ سرور ہے۔ کوئی دوا اصل میں نہیں آئے گی اور کوئی پیسہ نہیں لگے گا۔</li>
+    <li class="warn">اپنا یا کسی کا اصل نسخہ، اصل نام، اصل پتا یا شناختی کارڈ نمبر نہ ڈالیں۔ نسخے کی تصویر چاہیے ہو تو کوئی پرانا یا فرضی نسخہ استعمال کریں۔</li>
+    <li>سرور کبھی بند ملے تو تھوڑی دیر بعد دوبارہ کوشش کریں یا ٹیسٹ چلانے والے سے پوچھیں۔</li>
+  </ul>
+</section>
+
+<section>
+  <h2>1. ایپ انسٹال کریں (صرف Android)</h2>
+  <p>جو ٹیسٹ کرنا ہو اس کی ایپ ڈاؤن لوڈ کریں:</p>
+  <a class="btn" href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>گاہک کی ایپ</a>
+  <a class="btn" href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر کی ایپ</a>
+  <p class="note">فون پوچھے کہ "نامعلوم ایپ" انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔ پرانا ٹیسٹ ورژن پہلے سے ہو تو پہلے اسے ہٹا دیں۔</p>
+  <p class="note" id="iphoneNone">iPhone والے: ابھی صرف Android ایپ ہے۔ آپ فارمیسی پینل (نیچے) کسی بھی کمپیوٹر یا فون کے براؤزر میں ٹیسٹ کر سکتے ہیں۔</p>
+  <div id="iphoneWeb" hidden>
+    <p><b>iPhone والے:</b> نیچے والا بٹن <b>Safari</b> میں کھولیں، پھر نیچے شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔ اس میں سرور کا پتا لکھنے کی ضرورت نہیں۔</p>
+    <a class="btn light" href="/customer/">گاہک کی ایپ (iPhone)</a>
+    <a class="btn light" href="/rider/">رائیڈر کی ایپ (iPhone)</a>
+    <p class="note">iPhone والی رائیڈر ایپ ابھی ٹیسٹ کے لیے ملتان کے اندر خود ہی ایک فرضی مقام دکھاتی ہے۔</p>
+  </div>
+</section>
+
+<section>
+  <h2>2. ایپ میں سرور کا پتا لکھیں</h2>
+  <p>ایپ کھولنے پر "Server ka address" مانگے گی۔ وہاں یہ لکھیں:</p>
+  <div class="box"><span class="ltr big" id="server">...</span><button class="btn light" type="button" data-copy="server">کاپی کریں</button></div>
+  <p class="note" id="serverChanges">یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔</p>
+</section>
+
+<section>
+  <h2>3. ٹیسٹ والے نمبر اور کوڈ</h2>
+  <p>ان نمبروں سے لاگ ان کریں۔ SMS نہیں آتا، ہر نمبر کا کوڈ یہی ہے:</p>
+  <div class="box"><span>لاگ ان کوڈ:</span><span class="ltr big" id="code">...</span><button class="btn light" type="button" data-copy="code">کاپی کریں</button></div>
+  <table>
+    <tr><th>کس کے لیے</th><th>نمبر</th><th>کہاں</th></tr>
+    <tr><td>گاہک (علی)</td><td class="ltr">03001111111</td><td>گاہک کی ایپ</td></tr>
+    <tr><td>رائیڈر (بلال)</td><td class="ltr">03003333333</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>دوسرا رائیڈر (کاشف)</td><td class="ltr">03007777777</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>فارمیسی (گلگشت فارمیسی)</td><td class="ltr">03002222222</td><td>فارمیسی پینل</td></tr>
+    <tr><td>دوسری فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>فارمیسی پینل</td></tr>
+  </table>
+  <p class="note">نیا گاہک بن کر دیکھنا ہو تو <span class="ltr">0300000</span> کے بعد کوئی بھی چار ہندسے لکھیں (جیسے <span class="ltr">03000001234</span>)، کوڈ وہی ہے۔ ایک ہی نمبر کئی لوگ استعمال کریں تو ایک دوسرے کے آرڈر نظر آئیں گے، اس لیے بہتر ہے ہر ٹیسٹر اپنا الگ نمبر بنائے۔</p>
+</section>
+
+<section>
+  <h2>4. فارمیسی پینل (براؤزر میں)</h2>
+  <p>فارمیسی والا حصہ ایپ نہیں، ویب سائٹ ہے۔ کمپیوٹر یا فون کے براؤزر میں کھولیں اور فارمیسی والے نمبر سے لاگ ان کریں:</p>
+  <div class="box"><a class="ltr" id="pharmacyLink" href="#">...</a><button class="btn light" type="button" data-copy="pharmacyLink">کاپی کریں</button></div>
+  <p class="note">ایڈمن پینل صرف مالک اور ان کے عملے کے لیے ہے۔ اس کا پتا اور لاگ ان ٹیسٹ چلانے والے سے لیں۔</p>
+</section>
+
+<section>
+  <h2>5. کیا کیا ٹیسٹ کریں</h2>
+  <p><b>گاہک:</b></p>
+  <ol>
+    <li>لاگ ان کریں اور اپنا پتا ملتان میں نقشے پر لگائیں (ٹیسٹ صرف ملتان میں چلتا ہے، آپ کہیں بھی ہوں پن ملتان میں رکھیں)۔</li>
+    <li>آرڈر تین طرح سے دیں: نسخے کی تصویر، لکھی ہوئی لسٹ، دوا کے ڈبے کی تصویر۔</li>
+    <li>دیکھیں کہ فارمیسی کی منظوری اور قیمت آتی ہے، پھر آرڈر کنفرم کریں (کیش آن ڈیلیوری)۔</li>
+    <li>آرڈر کا حال آخر تک دیکھتے رہیں، پھر آرڈر کی تاریخ اور منسوخی بھی دیکھیں۔</li>
+  </ol>
+  <p><b>فارمیسی:</b></p>
+  <ol>
+    <li>نیا آرڈر آئے تو ہر دوا دیکھ کر منظور کریں، قیمت لکھیں یا کوئی دوا ہٹا دیں۔</li>
+    <li>آرڈر تیار ہونے پر "تیار" کریں تاکہ رائیڈر کو جائے۔</li>
+  </ol>
+  <p><b>رائیڈر:</b></p>
+  <ol>
+    <li>آن لائن ہو جائیں اور مقام کی اجازت دیں۔ آپ ملتان سے دور ہوں تب بھی ٹیسٹ میں آرڈر آپ کو ملیں گے۔</li>
+    <li>آرڈر قبول کریں، فارمیسی سے اٹھائیں، گاہک کو پہنچائیں اور ڈیلیوری کا چار ہندسوں والا کوڈ لکھیں۔ یہ کوڈ گاہک کی ایپ میں ہوتا ہے، گاہک والے ٹیسٹر سے پوچھ لیں۔</li>
+  </ol>
+  <p class="note">سب سے اچھا ٹیسٹ تین لوگ مل کر کرتے ہیں: ایک گاہک، ایک فارمیسی، ایک رائیڈر۔</p>
+</section>
+
+<section id="feedback">
+  <h2>6. کوئی مسئلہ ملا؟ یہاں بتائیں</h2>
+  <p class="note">جو کچھ عجیب لگے، غلط ہو یا سمجھ نہ آئے، سب لکھیں۔ چھوٹی بات بھی کام کی ہے۔</p>
+  <form id="fb">
+    <label for="fbName">آپ کا نام</label>
+    <input id="fbName" maxlength="80" required>
+    <label for="fbContact">فون یا واٹس ایپ (اگر ہم آپ سے پوچھنا چاہیں، اختیاری)</label>
+    <input id="fbContact" maxlength="40" class="ltr">
+    <label for="fbApp">کس حصے میں؟</label>
+    <select id="fbApp">
+      <option value="customer">گاہک کی ایپ</option>
+      <option value="rider">رائیڈر کی ایپ</option>
+      <option value="pharmacy">فارمیسی پینل</option>
+      <option value="admin">ایڈمن پینل</option>
+      <option value="other">کچھ اور</option>
+    </select>
+    <label for="fbSeverity">کتنا بڑا مسئلہ؟</label>
+    <select id="fbSeverity">
+      <option value="stop">کام رک گیا، آگے نہیں بڑھ سکے</option>
+      <option value="wrong" selected>کچھ غلط ہوا، مگر آگے چل گیا</option>
+      <option value="small">چھوٹی بات یا مشورہ</option>
+    </select>
+    <label for="fbDevice">فون کا نام (جیسے Samsung A14، اختیاری)</label>
+    <input id="fbDevice" maxlength="80">
+    <label for="fbDid">آپ کیا کر رہے تھے؟</label>
+    <textarea id="fbDid" maxlength="2000" required></textarea>
+    <label for="fbHappened">کیا ہوا؟ (جو پیغام آیا وہ بھی لکھیں)</label>
+    <textarea id="fbHappened" maxlength="2000" required></textarea>
+    <button class="btn" type="submit" id="fbSend">بھیج دیں</button>
+    <div id="fbMsg" role="status"></div>
+  </form>
+  <p class="note">اسکرین شاٹ ہو تو ٹیسٹ چلانے والے کو واٹس ایپ پر بھیج دیں اور اوپر لکھ دیں کہ تصویر بھیجی ہے۔</p>
+</section>
+
+<section id="marketing" hidden>
+  <h2>مارکیٹنگ</h2>
+  <a class="btn" href="/get.html">گاہکوں کا صفحہ</a>
+  <a class="btn light" href="/poster.html">QR والا پوسٹر پرنٹ کریں</a>
+  <p class="note">گاہکوں کو "گاہکوں کا صفحہ" والا لنک بھیجیں۔ پوسٹر میں گاہک، فارمیسی یا رائیڈر چن کر پرنٹ کریں۔</p>
+</section>
+
+</main>
+<script>
+(function () {
+  var host = location.host;
+  document.getElementById('server').textContent = host;
+
+  function setLink(id, url) {
+    var a = document.getElementById(id);
+    if (!url) { a.textContent = 'ابھی دستیاب نہیں، ٹیسٹ چلانے والے سے پوچھیں'; a.removeAttribute('href'); return; }
+    a.textContent = url; a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  }
+
+  fetch('/links.json', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    .then(function (j) {
+      document.getElementById('code').textContent = /^\d{6}$/.test(j.code || '') ? j.code : 'ٹیسٹ چلانے والے سے پوچھیں';
+      setLink('pharmacyLink', /^https:\/\/[a-z0-9.-]+$/.test(j.pharmacy || '') ? j.pharmacy : '');
+      if (j.fixed === true) document.getElementById('serverChanges').hidden = true;
+      if (j.fixed === true) document.getElementById('marketing').hidden = false;
+      if (j.web === true) { document.getElementById('iphoneNone').hidden = true; document.getElementById('iphoneWeb').hidden = false; }
+    })
+    .catch(function () {
+      document.getElementById('code').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';
+      setLink('pharmacyLink', '');
+    });
+
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = document.getElementById(b.getAttribute('data-copy')).textContent.trim();
+      var done = function () { var o = b.textContent; b.textContent = 'کاپی ہو گیا'; setTimeout(function () { b.textContent = o; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('کاپی کریں:', t); });
+      else prompt('کاپی کریں:', t);
+    });
+  });
+
+  var form = document.getElementById('fb'), msg = document.getElementById('fbMsg'), send = document.getElementById('fbSend');
+  function v(id) { return document.getElementById(id).value.trim(); }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    send.disabled = true; msg.textContent = 'بھیج رہے ہیں...';
+    fetch('/v1/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: v('fbName'), contact: v('fbContact'), app: v('fbApp'), severity: v('fbSeverity'),
+        device: v('fbDevice'), whatDid: v('fbDid'), whatHappened: v('fbHappened')
+      })
+    }).then(function (r) {
+      if (r.status === 429) throw new Error('آج بہت زیادہ پیغام آ چکے ہیں۔ تھوڑی دیر بعد بھیجیں یا واٹس ایپ پر بتا دیں۔');
+      if (!r.ok) throw new Error('پیغام نہیں گیا۔ سب خانے بھر کر دوبارہ کوشش کریں، یا واٹس ایپ پر بتا دیں۔');
+      return r.json();
+    }).then(function (j) {
+      msg.textContent = 'شکریہ! آپ کی بات پہنچ گئی (نمبر ' + j.id + ')۔ کچھ اور ملے تو دوبارہ بھیجیں۔';
+      document.getElementById('fbDid').value = ''; document.getElementById('fbHappened').value = '';
+    }).catch(function (err) {
+      msg.textContent = (err && err.message) || 'سرور تک نہیں پہنچ سکے۔ واٹس ایپ پر بتا دیں۔';
+    }).then(function () { send.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

@@ -67,6 +67,8 @@ On Windows: double-click `local-test/START.bat` (see `local-test/PEHLE-PARHEIN.t
 code of the test branch with git (only changed files) and rebuilds only what changed. The Flutter web builds in `local-test/web/`
 are committed for this (no Flutter needed on the test PC); after changing a Flutter app, run `scripts/local-test/build-web.sh`
 and commit the result.
+Outside testers from anywhere (free, from the test PC): `local-test/ONLINE-TEST.bat` (see `local-test/ONLINE-PARHEIN.txt`). On a spare computer kept as the test server, `local-test/TEST-SERVER-PC.bat` stops sleep on mains power and starts the test server at sign-in.
+Rented server (one Ubuntu VPS, automatic https and updates): `deploy/server/setup.sh` (see `deploy/server/SERVER-PARHEIN.txt`). Marketing texts: `docs/marketing/MARKETING-PARHEIN.txt`.
 Going live (Railway): see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## The two flows

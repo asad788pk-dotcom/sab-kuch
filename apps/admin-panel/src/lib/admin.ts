@@ -35,6 +35,12 @@ export interface AuditRow {
   id: string; action: string; entity_type: string; entity_id: string; before: Record<string, unknown> | null; after: Record<string, unknown> | null;
   created_at: string; actor_name: string | null; actor_phone: string | null; actor_role: string | null;
 }
+/** A tester's problem report (test start page). */
+export interface FeedbackRow {
+  id: number; tester_name: string; contact: string | null; app: string; severity: 'stop' | 'wrong' | 'small'; device: string | null;
+  what_did: string; what_happened: string; status: 'new' | 'seen' | 'fixed' | 'not_a_bug'; owner_note: string | null; created_at: string;
+}
+export interface FeedbackList { rows: FeedbackRow[]; counts: Partial<Record<FeedbackRow['status'], number>> }
 export interface AuditPage { rows: AuditRow[]; nextBeforeId: string | null }
 export interface AuditFilter { entityType?: string; actor?: string; beforeId?: string }
 export interface VerticalRow {
@@ -165,6 +171,10 @@ export const adminApi = {
   zones: (city: number): Promise<ZoneRow[]> => (DEMO ? demo.zones() : api(`${c(city)}/zones`)),
   createZone: (city: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.createZone(z) : api(`${c(city)}/zones`, { method: 'POST', body: JSON.stringify(z) })),
   updateZone: (id: number, z: ZoneInput): Promise<ZoneRow> => (DEMO ? demo.updateZone(id, z) : api(`/admin/zones/${id}`, { method: 'PATCH', body: JSON.stringify(z) })),
+  feedback: (status?: string): Promise<FeedbackList> =>
+    (DEMO ? Promise.resolve({ rows: [], counts: {} }) : api(`/admin/feedback${status ? `?status=${status}` : ''}`)),
+  updateFeedback: (id: number, b: { status?: FeedbackRow['status']; note?: string }) =>
+    api<FeedbackRow>(`/admin/feedback/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   audit: (f: AuditFilter = {}): Promise<AuditPage> => (DEMO ? demo.audit(f) : api(`/admin/audit${qs({ ...f, limit: '50' })}`)),
   overview: (city: number): Promise<Overview> => (DEMO ? demo.overview() : api(`${c(city)}/overview`)),
   orders: (city: number, status?: string): Promise<OrderRow[]> => (DEMO ? demo.orders(status) : api(`${c(city)}/orders${status ? `?status=${status}` : ''}`)),
@@ -173,6 +183,10 @@ export const adminApi = {
   verticals: (city: number): Promise<VerticalRow[]> => (DEMO ? demo.verticals() : api(`${c(city)}/verticals`)),
   toggleVertical: (city: number, id: number, isActive: boolean) =>
     DEMO ? demo.toggleVertical(id, isActive) : api(`${c(city)}/verticals/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+  /** City commission % for a business line (null = back to the line's default). New orders only: placed orders keep theirs. */
+  setVerticalCommission: (city: number, id: number, isActive: boolean, commissionRate: number | null) =>
+    DEMO ? demo.setVerticalCommission(id, commissionRate)
+      : api(`${c(city)}/verticals/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive, commissionRate }) }),
   verifyStore: (id: string, v: boolean) => (DEMO ? demo.verify('store', id, v) : api(`/admin/stores/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   verifyRider: (id: string, v: boolean) => (DEMO ? demo.verify('rider', id, v) : api(`/admin/riders/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   payouts: (periodStart: string): Promise<PayoutRow[]> => (DEMO ? demo.payouts() : api(`/admin/payouts?periodStart=${periodStart}`)),

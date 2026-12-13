@@ -92,6 +92,14 @@ export async function toggleVertical(id: number, on: boolean) {
   log('city_vertical.update', 'city_vertical', `1:${id}`, before, { is_active: on, search_radius_m: v.search_radius_m });
   return v;
 }
+export async function setVerticalCommission(id: number, rate: number | null) {
+  await wait(300);
+  const v = VERTICALS.find((x) => x.id === id)!;
+  const before = { commission_rate: v.commission_rate ?? null };
+  v.commission_rate = rate;
+  log('city_vertical.update', 'city_vertical', `1:${id}`, before, { commission_rate: rate });
+  return v;
+}
 export async function verify(kind: 'store' | 'rider', id: string, on: boolean) {
   await wait(400);
   const row = kind === 'store' ? STORES.find((s) => s.id === id) : RIDERS.find((r) => r.id === id);
