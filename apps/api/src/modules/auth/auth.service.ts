@@ -2,7 +2,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, Una
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { securityEvent } from '../../common/security/security-log';
-import { env } from '../../config/env';
+import { env, isTestPhone } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthUser, Role } from '../../common/auth/auth.types';
 import { isStaffRole } from '../../common/auth/permissions';
@@ -40,8 +40,12 @@ export class AuthService {
    * last successful login; 15 per phone per day; 100 per network address per hour.
    * A refusal says in plain words how long to wait (retryAfterSec + Retry-After header).
    */
-  async requestOtp(rawPhone: string, ip?: string) {
+  async requestOtp(rawPhone: string, ip?: string, opts: { allowTestCode?: boolean } = {}) {
     const phone = normalisePkPhone(rawPhone);
+    // Online test server: test numbers use the fixed TEST_LOGIN_CODE (shared by many testers), so no SMS,
+    // no stored code and no per-phone limits. The per-address limits on checking codes still apply.
+    // Staff (admin panel) first-time setup passes allowTestCode: false, so it always needs a real code.
+    if (opts.allowTestCode !== false && isTestPhone(phone)) return { phone, expiresInSec: 300, resendAfterSec: 5 };
     const s = await this.db.one<{ last_at: Date | null; hour_n: number; hour_oldest: Date | null; day_n: number; day_oldest: Date | null }>(
       `WITH last_login AS (SELECT max(consumed_at) AS t FROM otp_codes WHERE phone = $1)
        SELECT max(created_at) AS last_at,
@@ -79,8 +83,14 @@ export class AuthService {
    * Check a login code and use it up (one statement counts the try, so parallel guesses can't skip the
    * 5-try limit). Throws on a wrong / old code. Shared by app login and the staff first-time setup.
    */
-  async consumeOtp(rawPhone: string, code: string, ip?: string): Promise<string> {
+  async consumeOtp(rawPhone: string, code: string, ip?: string, opts: { allowTestCode?: boolean } = {}): Promise<string> {
     const phone = normalisePkPhone(rawPhone);
+    if (opts.allowTestCode !== false && isTestPhone(phone)) {
+      const want = Buffer.from(env.TEST_LOGIN_CODE);
+      const got = Buffer.from(String(code));
+      if (want.length === got.length && timingSafeEqual(want, got)) return phone;
+      throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
+    }
     const otp = await this.db.one<{ id: string; code_hash: string; attempts: number; max_attempts: number }>(
       `UPDATE otp_codes SET attempts = attempts + 1
        WHERE id = (SELECT id FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()

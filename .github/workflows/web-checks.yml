@@ -1,0 +1,28 @@
+# Checks the server and the two web panels compile (TypeScript) and the panels build, on every pull request
+# that touches them. Nothing is deployed or published.
+name: Server and panels check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['apps/api/**', 'apps/admin-panel/**', 'apps/vendor-panel/**', 'packages/shared/**', 'pnpm-lock.yaml', '.github/workflows/web-checks.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sab/shared build
+      - name: Server (API) types
+        run: pnpm --filter @sab/api typecheck
+      - name: Admin panel types and build
+        env: { NEXT_PUBLIC_API_URL: /v1, NEXT_PUBLIC_WS_URL: /, NEXT_TELEMETRY_DISABLED: '1' }
+        run: pnpm --filter @sab/admin-panel typecheck && pnpm --filter @sab/admin-panel build
+      - name: Pharmacy panel types and build
+        env: { NEXT_PUBLIC_API_URL: /v1, NEXT_PUBLIC_WS_URL: /, NEXT_TELEMETRY_DISABLED: '1' }
+        run: pnpm --filter @sab/vendor-panel typecheck && pnpm --filter @sab/vendor-panel build

@@ -16,13 +16,22 @@ String apiBase = _builtInApiBase;
 /// True once the tester has typed a server address on this phone (ASK_SERVER builds).
 bool serverChosen = false;
 
-/// "192.168.1.5" or "192.168.1.5:4000" -> "http://192.168.1.5:4000"; a full http(s):// address is kept as typed.
+/// "192.168.1.5" or "192.168.1.5:4000" -> "http://192.168.1.5:4000" (home Wi-Fi test).
+/// "abc.trycloudflare.com" or a pasted page link "https://abc.trycloudflare.com/apk/" -> "https://abc.trycloudflare.com"
+/// (online test server). A full http(s):// address keeps its scheme; any path after the host is dropped.
 String normaliseServer(String s) {
-  var v = s.trim().replaceAll(RegExp(r'/+$'), '');
+  var v = s.trim().replaceAll(RegExp(r'\s'), '');
   if (v.isEmpty) return _builtInApiBase;
-  if (v.startsWith('http://') || v.startsWith('https://')) return v;
-  if (!RegExp(r':\d+$').hasMatch(v)) v = '$v:4000';
-  return 'http://$v';
+  if (!v.startsWith('http://') && !v.startsWith('https://')) {
+    final hostPort = v.split('/').first;
+    final host = hostPort.split(':').first;
+    final local = host == 'localhost' || RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host);
+    if (local) return hostPort.contains(':') ? 'http://$hostPort' : 'http://$hostPort:4000';
+    v = 'https://$v';
+  }
+  final u = Uri.tryParse(v);
+  if (u == null || u.host.isEmpty) return v.replaceAll(RegExp(r'/+$'), '');
+  return u.origin;
 }
 const demoMode = bool.fromEnvironment('DEMO');
 

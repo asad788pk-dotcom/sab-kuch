@@ -84,7 +84,7 @@ export class StaffAuthService {
   async setupCode(rawPhone: string, ip?: string) {
     const phone = this.phoneOrNull(rawPhone);
     const u = phone ? await this.staffUser(phone) : null;
-    if (u && !u.password_hash) await this.auth.requestOtp(phone!, ip);
+    if (u && !u.password_hash) await this.auth.requestOtp(phone!, ip, { allowTestCode: false });
     else securityEvent('staff.setup_code_refused', ip);
     return { ok: true, message: 'Agar yeh number staff ka hai aur setup baqi hai to SMS code bhej diya gaya.' };
   }
@@ -95,7 +95,7 @@ export class StaffAuthService {
     const pre = await this.staffUser(phone);
     if (!pre || pre.password_hash) throw new UnauthorizedException(GENERIC_FAIL); // checked before the code is used
     this.checkPassword(password, phone);
-    await this.auth.consumeOtp(phone, code, ip).catch(() => { throw new UnauthorizedException(GENERIC_FAIL); });
+    await this.auth.consumeOtp(phone, code, ip, { allowTestCode: false }).catch(() => { throw new UnauthorizedException(GENERIC_FAIL); });
     const hash = await argon2.hash(password, ARGON);
     // Only one setup can win, even if two run at once.
     const set = await this.db.one(
