@@ -14,7 +14,7 @@ export class HealthController {
   @Get()
   async check() {
     const out = { status: 'ok', db: 'down', redis: 'down', ocr: env.GEMINI_API_KEY ? 'gemini' : 'not-configured',
-      testServer: !!env.TEST_LOGIN_CODE, time: new Date().toISOString() };
+      testServer: !!env.TEST_LOGIN_CODE, appLogin: env.APP_LOGIN, time: new Date().toISOString() };
     try {
       const r = await this.db.one<{ postgis: string }>('SELECT postgis_version() AS postgis');
       if (r) out.db = 'ok';

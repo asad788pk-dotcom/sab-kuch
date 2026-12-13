@@ -22,6 +22,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               .replaceFirst(RegExp(r':4000$'), '')
           : '');
   String? _sentTo, _error;
+  bool _usesPassword = false; // server: number + password, no SMS
+  bool _hide = true; // password dots
   int _wait = 0; // seconds until "Code dobara bhejein" works
   int _sends = 0; // restarts the countdown on every send
   bool _busy = false;
@@ -47,10 +49,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         final sent = await _auth.requestOtp(_phone.text.trim());
         setState(() {
           _sentTo = sent.phone;
+          _usesPassword = sent.usesPassword;
           _wait = sent.resendAfterSec;
           _sends++;
           _code.clear();
         });
+      });
+
+  Future<void> _login() => _run(() async {
+        final t = await _auth.passwordLogin(_sentTo!, _code.text);
+        await ref
+            .read(sessionProvider.notifier)
+            .signIn(t.access, _sentTo!, refreshToken: t.refresh);
       });
 
   Future<void> _run(Future<void> Function() f) async {
@@ -134,7 +144,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 14),
                       FilledButton(
                         onPressed: _busy ? null : _send,
-                        child: const Text('Code bhejein'),
+                        child: const Text('Aage'),
+                      ),
+                    ] else if (_usesPassword) ...[
+                      Text('$_sentTo ka password likhein.'),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _code,
+                        obscureText: _hide,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        onSubmitted: (_) => _busy ? null : _login(),
+                        decoration: InputDecoration(
+                            labelText: 'Password',
+                            helperText:
+                                'Password nahi hai ya bhool gaye? SAB KUCH office se naya password lein.',
+                            helperMaxLines: 2,
+                            suffixIcon: IconButton(
+                                tooltip: _hide
+                                    ? 'Password dikhayein'
+                                    : 'Password chhupayein',
+                                icon: Icon(_hide
+                                    ? Icons.visibility
+                                    : Icons.visibility_off),
+                                onPressed: () =>
+                                    setState(() => _hide = !_hide))),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        onPressed: _busy ? null : _login,
+                        child: const Text('Login'),
+                      ),
+                      TextButton(
+                        onPressed:
+                            _busy ? null : () => setState(() => _sentTo = null),
+                        child: const Text('Number badlein'),
                       ),
                     ] else ...[
                       Text('$_sentTo par code bheja gaya.'),

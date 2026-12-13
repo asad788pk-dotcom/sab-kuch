@@ -28,8 +28,11 @@ if (-not ($urls['tunnel-main'] -and $urls['tunnel-pharmacy'] -and $urls['tunnel-
 
 $code = ''
 foreach ($l in Get-Content (Join-Path $runtime 'secrets.env')) { if ($l -match '^ONLINE_TEST_LOGIN_CODE=(\d{6})') { $code = $Matches[1] } }
+# Test accounts' password (docker-compose.online.yml: TEST_APP_PASSWORD, default 786786; .env may change it)
+$password = '786786'
+if (Test-Path '.env') { foreach ($l in Get-Content '.env') { if ($l -match '^\s*TEST_APP_PASSWORD=(\S{6,})') { $password = $Matches[1] } } }
 $links = [ordered]@{
-  main = $urls['tunnel-main']; pharmacy = $urls['tunnel-pharmacy']; admin = $urls['tunnel-admin']; code = $code
+  main = $urls['tunnel-main']; pharmacy = $urls['tunnel-pharmacy']; admin = $urls['tunnel-admin']; code = $code; password = $password
   web = (Test-Path (Join-Path $PSScriptRoot 'web\customer\index.html'))
   startedAt = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
 }
@@ -39,7 +42,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
   "Testers ka page (yehi bhejein): $($links.main)",
   "Pharmacy panel: $($links.pharmacy)",
   "Admin panel: $($links.admin)",
-  "Test login code: $code",
+  "Test accounts ka password: $password  (numbers: local-test\TEST-ACCOUNTS.txt)",
   "Bane: $($links.startedAt)"), $utf8)
 
 Write-Host '  Server internet par check ho raha hai...'
@@ -57,7 +60,7 @@ Write-Host "        $($links.main)" -ForegroundColor Yellow
 Write-Host ''
 Write-Host "   Pharmacy panel ..... $($links.pharmacy)"
 Write-Host "   Admin panel ........ $($links.admin)"
-Write-Host "   Test login code .... $code   (sirf test numbers ke liye)"
+Write-Host "   Test password ...... $password   (test numbers: local-test\TEST-ACCOUNTS.txt)"
 Write-Host ''
 Write-Host '  ==================================================================' -ForegroundColor Cyan
 if ($ok) { Write-Host '  Internet se check: server chal raha hai.' -ForegroundColor Green }

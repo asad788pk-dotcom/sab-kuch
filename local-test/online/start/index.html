@@ -70,18 +70,28 @@
 </section>
 
 <section>
-  <h2>3. ٹیسٹ والے نمبر اور کوڈ</h2>
-  <p>ان نمبروں سے لاگ ان کریں۔ SMS نہیں آتا، ہر نمبر کا کوڈ یہی ہے:</p>
-  <div class="box"><span>لاگ ان کوڈ:</span><span class="ltr big" id="code">...</span><button class="btn light" type="button" data-copy="code">کاپی کریں</button></div>
+  <h2>3. ٹیسٹ والے نمبر اور پاس ورڈ</h2>
+  <p>SMS نہیں آتا۔ ایپ میں موبائل نمبر لکھ کر "Aage" دبائیں، پھر پاس ورڈ لکھیں۔ ان سب نمبروں کا پاس ورڈ یہی ہے:</p>
+  <div class="box"><span>پاس ورڈ:</span><span class="ltr big" id="password">...</span><button class="btn light" type="button" data-copy="password">کاپی کریں</button></div>
+  <p class="note">ہر ٹیسٹر الگ نمبر لے، تاکہ ایک دوسرے کے آرڈر نہ ملیں۔</p>
   <table>
     <tr><th>کس کے لیے</th><th>نمبر</th><th>کہاں</th></tr>
     <tr><td>گاہک (علی)</td><td class="ltr">03001111111</td><td>گاہک کی ایپ</td></tr>
+    <tr><td>گاہک 1</td><td class="ltr">03000000001</td><td>گاہک کی ایپ</td></tr>
+    <tr><td>گاہک 2</td><td class="ltr">03000000002</td><td>گاہک کی ایپ</td></tr>
+    <tr><td>گاہک 3</td><td class="ltr">03000000003</td><td>گاہک کی ایپ</td></tr>
+    <tr><td>گاہک 4</td><td class="ltr">03000000004</td><td>گاہک کی ایپ</td></tr>
     <tr><td>رائیڈر (بلال)</td><td class="ltr">03003333333</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>دوسرا رائیڈر (کاشف)</td><td class="ltr">03007777777</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>رائیڈر (کاشف)</td><td class="ltr">03007777777</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>رائیڈر 1</td><td class="ltr">03000000021</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>رائیڈر 2</td><td class="ltr">03000000022</td><td>رائیڈر کی ایپ</td></tr>
+    <tr><td>رائیڈر 3</td><td class="ltr">03000000023</td><td>رائیڈر کی ایپ</td></tr>
     <tr><td>فارمیسی (گلگشت فارمیسی)</td><td class="ltr">03002222222</td><td>فارمیسی پینل</td></tr>
-    <tr><td>دوسری فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (ٹیسٹ فارمیسی کینٹ)</td><td class="ltr">03000000011</td><td>فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (ٹیسٹ فارمیسی بوسن روڈ)</td><td class="ltr">03000000012</td><td>فارمیسی پینل</td></tr>
   </table>
-  <p class="note">نیا گاہک بن کر دیکھنا ہو تو <span class="ltr">0300000</span> کے بعد کوئی بھی چار ہندسے لکھیں (جیسے <span class="ltr">03000001234</span>)، کوڈ وہی ہے۔ ایک ہی نمبر کئی لوگ استعمال کریں تو ایک دوسرے کے آرڈر نظر آئیں گے، اس لیے بہتر ہے ہر ٹیسٹر اپنا الگ نمبر بنائے۔</p>
+  <p class="note">کسی اور نمبر سے لاگ ان کرنا ہو تو ٹیسٹ چلانے والا ایڈمن پینل سے اس نمبر کا اکاؤنٹ اور پاس ورڈ بناتا ہے۔</p>
 </section>
 
 <section>
@@ -169,14 +179,14 @@
   fetch('/links.json', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
     .then(function (j) {
-      document.getElementById('code').textContent = /^\d{6}$/.test(j.code || '') ? j.code : 'ٹیسٹ چلانے والے سے پوچھیں';
+      document.getElementById('password').textContent = /^\S{6,40}$/.test(j.password || '') ? j.password : 'ٹیسٹ چلانے والے سے پوچھیں';
       setLink('pharmacyLink', /^https:\/\/[a-z0-9.-]+$/.test(j.pharmacy || '') ? j.pharmacy : '');
       if (j.fixed === true) document.getElementById('serverChanges').hidden = true;
       if (j.fixed === true) document.getElementById('marketing').hidden = false;
       if (j.web === true) { document.getElementById('iphoneNone').hidden = true; document.getElementById('iphoneWeb').hidden = false; }
     })
     .catch(function () {
-      document.getElementById('code').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';
+      document.getElementById('password').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';
       setLink('pharmacyLink', '');
     });
 

@@ -14,6 +14,7 @@ import { AdminController } from './modules/admin/admin.controller';
 import { ZonesController } from './modules/admin/zones.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
+import { AppPasswordService } from './modules/auth/app-password.service';
 import { CartController } from './modules/cart/cart.controller';
 import { HealthController } from './modules/health/health.controller';
 import { FeedbackController } from './modules/feedback/feedback.controller';
@@ -63,7 +64,7 @@ import { WalletController } from './modules/wallet/wallet.controller';
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: MaskInterceptor },
     StaffAuthService,
-    AuthService, RealtimeService, RealtimeGateway, StorageService,
+    AuthService, AppPasswordService, RealtimeService, RealtimeGateway, StorageService,
     OrdersService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,

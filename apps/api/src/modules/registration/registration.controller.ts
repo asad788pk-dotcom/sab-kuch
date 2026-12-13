@@ -10,6 +10,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
+import { AppPasswordService } from '../auth/app-password.service';
 import { forgetUser } from '../../common/auth/active-users';
 import { can, isStaffRole } from '../../common/auth/permissions';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -138,6 +139,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
 export class RegistrationController {
   constructor(
     private db: DatabaseService, private auth: AuthService, private storage: StorageService, private rt: RealtimeService,
+    private passwords: AppPasswordService,
   ) {}
 
   // ------------------------------------------------------------------ everyone
@@ -422,10 +424,24 @@ export class RegistrationController {
     const signed = (keys: string[] | null) => Promise.all((keys ?? []).map((k) => this.storage.signedUrl(k, 3600)));
     return {
       ...user,
+      login: await this.passwords.status(id),
       addresses: await this.addresses(id),
       rider: rider ? { ...rider, doc_urls: await signed(rider.doc_urls) } : null,
       stores: await Promise.all(stores.rows.map(async (s) => ({ ...s, doc_urls: await signed(s.doc_urls) }))),
     };
+  }
+
+  /**
+   * Set or reset a person's app login password (customer, rider, pharmacy). Empty body = the system makes one.
+   * The new password is returned once, for the office to tell the person; their open app sessions end.
+   */
+  @Perm('people.edit') @Post('admin/users/:id/password')
+  async adminSetPassword(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const b = parse(z.object({ password: z.string().max(40).optional() }), body ?? {});
+    const target = await this.db.one(`SELECT role FROM users WHERE id = $1`, [id]);
+    if (!target) throw new NotFoundException();
+    if (isStaffRole(target.role)) throw new ForbiddenException('Staff ka password Staff tab se badlein.');
+    return this.passwords.setByOffice(id, u.sub, b.password);
   }
 
   @Perm('people.edit') @Patch('admin/users/:id')

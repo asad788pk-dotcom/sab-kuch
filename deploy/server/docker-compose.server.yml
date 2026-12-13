@@ -24,6 +24,9 @@ services:
       TOTP_ENC_KEY: ${TOTP_ENC_KEY:?run deploy/server/setup.sh}
       JWT_ACCESS_TTL: "15m"
       TEST_LOGIN_CODE: ${TEST_LOGIN_CODE:-}
+      # No SMS provider yet: number + password (the office sets passwords in the admin panel). otp = SMS code.
+      APP_LOGIN: ${APP_LOGIN:-password}
+      TEST_APP_PASSWORD: ${TEST_APP_PASSWORD:-}
       TEST_RIDER_ANY_DISTANCE: ${TEST_RIDER_ANY_DISTANCE:-false}
       PUBLIC_API_URL: ""
       CORS_ORIGINS: https://${SITE_DOMAIN},https://pharmacy.${SITE_DOMAIN},https://admin.${SITE_DOMAIN}

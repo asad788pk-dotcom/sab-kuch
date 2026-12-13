@@ -2,7 +2,8 @@ import 'package:flutter_core/flutter_core.dart';
 
 import '../../../app/config.dart';
 
-/// Phone + 6-digit SMS code. A number that is not a rider yet sees the sign-up form after login.
+/// Phone + password (or 6-digit SMS code when the server uses codes). A number that is not a rider yet sees the
+/// sign-up form after login.
 class RiderAuth {
   RiderAuth(this._api);
   final ApiClient _api;
@@ -16,7 +17,17 @@ class RiderAuth {
   Future<AuthTokens> verifyOtp(String phone, String code) async {
     if (demoMode) return const AuthTokens('demo-token', null);
     final r = await _api.dio.post('/auth/otp/verify', data: {'phone': phone, 'code': code});
-    final m = r.data as Map;
+    return _riderOnly(r.data as Map);
+  }
+
+  /// Mobile number + password (when the server says so in [OtpSent.usesPassword]).
+  Future<AuthTokens> passwordLogin(String phone, String password) async {
+    if (demoMode) return const AuthTokens('demo-token', null);
+    final r = await _api.dio.post('/auth/password/login', data: {'phone': phone, 'password': password});
+    return _riderOnly(r.data as Map);
+  }
+
+  AuthTokens _riderOnly(Map m) {
     final role = (m['user'] as Map?)?['role'];
     if (role == 'vendor' || role == 'admin' || role == 'super_admin') {
       throw Exception('Yeh number store/admin ka hai. Rider ke liye apna alag number use karein.');

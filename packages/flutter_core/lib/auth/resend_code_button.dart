@@ -4,13 +4,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 /// Result of POST /auth/otp/request.
+/// [usesPassword]: the server logs in with mobile number + password (no SMS), so ask for the password next.
 class OtpSent {
-  const OtpSent(this.phone, {this.resendAfterSec = 60});
+  const OtpSent(this.phone, {this.resendAfterSec = 60, this.usesPassword = false});
   final String phone;
   final int resendAfterSec;
+  final bool usesPassword;
 
-  factory OtpSent.fromJson(Map data) =>
-      OtpSent(data['phone'] as String, resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60);
+  factory OtpSent.fromJson(Map data) => OtpSent(data['phone'] as String,
+      resendAfterSec: (data['resendAfterSec'] as num?)?.toInt() ?? 60,
+      usesPassword: data['method'] == 'password');
 }
 
 /// Seconds the server asked us to wait (429 retryAfterSec), if this error is a "too many codes" refusal.

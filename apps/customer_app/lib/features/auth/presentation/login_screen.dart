@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/config.dart';
 import '../../../app/providers.dart';
 
-/// Phone number -> 6-digit SMS code -> logged in.
+/// Phone number -> password (or 6-digit SMS code, if the server uses codes) -> logged in.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -22,6 +22,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               .replaceFirst(RegExp(r':4000$'), '')
           : '');
   String? _sentTo;
+  bool _usesPassword = false; // server: number + password, no SMS
+  bool _hide = true; // password dots
   String? _error;
   bool _busy = false;
   int _wait = 0; // seconds until "Code dobara bhejein" works
@@ -69,6 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             .requestOtp(_phone.text.trim());
         setState(() {
           _sentTo = sent.phone;
+          _usesPassword = sent.usesPassword;
           _wait = sent.resendAfterSec;
           _sends++;
           _code.clear();
@@ -76,9 +79,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       });
 
   Future<void> _verify() => _run(() async {
-        final t = await ref
-            .read(authRepositoryProvider)
-            .verifyOtp(_sentTo!, _code.text.trim());
+        final repo = ref.read(authRepositoryProvider);
+        final t = _usesPassword
+            ? await repo.passwordLogin(_sentTo!, _code.text)
+            : await repo.verifyOtp(_sentTo!, _code.text.trim());
         await ref
             .read(sessionProvider.notifier)
             .signIn(t.access, _sentTo!, refreshToken: t.refresh);
@@ -148,11 +152,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const SizedBox(height: 16),
             FilledButton(
                 onPressed: _busy ? null : _send,
-                child: const Text('Code bhejein')),
+                child: const Text('Aage')),
             const SizedBox(height: 10),
             Text('Naye hain? Bas number likhein, account khud ban jayega.',
                 textAlign: TextAlign.center,
                 style: t.bodySmall!.copyWith(color: Colors.black54)),
+          ] else if (_usesPassword) ...[
+            Text('$_sentTo ka password likhein.', style: t.bodyLarge),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _code,
+              obscureText: _hide,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _busy ? null : _verify(),
+              decoration: InputDecoration(
+                  labelText: 'Password',
+                  helperText:
+                      'Password nahi hai ya bhool gaye? SAB KUCH office se naya password lein.',
+                  helperMaxLines: 2,
+                  suffixIcon: IconButton(
+                      tooltip: _hide ? 'Password dikhayein' : 'Password chhupayein',
+                      icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => setState(() => _hide = !_hide))),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+                onPressed: _busy ? null : _verify, child: const Text('Login')),
+            TextButton(
+                onPressed: _busy ? null : () => setState(() => _sentTo = null),
+                child: const Text('Number badlein')),
           ] else ...[
             Text('$_sentTo par 6 hindson ka code bheja gaya hai.',
                 style: t.bodyLarge),

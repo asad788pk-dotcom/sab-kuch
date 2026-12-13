@@ -34,6 +34,10 @@ async function bootstrap() {
     match: (r) => r.method === 'POST' && r.path === '/v1/auth/otp/verify',
   }));
   app.use(rateLimit({
+    name: 'app_password', max: env.APP_LOGIN_PER_IP_10MIN, windowSec: 600,
+    match: (r) => r.method === 'POST' && r.path === '/v1/auth/password/login',
+  }));
+  app.use(rateLimit({
     name: 'staff_login', max: env.STAFF_LOGIN_PER_IP_10MIN, windowSec: 600,
     match: (r) => r.method === 'POST' && /^\/v1\/staff\/(login|setup)/.test(r.path),
   }));

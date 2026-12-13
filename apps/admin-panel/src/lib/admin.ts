@@ -86,6 +86,8 @@ export interface Person {
   id: string; phone: string; full_name: string | null; email: string | null; role: string; cnic: string | null; alt_phone: string | null;
   gender: string | null; is_active: boolean; registered_at: string | null; created_at: string; last_login_at: string | null;
   addresses: AddressRow[]; rider: PersonRider | null; stores: PersonStore[];
+  /** App login password (number + password login). Missing on older servers. */
+  login?: { hasPassword: boolean; setAt: string | null; lockedUntil: string | null };
 }
 
 const c = (cityId: number) => `/admin/cities/${cityId}`;
@@ -161,6 +163,9 @@ export const adminApi = {
   people: (q?: string, role?: string): Promise<PersonRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/people${qs({ q, role })}`)),
   person: (id: string): Promise<Person> => api(`/admin/users/${id}`),
   editPerson: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  /** New app login password for this person; empty = the server makes one. Shown once. */
+  setPassword: (id: string, password?: string): Promise<{ password: string }> =>
+    api(`/admin/users/${id}/password`, { method: 'POST', body: JSON.stringify(password ? { password } : {}) }),
   editRider: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/riders/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   editStore: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/stores/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   uploadDocs: (kind: 'riders' | 'stores', id: string, files: File[]): Promise<Person> => {

@@ -43,6 +43,7 @@ https://railway.com/pricing before deciding.
 | `OTP_RESEND_COOLDOWN_SEC` / `OTP_MAX_PER_PHONE_HOUR` / `OTP_MAX_PER_PHONE_DAY` / `OTP_MAX_PER_IP_HOUR` | leave unset for the live defaults 60 s / 5 / 15 / 100 (see below) |
 | `DEV_OTP_INBOX` | **never set on a live server** (local testing only: shows login codes at `/v1/auth/dev/otp`) |
 | `TEST_LOGIN_CODE` / `TEST_PHONES` / `TEST_RIDER_ANY_DISTANCE` | **leave unset on the real service.** Test servers only: the numbers in `TEST_PHONES` log in with the fixed 6-digit `TEST_LOGIN_CODE` (no SMS), and with `TEST_RIDER_ANY_DISTANCE=true` an order goes to the nearest online rider anywhere when nobody is within 8 km. Staff first-time setup never takes the test code. `/v1/health` shows `testServer: true` while it is on |
+| `APP_LOGIN` / `TEST_APP_PASSWORD` | how the customer app, rider app and pharmacy panel log in: `otp` (SMS code, default), `password` (mobile number + password that the office sets or resets in the admin panel, Registration > person > Login password) or `both`. The online test server and the rented-server kit use `password` (no SMS provider yet). `TEST_APP_PASSWORD` (test servers only, needs `TEST_LOGIN_CODE`) is given at start to every test-number account that has no password yet. Wrong passwords pause a login after `APP_LOCK_AFTER` (8) tries. The admin panel keeps its staff login |
 | `RIDER_FEE_SHARE_PCT` | share of the delivery fee the platform rider earns, 0 to 100 (default 80). Used for new orders only; the rest stays with the platform |
 | `CORS_ORIGINS` | the two panel URLs, comma-separated (empty = any website may call the API; a warning is logged) |
 | `TRUST_PROXY` | leave unset on Railway (1 automatically). Elsewhere: number of proxies in front of the API, 0 if none |
@@ -133,4 +134,4 @@ For a test server that stays on with a fixed address, use the Railway steps abov
 - Updates: a cron job runs `deploy/server/update.sh` every 5 minutes; when `main` has moved it rebuilds and restarts. APKs and web apps are rebuilt by the "Phone test APKs" workflow and committed, so they arrive the same way.
 - Backups: `deploy/server/backup.sh` nightly at 03:30, `pg_dump` to `/root/sabkuch-backups`, 14 days kept.
 - Login codes while SMS is off: `deploy/server/codes.sh`.
-- The server starts in test mode (`TEST_LOGIN_CODE` set, `DEMO_DATA=true`, `TEST_RIDER_ANY_DISTANCE=true`). Before real customers: SMS provider on, those three off, test data reset, then `update.sh --force`.
+- The server starts in test mode (`TEST_LOGIN_CODE` set, `DEMO_DATA=true`, `TEST_RIDER_ANY_DISTANCE=true`). Before real customers: those three and `TEST_APP_PASSWORD` off, test data reset (SMS provider only if `APP_LOGIN=otp`), then `update.sh --force`.
