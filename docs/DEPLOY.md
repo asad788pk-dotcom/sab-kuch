@@ -104,6 +104,12 @@ The admin panel no longer accepts an SMS code alone. Every staff member logs in 
   doubling each time (max 24 h). Staff sessions end after `STAFF_IDLE_MIN` minutes idle and `STAFF_SESSION_MAX_HOURS` at most.
 - Lost phone or forgotten password: the owner resets the person in the Staff tab. If the owner is locked out, run on the
   server: `node apps/api/scripts/staff-reset.js 03001234567` (then log in again with "Pehli dafa login").
+- Owner password without an SMS code (testing period with no SMS, or a locked-out owner): on the computer that runs the
+  server, `local-test/ADMIN-PASSWORD.bat` (Windows test servers) or `bash deploy/server/admin-password.sh` (rented
+  server). The password is typed hidden and piped as JSON on stdin to `apps/api/scripts/staff-password.js` inside the
+  API container, which stores only the argon2id hash; it is never in `.env`, a file or the repository. It makes the
+  number an owner if it isn't staff yet, clears the lockout, ends old staff sessions, and can reset the authenticator.
+  The authenticator code is still required to open the panel.
 - Set `TOTP_ENC_KEY` (random, 32+ characters) on the live server and keep it: changing it makes everyone re-scan the QR.
 
 ## Self-attack check
