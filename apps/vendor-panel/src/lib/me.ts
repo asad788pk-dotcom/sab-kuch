@@ -2,8 +2,19 @@
 import { api, DEMO } from './api';
 import { getSession } from './session';
 
-export interface MyStore { id: string; store_name: string; address: string; is_open: boolean; kyc_status: 'pending' | 'approved' | 'rejected'; kyc_note: string | null; vertical: string }
+export interface MyStore { id: string; store_name: string; address: string; is_open: boolean; kyc_status: 'pending' | 'approved' | 'rejected'; kyc_note: string | null; vertical: string;
+  vertical_kind?: Kind; vertical_name?: string; vertical_name_ur?: string | null; category_ids?: number[] | null; public_code?: string | null }
 export interface Me { phone: string; full_name: string | null; cnic: string | null; role: string; stores: MyStore[] }
+
+export type Kind = 'rx' | 'shop' | 'service';
+const KIND_KEY = 'sab_vendor_kind';
+/** What kind of business the logged-in store is (pharmacy / shop / service): picks the menu and the home page. */
+export function storeKind(): Kind {
+  if (DEMO || typeof window === 'undefined') return 'rx';
+  const k = localStorage.getItem(KIND_KEY);
+  return k === 'shop' || k === 'service' ? k : 'rx';
+}
+export const homeFor = (k: Kind) => (k === 'service' ? '/bookings/' : k === 'shop' ? '/orders/' : '/prescriptions/');
 
 export const getMe = () => api<Me>('/me');
 
@@ -11,7 +22,7 @@ export const getMe = () => api<Me>('/me');
  * Pharmacy pages call this once: a store that is not approved yet (or no store at all)
  * goes to the sign-up / waiting page instead of an empty inbox.
  */
-export async function requireApprovedStore(): Promise<boolean> {
+export async function requireApprovedStore(only?: Kind[]): Promise<boolean> {
   if (DEMO) return true;
   const s = getSession();
   if (!s) return false;
@@ -22,6 +33,10 @@ export async function requireApprovedStore(): Promise<boolean> {
       window.location.href = '/register/';
       return false;
     }
+    const kind = store.vertical_kind ?? 'rx';
+    localStorage.setItem(KIND_KEY, kind);
+    // A plumber or a grocery shop opening a pharmacy page goes to its own home page.
+    if (only && !only.includes(kind)) { window.location.href = homeFor(kind); return false; }
   } catch { /* offline: let the page show its own error */ }
   return true;
 }

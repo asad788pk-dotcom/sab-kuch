@@ -3,8 +3,11 @@ import { DEMO } from '@/lib/api';
 import { NewWorkAlert } from './NewWorkAlert';
 import { OpenSwitch } from './OpenSwitch';
 
-type Page = 'rx' | 'orders' | 'wallet';
-const NAV: { label: string; page?: Page; href?: string; soon?: boolean }[] = [
+import { storeKind } from '@/lib/me';
+
+type Page = 'rx' | 'orders' | 'wallet' | 'catalog' | 'bookings' | 'website';
+type Nav = { label: string; page?: Page; href?: string; soon?: boolean };
+const NAV: Nav[] = [
   { label: 'Nuskhay (Rx)', page: 'rx', href: '/' },
   // Orders board needs the live API; the static demo keeps it as "jald".
   { label: 'Orders', page: 'orders', href: '/orders/', soon: DEMO },
@@ -12,18 +15,33 @@ const NAV: { label: string; page?: Page; href?: string; soon?: boolean }[] = [
   { label: 'Hisaab', page: 'wallet', href: '/wallet/', soon: DEMO },
   { label: 'Settings', soon: true },
 ];
+/** Shops (grocery, cosmetics, wholesale ...) and services (plumber, electrician ...) get their own menu. */
+const SHOP_NAV: Nav[] = [
+  { label: 'Orders', page: 'orders', href: '/orders/' },
+  { label: 'Catalog (saman)', page: 'catalog', href: '/catalog/' },
+  { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
+  { label: 'Website se jorein', page: 'website', href: '/website/' },
+];
+const SERVICE_NAV: Nav[] = [
+  { label: 'Kaam (bookings)', page: 'bookings', href: '/bookings/' },
+  { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
+  { label: 'Website se jorein', page: 'website', href: '/website/' },
+];
+const SUB: Record<string, string> = { rx: 'Pharmacy partner panel', shop: 'Dukaan partner panel', service: 'Service partner panel' };
 
 export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeName: string; children: React.ReactNode; onLogout?: () => void; page?: Page }) {
+  const kind = storeKind();
+  const nav = kind === 'shop' ? SHOP_NAV : kind === 'service' ? SERVICE_NAV : NAV;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="bg-plum text-white md:min-h-screen">
         <div className="px-5 py-4 md:py-6">
           <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
-          <div className="text-sm text-white/70">Pharmacy partner panel</div>
+          <div className="text-sm text-white/70">{SUB[kind]}</div>
         </div>
         <OpenSwitch />
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
-          {NAV.map((n) => {
+          {nav.map((n) => {
             const active = n.page === page;
             const cls = `flex shrink-0 items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-[15px] ${active ? 'bg-white text-plum font-semibold' : n.soon ? 'text-white/60' : 'text-white hover:bg-white/10'}`;
             if (n.soon || !n.href || active || DEMO) {

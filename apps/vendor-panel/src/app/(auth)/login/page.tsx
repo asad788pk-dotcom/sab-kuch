@@ -31,18 +31,18 @@ export default function LoginPage() {
     const r = method === 'password'
       ? await api<VerifyRes>('/auth/password/login', { method: 'POST', body: JSON.stringify({ phone: sentTo, password: code }) })
       : await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
-    if (r.user.role === 'rider') throw new Error('Yeh number rider account hai. Pharmacy ke liye alag number use karein.');
+    if (r.user.role === 'rider') throw new Error('Yeh number rider account hai. Karobar ke liye alag number use karein.');
     const storeId = r.user.pharmacistStoreIds?.[0] ?? r.user.storeIds?.[0] ?? '';
     setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
     // No pharmacy yet: the sign-up form. A pharmacy waiting for approval: the waiting page (RxWorkbench checks).
-    window.location.href = storeId ? '/prescriptions/' : '/register/';
+    window.location.href = storeId ? '/prescriptions/' : '/register/'; // non-pharmacy stores are sent on to their own home
   });
 
   return (
     <main className="grid min-h-screen place-items-center bg-plum p-4">
       <div className="w-full max-w-sm rounded-3xl bg-white p-6">
         <h1 className="text-3xl font-extrabold tracking-tight text-brand">SAB KUCH</h1>
-        <p className="mb-5 text-black/60">Pharmacy partner login · naya store? Isi number se login kar ke register karein</p>
+        <p className="mb-5 text-black/60">Karobar partner login (pharmacy, dukaan, service) · naya karobar? Isi number se login kar ke register karein</p>
         {!sentTo ? (
           <>
             <label className="block text-sm font-semibold">Mobile number
