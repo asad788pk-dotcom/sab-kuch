@@ -90,6 +90,7 @@ export default function LoginPage() {
             setInfo(r.message); setMode('setup');
           }); }}>
             <p className="mb-3 text-sm text-black/70">Owner ne aap ko staff banaya hai? Apna number likhein, SMS code aayega. Phir apna password banayein.</p>
+            <p className="mb-3 rounded bg-black/5 p-2 text-xs text-black/70">Owner: SMS code ki zaroorat nahi. Server wale computer par ADMIN-PASSWORD.bat chala kar apna password banayein, phir Wapas login.</p>
             <label className="block text-sm font-semibold">Mobile number
               <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className={input} />
             </label>
