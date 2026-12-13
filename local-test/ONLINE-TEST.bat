@@ -73,9 +73,9 @@ goto wait
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0online-links.ps1" -Root "%CD%"
 if errorlevel 1 goto failed
 echo.
-echo  Apne (owner / staff) login codes ki window khul rahi hai: usay khula rakhein.
-echo  (Testers ke test numbers ko code ki zaroorat nahi: woh start page par likha hai.)
-start "" "%~dp0ONLINE-CODES.bat"
+echo  Admin panel (owner): SMS code ki zaroorat nahi. Pehli dafa, ya password bhool jayein to,
+echo  local-test\ADMIN-PASSWORD.bat chala kar apna number aur password banayein.
+echo  (Owner ke banaye hue doosre staff ke pehli dafa wale codes ONLINE-CODES.bat mein aate hain.)
 for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /b /c:"Testers ka page" "local-test\online\runtime\LINKS.txt"`) do set MAINLINK=%%B
 if defined MAINLINK start "" %MAINLINK%
 echo.
