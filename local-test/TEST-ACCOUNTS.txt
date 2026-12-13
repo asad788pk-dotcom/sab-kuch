@@ -32,9 +32,24 @@
   03000000011   Test Pharmacy Cantt
   03000000012   Test Pharmacy Bosan Road
 
-گروسری دکان (فارمیسی پینل)
--------------------------
+گروسری دکان (پارٹنر پینل، وہی جو فارمیسی پینل ہے)
+---------------------------------------------
   03004444444   Usman Karyana
+
+نئی دکانیں (پارٹنر پینل میں "Orders" اور "Saman")
+-----------------------------------------------
+  03000000041   Hina Beauty Store            (Cosmetics)
+  03000000042   Rafiq Sabzi Mandi Point      (Fresh Produce)
+  03000000043   Imran Plastic & Wholesale    (Wholesale)
+
+مستری / سروس (پارٹنر پینل میں "Bookings")
+---------------------------------------
+  03000000031   Akram Plumbing Services      (Plumber)
+  03000000032   Naveed Electric & AC         (Electrician, AC)
+  03000000033   Shahid Bike Workshop         (Bike repair)
+
+یہ نئے اکاؤنٹس UPDATE.bat کے بعد پہلی بار سسٹم چلنے پر خود بن جاتے ہیں، ڈیٹا مٹائے بغیر۔
+پورا طریقہ: docs/KAROBAR-PARHEIN.txt
 
 
 ایڈمن پینل
