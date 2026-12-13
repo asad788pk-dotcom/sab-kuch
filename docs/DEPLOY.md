@@ -132,6 +132,12 @@ For a test server that stays on with a fixed address, use the Railway steps abov
 - First time: clone the repo to `/opt/sabkuch` with a read-only deploy key, then `bash /opt/sabkuch/deploy/server/setup.sh`. It installs Docker if needed, asks for the address (own domain, or a free `<ip>.sslip.io` address), the owner's mobile number and the Gemini key, writes secrets to `deploy/server/.env.server` (git-ignored, mode 600) and starts everything.
 - Addresses: `SITE_DOMAIN` (start page, `/get.html` customer page, `/poster.html` printable QR posters, `/apk/`, iPhone web apps at `/customer/` and `/rider/`), `pharmacy.SITE_DOMAIN`, `admin.SITE_DOMAIN`. With an own domain, point three A records at the server.
 - Updates: a cron job runs `deploy/server/update.sh` every 5 minutes; when `main` has moved it rebuilds and restarts. APKs and web apps are rebuilt by the "Phone test APKs" workflow and committed, so they arrive the same way.
+- Fixed APK links: on `main` the same workflow also makes a GitHub release `apk-<run number>` (keeps the newest 5), so
+  `https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk` (and `SAB-KUCH-rider.apk`) always
+  give the newest build while the repo is public. Android builds carry `BUILD_NO` and show an update card when a newer
+  release exists (`packages/flutter_core/lib/widgets/update_notice.dart`). With the `APK_KEY_PASSWORD` secret (16+ chars)
+  one fixed test key, made once on `main` and kept AES-encrypted in `local-test/signing/`, signs every build so updates
+  install in place; without it each build gets a fresh debug key. Owner guide: `local-test/APK-LINK-PARHEIN.txt`.
 - Backups: `deploy/server/backup.sh` nightly at 03:30, `pg_dump` to `/root/sabkuch-backups`, 14 days kept.
 - Login codes while SMS is off: `deploy/server/codes.sh`.
 - The server starts in test mode (`TEST_LOGIN_CODE` set, `DEMO_DATA=true`, `TEST_RIDER_ANY_DISTANCE=true`). Before real customers: those three and `TEST_APP_PASSWORD` off, test data reset (SMS provider only if `APP_LOGIN=otp`), then `update.sh --force`.
