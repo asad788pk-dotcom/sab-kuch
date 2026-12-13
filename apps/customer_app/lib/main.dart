@@ -28,7 +28,10 @@ class App extends ConsumerWidget {
         builder: (context, child) => ColoredBox(
           color: const Color(0xFFE7E2EE),
           child: Center(
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child),
+            ),
           ),
         ),
       );

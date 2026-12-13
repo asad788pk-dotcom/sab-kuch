@@ -3,7 +3,12 @@
 # Free within GitHub's monthly minutes; with no spending limit set, GitHub never charges for it.
 # The APKs appear under the run's "Artifacts". On the login screen each app asks once for the
 # server address: the owner's computer on home Wi-Fi (PHONE-TEST.bat shows it) or an online server.
-# Signed with the debug key: for testing by hand, not for the Play Store.
+# Fixed link: every build on main is also put in a GitHub release, so the newest APKs are always at
+#   https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk  (and SAB-KUCH-rider.apk)
+# and the apps show "Naya version aa gaya hai" when a newer one is there (works while the repo is public).
+# Signing: with the APK_KEY_PASSWORD secret set, one fixed test key (made once, kept encrypted in
+# local-test/signing) signs every build, so updates install over the old app. Without it, a new debug key
+# per build (then the old app has to be removed first). Test key only, not the Play Store key.
 name: Phone test APKs
 on:
   workflow_dispatch:
@@ -11,8 +16,59 @@ on:
     paths: ['apps/rider_app/**', 'apps/customer_app/**', 'packages/flutter_core/**', '.github/workflows/phone-test-apks.yml']
 permissions:
   contents: read
+# One run per branch at a time, so the test key is never made twice.
+concurrency:
+  group: phone-test-apks-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ready: ${{ steps.k.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: k
+        name: Fixed test signing key
+        env:
+          PW: ${{ secrets.APK_KEY_PASSWORD }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          f=local-test/signing/test-apps.jks.enc
+          if [ -z "$PW" ]; then
+            echo "::notice::No APK_KEY_PASSWORD secret: signing with a new debug key (remove the old app before installing)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${#PW}" -lt 16 ]; then
+            echo "::warning::APK_KEY_PASSWORD is shorter than 16 characters: not used. Set a longer one."
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ ! -f "$f" ]; then
+            if [ "$GITHUB_REF_NAME" != "$MAIN" ]; then
+              echo "::notice::The test key is made only on $MAIN; this branch uses a debug key."
+              echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            mkdir -p local-test/signing
+            keytool -genkeypair -keystore "$RUNNER_TEMP/k.jks" -storetype PKCS12 -storepass:env PW -keypass:env PW \
+              -alias sabkuch-test -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=SAB KUCH test apps" >/dev/null
+            openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in "$RUNNER_TEMP/k.jks" -out "$f" -pass env:PW
+            rm -f "$RUNNER_TEMP/k.jks"
+            echo "Made a new test key (stored encrypted)."
+          fi
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in "$f" -out "$RUNNER_TEMP/k.jks" -pass env:PW 2>/dev/null; then
+            echo "::warning::APK_KEY_PASSWORD does not unlock local-test/signing/test-apps.jks.enc (was it changed?). Using a debug key."
+            rm -f "$RUNNER_TEMP/k.jks"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          rm -f "$RUNNER_TEMP/k.jks"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.k.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signing-key
+          path: local-test/signing/test-apps.jks.enc
+          retention-days: 1
   build:
+    needs: key
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -25,13 +81,29 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
+      - if: needs.key.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: signing-key
+          path: ${{ runner.temp }}/key
+      - if: needs.key.outputs.ready == 'true'
+        name: Unlock the test key
+        env:
+          PW: ${{ secrets.APK_KEY_PASSWORD }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in "$RUNNER_TEMP/key/test-apps.jks.enc" -out "$RUNNER_TEMP/k.jks" -pass env:PW
+          echo "SK_KEYSTORE=$RUNNER_TEMP/k.jks" >> "$GITHUB_ENV"
       - name: Build APK
         working-directory: apps/${{ matrix.app }}
         env:
           SK_CLEARTEXT: 'true'
+          SK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
         run: |
           flutter pub get
-          flutter build apk --release --dart-define=ASK_SERVER=true --dart-define=API_BASE=http://192.168.1.2:4000
+          flutter build apk --release --dart-define=ASK_SERVER=true --dart-define=API_BASE=http://192.168.1.2:4000 \
+            --build-number=${{ github.run_number }} --dart-define=BUILD_NO=${{ github.run_number }} \
+            --dart-define=UPDATE_REPO=${{ github.repository }}
+          rm -f "$RUNNER_TEMP/k.jks"
           mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/SAB-KUCH-${{ matrix.app }}-phone-test.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -55,8 +127,9 @@ jobs:
           retention-days: 30
   # Put both APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
   # computer and WIFI-START.bat serves them to phones on the home Wi-Fi (http://<computer>:8090).
+  # On main, also put both APKs in a GitHub release: the fixed "latest" link always gives the newest.
   publish:
-    needs: [build, web]
+    needs: [key, build, web]
     if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     permissions:
@@ -65,6 +138,27 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: dl }
+      - name: Release on the fixed link
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="apk-${GITHUB_RUN_NUMBER}"
+          cp dl/customer_app-phone-test/SAB-KUCH-customer_app-phone-test.apk SAB-KUCH-customer.apk
+          cp dl/rider_app-phone-test/SAB-KUCH-rider_app-phone-test.apk SAB-KUCH-rider.apk
+          if [ "${{ needs.key.outputs.ready }}" = "true" ]; then
+            note="Signed with the fixed test key: installs over the previous version."
+          else
+            note="Signed with a one-time debug key: remove the old app before installing."
+          fi
+          gh release create "$tag" SAB-KUCH-customer.apk SAB-KUCH-rider.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "SAB KUCH test apps (build ${GITHUB_RUN_NUMBER})" --latest \
+            --notes "Test apps built from ${GITHUB_SHA::7}. ${note}"
+          # Keep only the newest 5 test-app releases.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -E '^apk-[0-9]+$' \
+            | sort -t- -k2 -n -r | tail -n +6 | while read -r old; do
+              gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+            done
       - name: Commit APKs to local-test/apk
         run: |
           git config user.name "github-actions[bot]"
@@ -78,6 +172,11 @@ jobs:
             git add local-test/apk/*.apk
             rm -rf local-test/web && cp -r dl/web-builds local-test/web
             git add -A local-test/web
+            # A newly made test key (encrypted) is kept so every later build signs with the same key.
+            if [ -f dl/signing-key/test-apps.jks.enc ] && [ ! -f local-test/signing/test-apps.jks.enc ]; then
+              mkdir -p local-test/signing && cp dl/signing-key/test-apps.jks.enc local-test/signing/
+              git add local-test/signing/test-apps.jks.enc
+            fi
             git diff --cached --quiet && exit 0
             git commit -q -m "Phone test APKs and web apps (built from ${GITHUB_SHA::7})"
             git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0

@@ -32,11 +32,24 @@ android {
         manifestPlaceholders["cleartext"] = System.getenv("SK_CLEARTEXT") ?: "false"
     }
 
+    // Phone test builds are signed with one fixed test key (kept encrypted in the repo, unlocked in CI by the
+    // APK_KEY_PASSWORD secret), so a new APK installs over the old one without uninstalling. Without that key
+    // (local builds, or before the secret is set) the debug key is used, as before. Not the Play Store key.
+    val skKeystore = System.getenv("SK_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (skKeystore != null) {
+            create("skTest") {
+                storeFile = skKeystore
+                storePassword = System.getenv("SK_KEY_PASSWORD")
+                keyAlias = "sabkuch-test"
+                keyPassword = System.getenv("SK_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (skKeystore != null) signingConfigs.getByName("skTest") else signingConfigs.getByName("debug")
         }
     }
 }

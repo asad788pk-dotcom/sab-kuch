@@ -8,3 +8,4 @@ export 'auth/phone_check.dart';
 export 'widgets/attention_pulse.dart';
 export 'auth/key_store.dart';
 export 'widgets/trust_points.dart';
+export 'widgets/update_notice.dart';
