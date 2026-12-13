@@ -9,6 +9,8 @@ export function Verticals({ city }: { city: number }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<VerticalRow | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [rateFor, setRateFor] = useState<VerticalRow | null>(null);
+  const [rateText, setRateText] = useState('');
 
   const load = () => adminApi.verticals(city).then(setRows).catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, [city]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -18,6 +20,21 @@ export function Verticals({ city }: { city: number }) {
     setBusy(v.id);
     try {
       await adminApi.toggleVertical(city, v.id, !v.city_active);
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveRate(v: VerticalRow, useDefault: boolean) {
+    const n = Number(rateText.trim());
+    if (!useDefault && !(rateText.trim() !== '' && n >= 0 && n <= 50)) { setErr('Commission 0 se 50 ke darmiyan likhein, jaise 5 ya 8.5'); return; }
+    setRateFor(null);
+    setBusy(v.id);
+    try {
+      await adminApi.setVerticalCommission(city, v.id, !!v.city_active, useDefault ? null : Math.round(n * 100) / 100);
       await load();
     } catch (e) {
       setErr((e as Error).message);
@@ -43,12 +60,37 @@ export function Verticals({ city }: { city: number }) {
             </div>
             <dl className="mt-4 space-y-1 text-[15px]">
               <div className="flex justify-between"><dt className="text-black/55">Talaash ka daira</dt><dd>{((v.search_radius_m ?? 3000) / 1000).toFixed(1)} km</dd></div>
-              <div className="flex justify-between"><dt className="text-black/55">Commission</dt><dd>{Number(v.commission_rate ?? v.default_commission_rate)}%</dd></div>
+              <div className="flex items-center justify-between gap-2"><dt className="text-black/55">Commission</dt>
+                <dd className="flex items-center gap-2">
+                  {Number(v.commission_rate ?? v.default_commission_rate)}%
+                  {v.commission_rate == null && <span className="text-sm text-black/45">(default)</span>}
+                  <button disabled={busy === v.id} onClick={() => { setErr(null); setRateText(String(Number(v.commission_rate ?? v.default_commission_rate))); setRateFor(v); }}
+                    className="rounded-lg border border-line px-2 py-0.5 text-sm font-semibold">Badlein</button>
+                </dd></div>
               <div className="flex justify-between"><dt className="text-black/55">Shuru hua</dt><dd>{v.launched_at ? new Date(v.launched_at).toLocaleDateString('en-PK') : 'abhi nahi'}</dd></div>
             </dl>
           </Panel>
         ))}
       </div>
+      {rateFor && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5">
+            <h2 className="text-xl font-bold">{rateFor.name}: Multan ka commission</h2>
+            <p className="mt-2 text-black/65">
+              Har order ki dawaiyon/saman ki qeemat ka kitna feesad platform ka hoga. Sirf naye orders par lagega: pehle se lage orders apna commission rakhte hain.
+              Default {Number(rateFor.default_commission_rate)}% hai.
+            </p>
+            <label className="mt-4 block font-semibold" htmlFor="rate">Commission %</label>
+            <input id="rate" inputMode="decimal" value={rateText} onChange={(e) => setRateText(e.target.value)}
+              className="mt-1 h-11 w-full rounded-xl border border-line px-3" />
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button onClick={() => setRateFor(null)} className="h-11 rounded-xl border border-line px-4 font-semibold">Wapas</button>
+              <button onClick={() => saveRate(rateFor, true)} className="h-11 rounded-xl border border-line px-4 font-semibold">Default par wapas</button>
+              <button onClick={() => saveRate(rateFor, false)} className="h-11 rounded-xl bg-plum px-4 font-bold text-white">Mehfooz karein</button>
+            </div>
+          </div>
+        </div>
+      )}
       {confirm && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5">

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SAB KUCH پوسٹر</title>
+<script src="qrcode.js"></script>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #d9dde2; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; color: #1d232b; }
+  .bar { background: #fff; padding: 10px 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 16px; line-height: 1.8; }
+  .bar button { font: inherit; border: 0; border-radius: 8px; padding: 6px 14px; background: #e6f2f1; color: #0f766e; cursor: pointer; }
+  .bar button.on { background: #0f766e; color: #fff; }
+  .bar .warn { color: #b45309; width: 100%; }
+  .page { width: 210mm; height: 297mm; margin: 12px auto; background: #fff; display: flex; flex-direction: column; overflow: hidden; }
+  .top { background: #0f766e; color: #fff; text-align: center; padding: 18mm 10mm 12mm; }
+  .top h1 { margin: 0; font-size: 64px; font-family: Tahoma, sans-serif; letter-spacing: 3px; }
+  .top p { margin: 6mm 0 0; font-size: 34px; line-height: 1.7; }
+  .mid { flex: 1; padding: 10mm 16mm; font-size: 24px; line-height: 2.1; }
+  .mid ul { margin: 0; padding-right: 10mm; }
+  .qrrow { display: flex; align-items: center; gap: 10mm; padding: 0 16mm 10mm; }
+  #qr svg { width: 62mm; height: 62mm; display: block; }
+  .qrtext { font-size: 24px; line-height: 2; }
+  .qrtext b { color: #0f766e; }
+  .url { direction: ltr; unicode-bidi: embed; font-family: Consolas, monospace; font-size: 15px; color: #5b6470; word-break: break-all; }
+  .foot { background: #e6f2f1; color: #0f766e; text-align: center; padding: 6mm; font-size: 22px; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .page { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span>کس کے لیے پوسٹر؟</span>
+  <button data-for="customer">گاہک</button>
+  <button data-for="pharmacy">فارمیسی</button>
+  <button data-for="rider">رائیڈر</button>
+  <button onclick="window.print()">پرنٹ کریں</button>
+  <span class="warn" id="tempWarn" hidden>یہ پتا عارضی ہے اور کمپیوٹر بند ہونے پر بدل جاتا ہے۔ پرنٹ والے پوسٹر صرف کرائے کے مستقل سرور والے صفحے سے بنائیں۔</span>
+</div>
+
+<div class="page">
+  <div class="top">
+    <h1>SAB KUCH</h1>
+    <p id="headline"></p>
+  </div>
+  <div class="mid"><ul id="points"></ul></div>
+  <div class="qrrow">
+    <div id="qr"></div>
+    <div>
+      <div class="qrtext" id="qrtext"></div>
+      <div class="url" id="url"></div>
+    </div>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+  var TEXT = {
+    customer: {
+      headline: 'ملتان میں دوائیں، گھر کے دروازے پر',
+      points: [
+        'نسخے کی تصویر بھیجیں یا دوا کا نام لکھیں',
+        'رجسٹرڈ فارمیسی کا فارماسسٹ ہر دوا دیکھ کر قیمت بتائے',
+        'قیمت پسند آئے تو آرڈر پکا کریں',
+        'پیسے دوا ملنے پر نقد دیں'
+      ],
+      qr: 'فون کے کیمرے سے یہ کوڈ اسکین کریں اور <b>ایپ لیں</b>',
+      foot: 'Android اور iPhone دونوں پر'
+    },
+    pharmacy: {
+      headline: 'اپنی فارمیسی کو آن لائن لائیں',
+      points: [
+        'محلے کے نئے گاہکوں کے آرڈر سیدھے آپ کی دکان پر',
+        'ہر دوا آپ کا فارماسسٹ دیکھ کر منظور کرتا ہے',
+        'ڈیلیوری ہمارے رائیڈر کرتے ہیں',
+        'ہر ہفتے حساب صاف'
+      ],
+      qr: 'اسکین کریں اور <b>فارمیسی پینل</b> دیکھیں',
+      foot: 'شامل ہونے کے لیے ہم سے رابطہ کریں'
+    },
+    rider: {
+      headline: 'موٹر سائیکل ہے؟ رائیڈر بنیں',
+      points: [
+        'اپنے وقت پر کام کریں',
+        'ہر ڈیلیوری کی کمائی ایپ میں نظر آئے',
+        'ملتان کے اندر قریبی آرڈر',
+        'ہر ہفتے ادائیگی'
+      ],
+      qr: 'اسکین کریں اور <b>رائیڈر کی ایپ</b> لیں',
+      foot: 'شامل ہونے کے لیے ہم سے رابطہ کریں'
+    }
+  };
+  var links = {};
+
+  function target(kind) {
+    var o = location.origin;
+    if (kind === 'pharmacy' && /^https:\/\/[a-z0-9.-]+$/.test(links.pharmacy || '')) return links.pharmacy;
+    if (kind === 'rider') return o + '/get.html#rider';
+    return o + '/get.html';
+  }
+
+  function show(kind) {
+    if (!TEXT[kind]) kind = 'customer';
+    var t = TEXT[kind];
+    document.getElementById('headline').textContent = t.headline;
+    var ul = document.getElementById('points');
+    ul.innerHTML = '';
+    t.points.forEach(function (p) { var li = document.createElement('li'); li.textContent = p; ul.appendChild(li); });
+    document.getElementById('qrtext').innerHTML = t.qr;
+    document.getElementById('foot').textContent = t.foot;
+    var url = target(kind);
+    var q = qrcode(0, 'M');
+    q.addData(url);
+    q.make();
+    document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    document.getElementById('url').textContent = url;
+    var btns = document.querySelectorAll('.bar button[data-for]');
+    for (var i = 0; i < btns.length; i++) btns[i].className = btns[i].getAttribute('data-for') === kind ? 'on' : '';
+    history.replaceState(null, '', '?for=' + kind);
+  }
+
+  var start = (new URLSearchParams(location.search).get('for')) || 'customer';
+  var btns = document.querySelectorAll('.bar button[data-for]');
+  for (var i = 0; i < btns.length; i++) btns[i].onclick = function () { show(this.getAttribute('data-for')); };
+  show(start);
+  fetch('/links.json', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (l) {
+      if (!l) return;
+      links = l;
+      if (!l.fixed) document.getElementById('tempWarn').hidden = false;
+      show(new URLSearchParams(location.search).get('for') || 'customer');
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>

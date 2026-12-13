@@ -26,7 +26,7 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'customers', label: 'Customers', perm: 'people.view' },
   { id: 'prescriptions', label: 'Nuskhay', perm: 'rx.view' },
   { id: 'orders', label: 'Orders', perm: 'orders.view' },
-  { id: 'verticals', label: 'Khaanay (on/off)', perm: 'settings.manage' },
+  { id: 'verticals', label: 'Khaanay aur commission', perm: 'settings.manage' },
   { id: 'stores', label: 'Stores', perm: 'people.view' },
   { id: 'riders', label: 'Riders', perm: 'people.view' },
   { id: 'payouts', label: 'Payouts', perm: 'finance.view' },

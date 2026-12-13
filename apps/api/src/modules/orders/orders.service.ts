@@ -7,7 +7,7 @@ import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { DispatchService } from '../dispatch/dispatch.service';
-import { quoteDelivery, resolveCommissionRate, round2 } from './pricing';
+import { quoteDelivery, resolveCommissionRate, riderShare, round2 } from './pricing';
 
 export interface CheckoutInput {
   storeId: string;
@@ -137,6 +137,8 @@ export class OrdersService {
     if (subtotal < Number(a.store.min_order_amount ?? 0)) throw new BadRequestException(`Minimum order is Rs ${a.store.min_order_amount}`);
     const d = await quoteDelivery(this.db, a.store.id, a.inp.lng, a.inp.lat, a.deliveryMode, c);
     const deliveryFee = a.quotedDeliveryFee ?? d.deliveryFee;
+    // The rider's share comes from the fee the customer actually pays (a pharmacy quote may differ from the zone fee).
+    const riderFee = a.deliveryMode === 'platform_rider' ? riderShare(deliveryFee) : 0;
     const rate = await resolveCommissionRate(this.db, a.store.id, c);
     const commission = round2((subtotal * rate) / 100);
     const total = round2(subtotal + deliveryFee);
@@ -152,7 +154,7 @@ export class OrdersService {
        RETURNING id, order_number, status, total_amount, delivery_otp`,
       [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
        a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
-       status, subtotal, deliveryFee, total, rate, commission, d.riderFee, a.inp.paymentMethod, a.inp.note ?? null], c);
+       status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null], c);
 
     for (const l of a.lines) {
       await this.db.query(

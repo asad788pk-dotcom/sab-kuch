@@ -1,0 +1,71 @@
+# SAB KUCH on a rented server (Ubuntu VPS). Set up once with deploy/server/setup.sh; it writes .env.server.
+# Used together with the main file:
+#   docker compose -p sabkuch --env-file deploy/server/.env.server \
+#     -f docker-compose.yml -f deploy/server/docker-compose.server.yml --profile full up -d
+# What changes from the home test:
+#   - Caddy is the only thing open to the internet (ports 80 and 443), with free automatic https;
+#   - three addresses: SITE_DOMAIN (testers' page, apps for iPhone, server), pharmacy.SITE_DOMAIN, admin.SITE_DOMAIN;
+#   - real random secrets and database password, live login-code limits, no code inbox;
+#   - test numbers log in with TEST_LOGIN_CODE (leave it empty to turn that off before the real launch).
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/server/setup.sh}
+  redis:
+    ports: !reset []
+  api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgres://sab:${POSTGRES_PASSWORD}@postgres:5432/sab_kuch
+      DEV_OTP_INBOX: "false"
+      JWT_SECRET: ${JWT_SECRET:?run deploy/server/setup.sh}
+      OTP_PEPPER: ${OTP_PEPPER:?run deploy/server/setup.sh}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY:?run deploy/server/setup.sh}
+      JWT_ACCESS_TTL: "15m"
+      TEST_LOGIN_CODE: ${TEST_LOGIN_CODE:-}
+      TEST_RIDER_ANY_DISTANCE: ${TEST_RIDER_ANY_DISTANCE:-false}
+      PUBLIC_API_URL: ""
+      CORS_ORIGINS: https://${SITE_DOMAIN},https://pharmacy.${SITE_DOMAIN},https://admin.${SITE_DOMAIN}
+      TRUST_PROXY: "1"
+      OTP_RESEND_COOLDOWN_SEC: "60"
+      OTP_MAX_PER_PHONE_HOUR: "5"
+      OTP_MAX_PER_PHONE_DAY: "15"
+      OTP_MAX_PER_IP_HOUR: "100"
+      RATE_LIMIT_PER_MIN: "600"
+      OTP_VERIFY_PER_IP_10MIN: "60"
+      STAFF_LOGIN_PER_IP_10MIN: "20"
+      DEMO_DATA: ${DEMO_DATA:-false}
+      RIDER_FEE_SHARE_PCT: ${RIDER_FEE_SHARE_PCT:-80}
+  pharmacy:
+    ports: !reset []
+    build:
+      args: { APP: vendor-panel, NEXT_PUBLIC_API_URL: "/v1", NEXT_PUBLIC_WS_URL: "/" }
+  admin:
+    ports: !reset []
+    build:
+      args: { APP: admin-panel, NEXT_PUBLIC_API_URL: "/v1", NEXT_PUBLIC_WS_URL: "/" }
+  # The Flutter web apps are served by Caddy from local-test/web (at /customer/ and /rider/).
+  customer:
+    profiles: !override ["home-only"]
+  rider:
+    profiles: !override ["home-only"]
+  caddy:
+    profiles: ["full"]
+    image: caddy:2-alpine
+    depends_on: [api, pharmacy, admin]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?run deploy/server/setup.sh}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./local-test/online/start:/srv/start:ro
+      - ./local-test/apk:/srv/apk:ro
+      - ./local-test/web:/srv/web:ro
+      - ./deploy/server/runtime:/srv/runtime:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  caddy_data:
+  caddy_config:

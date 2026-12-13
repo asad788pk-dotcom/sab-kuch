@@ -183,6 +183,10 @@ export const adminApi = {
   verticals: (city: number): Promise<VerticalRow[]> => (DEMO ? demo.verticals() : api(`${c(city)}/verticals`)),
   toggleVertical: (city: number, id: number, isActive: boolean) =>
     DEMO ? demo.toggleVertical(id, isActive) : api(`${c(city)}/verticals/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+  /** City commission % for a business line (null = back to the line's default). New orders only: placed orders keep theirs. */
+  setVerticalCommission: (city: number, id: number, isActive: boolean, commissionRate: number | null) =>
+    DEMO ? demo.setVerticalCommission(id, commissionRate)
+      : api(`${c(city)}/verticals/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive, commissionRate }) }),
   verifyStore: (id: string, v: boolean) => (DEMO ? demo.verify('store', id, v) : api(`/admin/stores/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   verifyRider: (id: string, v: boolean) => (DEMO ? demo.verify('rider', id, v) : api(`/admin/riders/${id}/verify`, { method: 'PATCH', body: JSON.stringify({ isVerified: v }) })),
   payouts: (periodStart: string): Promise<PayoutRow[]> => (DEMO ? demo.payouts() : api(`/admin/payouts?periodStart=${periodStart}`)),

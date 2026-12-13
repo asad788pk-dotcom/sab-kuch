@@ -43,7 +43,7 @@
   <ul>
     <li>یہ ٹیسٹ سرور ہے۔ کوئی دوا اصل میں نہیں آئے گی اور کوئی پیسہ نہیں لگے گا۔</li>
     <li class="warn">اپنا یا کسی کا اصل نسخہ، اصل نام، اصل پتا یا شناختی کارڈ نمبر نہ ڈالیں۔ نسخے کی تصویر چاہیے ہو تو کوئی پرانا یا فرضی نسخہ استعمال کریں۔</li>
-    <li>یہ سرور ٹیسٹ چلانے والے کے کمپیوٹر سے چلتا ہے۔ کبھی بند ملے تو تھوڑی دیر بعد دوبارہ کوشش کریں یا ان سے پوچھیں۔</li>
+    <li>سرور کبھی بند ملے تو تھوڑی دیر بعد دوبارہ کوشش کریں یا ٹیسٹ چلانے والے سے پوچھیں۔</li>
   </ul>
 </section>
 
@@ -53,14 +53,20 @@
   <a class="btn" href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>گاہک کی ایپ</a>
   <a class="btn" href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر کی ایپ</a>
   <p class="note">فون پوچھے کہ "نامعلوم ایپ" انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔ پرانا ٹیسٹ ورژن پہلے سے ہو تو پہلے اسے ہٹا دیں۔</p>
-  <p class="note">iPhone والے: ابھی صرف Android ایپ ہے۔ آپ فارمیسی پینل (نیچے) کسی بھی کمپیوٹر یا فون کے براؤزر میں ٹیسٹ کر سکتے ہیں۔</p>
+  <p class="note" id="iphoneNone">iPhone والے: ابھی صرف Android ایپ ہے۔ آپ فارمیسی پینل (نیچے) کسی بھی کمپیوٹر یا فون کے براؤزر میں ٹیسٹ کر سکتے ہیں۔</p>
+  <div id="iphoneWeb" hidden>
+    <p><b>iPhone والے:</b> نیچے والا بٹن <b>Safari</b> میں کھولیں، پھر نیچے شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔ اس میں سرور کا پتا لکھنے کی ضرورت نہیں۔</p>
+    <a class="btn light" href="/customer/">گاہک کی ایپ (iPhone)</a>
+    <a class="btn light" href="/rider/">رائیڈر کی ایپ (iPhone)</a>
+    <p class="note">iPhone والی رائیڈر ایپ ابھی ٹیسٹ کے لیے ملتان کے اندر خود ہی ایک فرضی مقام دکھاتی ہے۔</p>
+  </div>
 </section>
 
 <section>
   <h2>2. ایپ میں سرور کا پتا لکھیں</h2>
   <p>ایپ کھولنے پر "Server ka address" مانگے گی۔ وہاں یہ لکھیں:</p>
   <div class="box"><span class="ltr big" id="server">...</span><button class="btn light" type="button" data-copy="server">کاپی کریں</button></div>
-  <p class="note">یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔</p>
+  <p class="note" id="serverChanges">یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔</p>
 </section>
 
 <section>
@@ -141,6 +147,13 @@
   <p class="note">اسکرین شاٹ ہو تو ٹیسٹ چلانے والے کو واٹس ایپ پر بھیج دیں اور اوپر لکھ دیں کہ تصویر بھیجی ہے۔</p>
 </section>
 
+<section id="marketing" hidden>
+  <h2>مارکیٹنگ</h2>
+  <a class="btn" href="/get.html">گاہکوں کا صفحہ</a>
+  <a class="btn light" href="/poster.html">QR والا پوسٹر پرنٹ کریں</a>
+  <p class="note">گاہکوں کو "گاہکوں کا صفحہ" والا لنک بھیجیں۔ پوسٹر میں گاہک، فارمیسی یا رائیڈر چن کر پرنٹ کریں۔</p>
+</section>
+
 </main>
 <script>
 (function () {
@@ -157,7 +170,10 @@
     .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
     .then(function (j) {
       document.getElementById('code').textContent = /^\d{6}$/.test(j.code || '') ? j.code : 'ٹیسٹ چلانے والے سے پوچھیں';
-      setLink('pharmacyLink', /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.pharmacy || '') ? j.pharmacy : '');
+      setLink('pharmacyLink', /^https:\/\/[a-z0-9.-]+$/.test(j.pharmacy || '') ? j.pharmacy : '');
+      if (j.fixed === true) document.getElementById('serverChanges').hidden = true;
+      if (j.fixed === true) document.getElementById('marketing').hidden = false;
+      if (j.web === true) { document.getElementById('iphoneNone').hidden = true; document.getElementById('iphoneWeb').hidden = false; }
     })
     .catch(function () {
       document.getElementById('code').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';

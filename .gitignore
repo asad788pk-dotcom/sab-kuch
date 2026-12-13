@@ -26,3 +26,6 @@ next-env.d.ts
 # Online test server (ONLINE-TEST.bat): secrets and the current tunnel addresses stay on the owner's computer only
 local-test/online/runtime/*
 !local-test/online/runtime/.gitkeep
+deploy/server/.env.server
+deploy/server/runtime/*
+!deploy/server/runtime/.gitkeep

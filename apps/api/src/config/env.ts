@@ -50,6 +50,8 @@ const Env = z.object({
   TEST_PHONES: z.string().default('03001111111,03002222222,03003333333,03004444444,03006666666,03007777777,0300000*'),
   /** Online test server only: when no rider is near enough, offer the order to the nearest online rider anywhere. */
   TEST_RIDER_ANY_DISTANCE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Share of the delivery fee a platform rider earns, in % (the rest is the platform's). Applies to new orders. */
+  RIDER_FEE_SHARE_PCT: z.coerce.number().min(0).max(100).default(80),
   // ---- Timers (shown as live countdowns in the apps and panels) ----
   /** Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. */
   RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(180),

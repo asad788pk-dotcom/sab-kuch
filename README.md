@@ -68,6 +68,7 @@ code of the test branch with git (only changed files) and rebuilds only what cha
 are committed for this (no Flutter needed on the test PC); after changing a Flutter app, run `scripts/local-test/build-web.sh`
 and commit the result.
 Outside testers from anywhere (free, from the test PC): `local-test/ONLINE-TEST.bat` (see `local-test/ONLINE-PARHEIN.txt`).
+Rented server (one Ubuntu VPS, automatic https and updates): `deploy/server/setup.sh` (see `deploy/server/SERVER-PARHEIN.txt`). Marketing texts: `docs/marketing/MARKETING-PARHEIN.txt`.
 Going live (Railway): see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## The two flows
