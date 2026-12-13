@@ -1,0 +1,164 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../data/market.dart';
+import '../data/market_providers.dart';
+import 'widgets.dart';
+
+/// One search box for everything: business types, services (plumber, AC), shops and products.
+class SearchScreen extends ConsumerStatefulWidget {
+  const SearchScreen({super.key, this.initial});
+  final String? initial;
+  @override
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  late final _q = TextEditingController(text: widget.initial ?? '');
+  Timer? _debounce;
+  SearchResult? _res;
+  Object? _error;
+  bool _busy = false;
+  int _seq = 0;
+
+  static const _ideas = ['Plumber', 'Electrician', 'AC', 'Chawal', 'Doodh', 'Sabzi', 'Plastic', 'Lipstick'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (_q.text.trim().length >= 2) _run();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _changed(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _run);
+    setState(() {});
+  }
+
+  Future<void> _run() async {
+    final q = _q.text.trim();
+    if (q.length < 2) {
+      setState(() => _res = null);
+      return;
+    }
+    final my = ++_seq;
+    setState(() => _busy = true);
+    try {
+      final p = ref.read(searchPointProvider);
+      final r = await ref.read(marketRepositoryProvider).search(q, lat: p.latitude, lng: p.longitude);
+      if (my == _seq && mounted) setState(() => (_res = r, _error = null));
+    } catch (e) {
+      if (my == _seq && mounted) setState(() => _error = e);
+    } finally {
+      if (my == _seq && mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _pick(String s) {
+    _q.text = s;
+    _q.selection = TextSelection.collapsed(offset: s.length);
+    _run();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _res;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: TextField(
+          controller: _q,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          onChanged: _changed,
+          onSubmitted: (_) => _run(),
+          decoration: InputDecoration(
+            hintText: 'Dawai, saman, dukaan ya mistri dhoondein',
+            border: InputBorder.none,
+            suffixIcon: _q.text.isEmpty
+                ? null
+                : IconButton(tooltip: 'Saaf karein', icon: const Icon(Icons.close), onPressed: () {
+                      _q.clear();
+                      _changed('');
+                    }),
+          ),
+        ),
+        bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+        if (_q.text.trim().length < 2) ...[
+          const Text('Log yeh dhoondte hain', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in _ideas) ActionChip(label: Text(s), onPressed: () => _pick(s)),
+          ]),
+          const SizedBox(height: 16),
+          const Text('Dawai chahiye? Home par "Dawai mangwaein" se nuskha bhejein.', style: TextStyle(color: Colors.black54)),
+        ] else if (_error != null && r == null)
+          ErrorNote(_error!, onRetry: _run)
+        else if (r != null && r.isEmpty && !_busy)
+          EmptyNote('"${_q.text.trim()}" ka kuch nahi mila. Doosre lafz se dhoondein.')
+        else if (r != null) ..._results(r),
+      ]),
+    );
+  }
+
+  List<Widget> _results(SearchResult r) => [
+        if (r.types.isNotEmpty || r.categories.isNotEmpty) ...[
+          const _Head('Qismein aur services'),
+          for (final t in r.types)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: TintIcon(icon: bizIcon(t.icon), color: t.tint, size: 40),
+              title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: t.tagline == null ? null : Text(t.tagline!),
+              onTap: () => context.push('/m/${t.slug}'),
+            ),
+          for (final c in r.categories)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: TintIcon(icon: bizIcon(c.icon), color: hexColor(c.color), size: 40),
+              title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(c.kind == BizKind.service ? '${c.typeName} · ghar bulaein' : c.typeName),
+              onTap: () => context.push(c.kind == BizKind.service ? '/book/${c.typeSlug}?cat=${c.id}' : '/m/${c.typeSlug}?cat=${c.id}'),
+            ),
+        ],
+        if (r.businesses.isNotEmpty) ...[
+          const _Head('Dukaanein aur mistri'),
+          for (final b in r.businesses) BusinessCard(b: b, onTap: () => context.push('/b/${b.id}')),
+        ],
+        if (r.products.isNotEmpty) ...[
+          const _Head('Saman'),
+          for (final p in r.products)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text([p.storeName ?? '', if (p.distanceM != null) Business(id: '', name: '', distanceM: p.distanceM).distance]
+                    .where((s) => s.isNotEmpty)
+                    .join(' · ')),
+                trailing: p.price == null ? const Icon(Icons.chevron_right) : Text(rs(p.price!), style: const TextStyle(fontWeight: FontWeight.w800)),
+                onTap: p.storeId == null ? null : () => context.push('/b/${p.storeId}?q=${Uri.encodeQueryComponent(p.name)}'),
+              ),
+            ),
+        ],
+      ];
+}
+
+class _Head extends StatelessWidget {
+  const _Head(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.fromLTRB(0, 12, 0, 6), child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)));
+}

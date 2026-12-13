@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../market/data/market.dart' show bizIcon, hexColor;
+import '../../market/data/market_providers.dart';
 import '../../pharmacy_rx/domain/models.dart' show rupees, RxSummary, RxStatus;
 import '../domain/order.dart';
 
@@ -59,11 +61,41 @@ class MyOrdersScreen extends ConsumerWidget {
             child: Text('Orders',
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
     ];
+    final bookings = ref.watch(myBookingsProvider).valueOrNull ?? const [];
+    final bookingCards = [
+      if (bookings.isNotEmpty)
+        const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
+            child: Text('Service bookings',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+      for (final b in bookings.take(10))
+        Card(
+          child: ListTile(
+            onTap: () async {
+              await context.push('/booking/${b.id}');
+              ref.invalidate(myBookingsProvider);
+            },
+            leading: Icon(bizIcon(b.icon), color: hexColor(b.color)),
+            title: Text('#${b.number} · ${b.title}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(b.status.label,
+                style: TextStyle(
+                    color: b.status.isOpen ? SkColors.brand : Colors.black54)),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+        ),
+      if (bookings.isNotEmpty && openRx.isEmpty)
+        const Padding(
+            padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Text('Orders',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Mere orders')),
       body: RefreshIndicator(
         onRefresh: () {
           ref.invalidate(myOpenRxProvider);
+          ref.invalidate(myBookingsProvider);
           return ref.refresh(myOrdersProvider.future);
         },
         child: orders.when(
@@ -77,6 +109,7 @@ class MyOrdersScreen extends ConsumerWidget {
               ? ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   children: [
+                      ...bookingCards,
                       ...rxCards,
                       const Padding(
                           padding: EdgeInsets.all(8),
@@ -85,6 +118,7 @@ class MyOrdersScreen extends ConsumerWidget {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   children: [
+                      ...bookingCards,
                       ...rxCards,
                       for (final o in list)
                         AttentionPulse(

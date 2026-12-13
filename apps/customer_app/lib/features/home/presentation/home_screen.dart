@@ -6,12 +6,17 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../app/providers.dart';
 import '../../addresses/domain/picked_address.dart';
+import '../../market/data/market_providers.dart';
+import '../../market/presentation/home_market.dart';
 import '../../orders/presentation/my_orders_screen.dart' show myRecentRxProvider;
 import '../../pharmacy_rx/domain/models.dart' show RxKind, RxStatus, RxSummary;
 
-/// Home (Figma C1): three ways to order medicine, a privacy note, the customer's recent nuskhay.
+/// Home (Figma C1): search, every business type that is switched on, three ways to order medicine, a privacy note,
+/// the customer's recent nuskhay.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
+
+  static final _pharmacyKey = GlobalKey();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,7 +38,11 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () async => ref.invalidate(myRecentRxProvider),
+          onRefresh: () async {
+            ref.invalidate(myRecentRxProvider);
+            ref.invalidate(bizTypesProvider);
+            ref.invalidate(myBookingsProvider);
+          },
           child: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
             Row(children: [
               Expanded(
@@ -55,8 +64,18 @@ class HomeScreen extends ConsumerWidget {
                 onPressed: () => context.push('/orders'),
               ),
             ]),
+            const SizedBox(height: 12),
+            const HomeSearchBar(),
+            const HomeOpenBookings(),
+            const SizedBox(height: 16),
+            HomeModules(
+              onPharmacy: () {
+                final c = _pharmacyKey.currentContext;
+                if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+              },
+            ),
             const SizedBox(height: 14),
-            Text(me?.firstName.isNotEmpty == true ? 'Assalam o Alaikum, ${me!.firstName}' : 'Assalam o Alaikum',
+            Text(key: _pharmacyKey, me?.firstName.isNotEmpty == true ? 'Assalam o Alaikum, ${me!.firstName}' : 'Assalam o Alaikum',
                 style: const TextStyle(color: Colors.black54)),
             Text('Dawai mangwaein', style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
@@ -112,13 +131,6 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              const 
-              Text('Jald aa raha hai:', style: TextStyle(color: Colors.black45)),
-              for (final v in ['Grocery', 'Cosmetics', 'Fresh sabzi'])
-                Chip(label: Text(v), visualDensity: VisualDensity.compact, side: const BorderSide(color: SkColors.line)),
-            ]),
           ]),
         ),
       ),
