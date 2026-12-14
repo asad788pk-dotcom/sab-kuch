@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../alerts/waiting_answer.dart';
 import '../domain/models.dart';
 import 'rx_repository.dart';
 
@@ -8,6 +9,7 @@ import 'rx_repository.dart';
 class FakeRxRepository implements RxRepository {
   final _started = <String, DateTime>{};
   String? _acceptedId;
+  final _rejected = <String>{};
 
   @override
   Future<String> upload(List<RxPhoto> photos,
@@ -30,7 +32,7 @@ class FakeRxRepository implements RxRepository {
       'status': status,
       'expires_at': DateTime.now().add(const Duration(minutes: 28)).toIso8601String(),
       'ai_extracted_data': s < 3 ? null : _extraction,
-      'quotations': s < 10 ? [] : (s < 14 ? [_quotes.first] : _quotes),
+      'quotations': s < 10 ? [] : [for (final q in (s < 14 ? [_quotes.first] : _quotes)) if (!_rejected.contains(q['id'])) q],
     });
   }
 
@@ -62,6 +64,27 @@ class FakeRxRepository implements RxRepository {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _acceptedId = quotationId;
     return 'demo-order';
+  }
+
+  @override
+  Future<void> reject(String quotationId) async => _rejected.add(quotationId);
+
+  /// Demo: the sample bills ring like real ones until one is ordered or each is said no to.
+  @override
+  Future<WaitingAnswers> waiting() async {
+    if (_acceptedId != null || _started.isEmpty) return const WaitingAnswers.none();
+    final e = _started.entries.last;
+    final s = DateTime.now().difference(e.value).inSeconds;
+    if (s < 10) return const WaitingAnswers([], open: 1);
+    return WaitingAnswers([
+      for (final q in (s < 14 ? [_quotes.first] : _quotes))
+        if (!_rejected.contains(q['id']))
+          WaitingAnswer.quote(
+              id: q['id'] as String,
+              requestId: e.key,
+              storeName: q['store_name'] as String,
+              total: double.parse(q['total_amount'] as String)),
+    ], open: 1);
   }
 
   static const _extraction = {

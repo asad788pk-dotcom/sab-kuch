@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../alerts/answer_bell.dart';
 import '../domain/models.dart';
 
 /// One pharmacy's verified price list. Customer picks payment and accepts,
@@ -41,6 +42,56 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
   bool _busy = false;
   String? _error;
 
+  /// The bell is quiet while this bill is open; it rings again if the customer leaves without answering.
+  late final AnswerBell _bell = ref.read(answerBellProvider.notifier);
+  String get _screenKey => 'q:${widget.quote.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    // After this frame: a provider must not change while the screen is being built.
+    Future.microtask(() => _bell.view(_screenKey));
+  }
+
+  @override
+  void dispose() {
+    final k = _screenKey;
+    Future.microtask(() => _bell.unview(k));
+    super.dispose();
+  }
+
+  /// "Rad karein": no to this pharmacy's bill. The bell stops; other pharmacies' bills can still come.
+  Future<void> _reject() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Yeh bill rad karein?'),
+        content: const Text('Is pharmacy ka bill band ho jayega. Doosri pharmacies ke bill phir bhi aa sakte hain.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Wapas')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Haan, rad karein')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(rxRepositoryProvider).reject(widget.quote.id);
+      _bell.refresh();
+      if (mounted) context.pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _accept() async {
     setState(() {
       _busy = true;
@@ -53,6 +104,7 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           if (items[k].id != null && items[k].isAvailable && _qty[k] != items[k].quantity) items[k].id!: _qty[k],
       };
       final orderId = await ref.read(rxRepositoryProvider).accept(widget.quote.id, _pay, quantities: changes);
+      _bell.refresh(); // the other pharmacies' bills close with this order: the bell stops
       if (mounted) context.go('/order/$orderId?new=1');
     } catch (e) {
       setState(() => _error = friendlyError(e));
@@ -133,6 +185,13 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
         FilledButton(
           onPressed: _busy || empty ? null : _accept,
           child: Text(_busy ? 'Order lag raha hai…' : empty ? 'Kam az kam aik dawai rakhein' : 'Order lagayein · ${rupees(total)}'),
+        ),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _reject,
+          style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          icon: const Icon(Icons.close),
+          label: const Text('Yeh bill rad karein'),
         ),
       ]),
     );

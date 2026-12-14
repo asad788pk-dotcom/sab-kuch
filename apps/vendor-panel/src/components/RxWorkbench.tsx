@@ -145,7 +145,10 @@ export function RxWorkbench() {
               <h2 className="mb-2 mt-3 text-sm font-semibold text-black/55">Qeemat bhej di ({done.length})</h2>
               {done.map((r) => (
                 <div key={r.id} className="flex justify-between border-t border-line py-2 text-sm">
-                  <span>{rxName(r.id)}</span><span className="font-semibold text-ok">Customer ka intezar</span>
+                  <span>{rxName(r.id)}</span>
+                  {r.my_quotation_status === 'rejected'
+                    ? <span className="font-semibold text-black/50">Customer ne mana kar diya</span>
+                    : <span className="font-semibold text-ok">Customer ka intezar</span>}
                 </div>
               ))}
             </div>

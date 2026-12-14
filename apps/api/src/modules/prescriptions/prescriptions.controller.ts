@@ -86,6 +86,18 @@ export class PrescriptionsController {
     return this.rx.acceptQuotation(u.sub, id, paymentMethod, items);
   }
 
+  /** "Rad karein": the customer says no to this one pharmacy's bill. */
+  @Roles('customer') @Post('quotations/:id/reject')
+  reject(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.rx.rejectQuotation(u.sub, id);
+  }
+
+  /** Bills and bill changes still waiting for this customer's yes or no (the app keeps ringing while any is here). */
+  @Roles('customer') @Get('me/waiting-answers')
+  waiting(@CurrentUser() u: AuthUser) {
+    return this.rx.waitingAnswers(u.sub);
+  }
+
   // ---------------- Pharmacy (vendor panel) ----------------
   /** Inbox: live prescription requests broadcast to this pharmacy. */
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests')
