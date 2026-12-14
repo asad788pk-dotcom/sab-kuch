@@ -30,7 +30,7 @@ export function Panel({ title, right, children, className = '' }: { title?: stri
 export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-[15px]">
+      <table className="rtable w-full min-w-[640px] border-collapse text-[15px]">
         <thead><tr>{head.map((h, i) => <th key={i} className="border-b border-line px-2 py-2 text-left text-sm font-semibold text-black/55">{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>

@@ -15,3 +15,16 @@
 body { background: var(--color-screen); color: #1b1430; overflow-x: clip; }
 button, input, select, textarea { font: inherit; }
 :focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+
+/* Phone: tables become one card per row (labels come from components/PhoneTables.tsx). */
+@media (max-width: 639px) {
+  table.rtable { min-width: 0; }
+  table.rtable, table.rtable tbody { display: block; width: 100%; }
+  table.rtable thead { display: none; }
+  table.rtable tr { display: block; margin-bottom: 10px; padding: 2px 12px; border: 1px solid var(--color-line); border-radius: 14px; background: #fff; }
+  table.rtable td { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 9px 0; border-bottom: 1px dashed var(--color-line); text-align: right; overflow-wrap: anywhere; }
+  table.rtable td:last-child { border-bottom: 0; }
+  table.rtable td[data-label]:not([data-label=""]) { justify-content: space-between; }
+  table.rtable td[data-label]:not([data-label=""])::before { content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left; font-size: 13px; font-weight: 600; color: rgb(0 0 0 / 0.55); }
+  table.rtable tr.rt-full td { display: block; text-align: left; }
+}

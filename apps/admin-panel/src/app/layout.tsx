@@ -1,5 +1,11 @@
 import './globals.css';
-export const metadata = { title: 'SAB KUCH admin' };
+import { PhoneTables } from '@/components/PhoneTables';
+export const metadata = {
+  title: 'SAB KUCH admin',
+  // Phone: "Add to Home screen" opens it full screen with its own icon (icon.png, apple-icon.png, manifest.ts).
+  appleWebApp: { capable: true, title: 'SK Admin', statusBarStyle: 'default' as const },
+};
+export const viewport = { themeColor: '#241a3a' };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ur-Latn">
@@ -8,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
       </head>
-      <body>{children}</body>
+      <body>{children}<PhoneTables /></body>
     </html>
   );
 }

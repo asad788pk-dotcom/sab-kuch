@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, setSession } from '@/lib/api';
 
 type Mode = 'login' | 'totp' | 'enroll' | 'change' | 'setup-phone' | 'setup';
-interface Step { step: 'totp' | 'enroll' | 'change'; ticket: string; qr?: string; secret?: string }
+interface Step { step: 'totp' | 'enroll' | 'change'; ticket: string; qr?: string; secret?: string; otpauthUrl?: string }
 interface Done { accessToken: string; refreshToken: string; role: string; perms: string[]; phone: string; name: string | null; cityId: number }
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal';
@@ -71,10 +71,13 @@ export default function LoginPage() {
           <form onSubmit={(e) => { e.preventDefault(); run(async () => finish(await post<Done>('/staff/login/totp', { ticket: step.ticket, code }))); }}>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-black/70">
               <li>Phone par <b>Google Authenticator</b> ya <b>Microsoft Authenticator</b> app lagayein (muft).</li>
-              <li>App mein &quot;+&quot; dabayein aur yeh QR scan karein.</li>
+              <li>App mein &quot;+&quot; dabayein aur yeh QR scan karein. Isi phone par khola hai? Neeche wala button dabayein, ya lambi key app mein &quot;Enter a setup key&quot; se likhein.</li>
               <li>App jo 6 hindsay dikhaye, neeche likhein.</li>
             </ol>
             {step.qr && <img src={step.qr} alt="Authenticator QR" className="mx-auto my-3 h-48 w-48" />}
+            {step.otpauthUrl?.startsWith('otpauth://') && (
+              <a href={step.otpauthUrl} className="mb-3 block rounded-xl border border-line py-3 text-center font-semibold">Isi phone ki Authenticator app mein jorein</a>
+            )}
             {step.secret && <p className="break-all rounded-lg bg-black/5 p-2 text-center font-mono text-xs" aria-label="Secret key">{step.secret}</p>}
             <label className="mt-3 block text-sm font-semibold">App ka code
               <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} inputMode="numeric" maxLength={6}
