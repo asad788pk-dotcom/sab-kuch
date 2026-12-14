@@ -25,19 +25,11 @@ class App extends ConsumerWidget {
         theme: skTheme(),
         routerConfig: ref.watch(routerProvider),
         debugShowCheckedModeBanner: false,
-        // On a tablet or browser keep the phone-sized layout centred.
-        builder: (context, child) => ColoredBox(
-          color: const Color(0xFFE7E2EE),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              // The bell banner floats over every screen while a pharmacy's bill waits for a yes or no.
-              child: Stack(children: [
-                UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child),
-                const AnswerBellBanner(),
-              ]),
-            ),
-          ),
-        ),
+        // The app fills the whole screen: phone, tablet, laptop or desktop (see app/responsive.dart and web_shell.dart).
+        // The bell banner floats over every screen while a pharmacy's bill waits for a yes or no.
+        builder: (context, child) => Stack(children: [
+          UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child ?? const SizedBox.shrink()),
+          const AnswerBellBanner(),
+        ]),
       );
 }

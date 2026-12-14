@@ -21,6 +21,8 @@ import '../features/market/presentation/business_screen.dart';
 import '../features/market/presentation/module_screen.dart';
 import '../features/market/presentation/search_screen.dart';
 import 'providers.dart';
+import 'responsive.dart';
+import 'web_shell.dart';
 
 /// Rebuilds redirects whenever the session changes (login/logout).
 class _SessionListenable extends ChangeNotifier {
@@ -47,45 +49,65 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-      GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
-      GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
-      GoRoute(path: '/profile', builder: (_, __) => const RegisterScreen()),
-      GoRoute(
-        path: '/rx/new',
-        builder: (_, s) => RxUploadScreen(initialKind: RxKind.parse(s.uri.queryParameters['kind'] ?? 'prescription')),
+      // Login stands alone (no top bar before signing in).
+      GoRoute(path: '/login', builder: (_, __) => const FormPage(maxWidth: 520, child: LoginScreen())),
+      // Every other page sits under one shell: on a laptop it adds the store-style top bar, which stays put while
+      // the page under it changes. Shop pages (home, search, a business type, a shop) use the whole width;
+      // forms and order pages are a centred sheet ([FormPage]).
+      ShellRoute(
+        builder: (_, s, child) => WebShell(location: s.uri.path, child: child),
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
+          GoRoute(path: '/register', builder: (_, __) => const FormPage(child: RegisterScreen())),
+          GoRoute(path: '/profile', builder: (_, __) => const FormPage(child: RegisterScreen())),
+          GoRoute(
+            path: '/rx/new',
+            builder: (_, s) => FormPage(child: RxUploadScreen(initialKind: RxKind.parse(s.uri.queryParameters['kind'] ?? 'prescription'))),
+          ),
+          GoRoute(path: '/rx/:id', builder: (_, s) => FormPage(child: RxStatusScreen(requestId: s.pathParameters['id']!))),
+          GoRoute(
+            path: '/quote',
+            builder: (_, s) => FormPage(child: QuotationScreen(quote: s.extra! as Quotation, requestId: s.uri.queryParameters['rx'])),
+          ),
+          GoRoute(
+            path: '/rx/:id/chat/:storeId',
+            builder: (_, s) => FormPage(
+                child: RxChatScreen(requestId: s.pathParameters['id']!, storeId: s.pathParameters['storeId']!, storeName: s.extra as String?)),
+          ),
+          GoRoute(path: '/orders', builder: (_, __) => const FormPage(maxWidth: 900, child: MyOrdersScreen())),
+          GoRoute(path: '/help', builder: (_, __) => const FormPage(child: HelpScreen())),
+          GoRoute(
+            path: '/order/:id',
+            builder: (_, s) => FormPage(
+                maxWidth: 900,
+                child: OrderTrackingScreen(orderId: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1')),
+          ),
+          GoRoute(path: '/search', builder: (_, s) => SearchScreen(initial: s.uri.queryParameters['q'])),
+          GoRoute(
+            path: '/m/:slug',
+            builder: (_, s) => ModuleScreen(slug: s.pathParameters['slug']!, categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? '')),
+          ),
+          GoRoute(path: '/b/:id', builder: (_, s) => BusinessScreen(id: s.pathParameters['id']!, query: s.uri.queryParameters['q'])),
+          GoRoute(
+            path: '/book/:slug',
+            builder: (_, s) => FormPage(
+              child: BookingFormScreen(
+                slug: s.pathParameters['slug']!,
+                categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? ''),
+                storeId: s.uri.queryParameters['store'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/booking/:id',
+            builder: (_, s) => FormPage(child: BookingScreen(id: s.pathParameters['id']!, justBooked: s.uri.queryParameters['new'] == '1')),
+          ),
+          GoRoute(
+            path: '/address',
+            builder: (_, s) => FormPage(maxWidth: 1000, child: AddressPickerScreen(initial: s.extra as PickedAddress?)),
+          ),
+        ],
       ),
-      GoRoute(path: '/rx/:id', builder: (_, s) => RxStatusScreen(requestId: s.pathParameters['id']!)),
-      GoRoute(path: '/quote', builder: (_, s) => QuotationScreen(quote: s.extra! as Quotation, requestId: s.uri.queryParameters['rx'])),
-      GoRoute(
-        path: '/rx/:id/chat/:storeId',
-        builder: (_, s) => RxChatScreen(requestId: s.pathParameters['id']!, storeId: s.pathParameters['storeId']!, storeName: s.extra as String?),
-      ),
-      GoRoute(path: '/orders', builder: (_, __) => const MyOrdersScreen()),
-      GoRoute(path: '/help', builder: (_, __) => const HelpScreen()),
-      GoRoute(
-        path: '/order/:id',
-        builder: (_, s) => OrderTrackingScreen(orderId: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1'),
-      ),
-      GoRoute(path: '/search', builder: (_, s) => SearchScreen(initial: s.uri.queryParameters['q'])),
-      GoRoute(
-        path: '/m/:slug',
-        builder: (_, s) => ModuleScreen(slug: s.pathParameters['slug']!, categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? '')),
-      ),
-      GoRoute(path: '/b/:id', builder: (_, s) => BusinessScreen(id: s.pathParameters['id']!, query: s.uri.queryParameters['q'])),
-      GoRoute(
-        path: '/book/:slug',
-        builder: (_, s) => BookingFormScreen(
-          slug: s.pathParameters['slug']!,
-          categoryId: int.tryParse(s.uri.queryParameters['cat'] ?? ''),
-          storeId: s.uri.queryParameters['store'],
-        ),
-      ),
-      GoRoute(
-        path: '/booking/:id',
-        builder: (_, s) => BookingScreen(id: s.pathParameters['id']!, justBooked: s.uri.queryParameters['new'] == '1'),
-      ),
-      GoRoute(path: '/address', builder: (_, s) => AddressPickerScreen(initial: s.extra as PickedAddress?)),
     ],
   );
 });

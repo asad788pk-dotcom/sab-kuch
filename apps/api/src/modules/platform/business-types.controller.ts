@@ -8,6 +8,8 @@ import { anyWord, color, icon, lat, lng, money, optional, nullable, parse, slugi
 
 const Category = z.object({
   name: trim(100).min(2, 'Qisam ka naam likhein'),
+  /** Set = a sub-category (box inside a box), e.g. "Lipstick" inside "Makeup". */
+  parentId: z.coerce.number().int().positive().optional(),
   nameUr: optional(80),
   icon,
   description: optional(500),
@@ -59,7 +61,7 @@ const TypeEdit = z.object({
   isActive: z.boolean().optional(),
 });
 
-const CategoryEdit = Category.partial().extend({
+const CategoryEdit = Category.omit({ parentId: true }).partial().extend({
   nameUr: nullable(80), description: nullable(500), keywords: nullable(300), isActive: z.boolean().optional(),
 });
 
@@ -67,6 +69,13 @@ const Search = z.object({
   q: trim(100).min(1),
   cityId: z.coerce.number().int().default(1),
   lat: lat.optional(), lng: lng.optional(),
+});
+
+const Browse = z.object({
+  type: trim(60),                                     // business type slug
+  categoryId: z.coerce.number().int().optional(),
+  lat, lng,
+  limit: z.coerce.number().int().min(1).max(60).default(40),
 });
 
 const Nearby = z.object({
@@ -78,9 +87,20 @@ const Nearby = z.object({
 
 const TYPE_COLS = `v.id, v.name, v.name_ur, v.slug, v.kind, v.default_flow, v.requires_prescription, v.icon, v.icon_url, v.color,
   v.tagline, v.description, v.provider_label, v.visit_fee, v.display_order`;
+/** Top-level categories of a business type, each with its own sub-categories ("children") for the box tiles in the app. */
 const CATS = (alias = 'v') => `COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'name_ur', c.name_ur, 'slug', c.slug,
-    'icon', c.icon, 'visit_fee', COALESCE(c.visit_fee, ${alias}.visit_fee)) ORDER BY c.display_order, c.name)
+    'icon', c.icon, 'image_url', c.image_url, 'visit_fee', COALESCE(c.visit_fee, ${alias}.visit_fee),
+    'children', COALESCE((SELECT json_agg(json_build_object('id', k.id, 'name', k.name, 'name_ur', k.name_ur, 'slug', k.slug,
+        'icon', k.icon, 'image_url', k.image_url, 'visit_fee', COALESCE(k.visit_fee, c.visit_fee, ${alias}.visit_fee))
+        ORDER BY k.display_order, k.name) FROM categories k WHERE k.parent_id = c.id AND k.is_active), '[]'::json))
+    ORDER BY c.display_order, c.name)
   FROM categories c WHERE c.vertical_id = ${alias}.id AND c.is_active AND c.parent_id IS NULL), '[]'::json)`;
+
+/** The category itself, its parent and its sub-categories: a shop that sells "Makeup" also shows under "Lipstick" and back. */
+const CAT_FAMILY = (param: string) => `ARRAY(SELECT f.id FROM categories f
+    WHERE f.id = ${param} OR f.parent_id = ${param} OR f.id = (SELECT g.parent_id FROM categories g WHERE g.id = ${param}))`;
+/** The category and its sub-categories (for products, which sit in the narrowest one). */
+const CAT_DOWN = (param: string) => `ARRAY(SELECT f.id FROM categories f WHERE f.id = ${param} OR f.parent_id = ${param})`;
 
 /**
  * SAB KUCH as a platform: any kind of business (dukaan) or service (mistri, mechanic) is a "business type".
@@ -177,11 +197,37 @@ export class BusinessTypesController {
        FROM pt, stores s JOIN verticals v ON v.id = s.vertical_id AND v.is_active
        JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
        WHERE v.slug = $1 AND s.is_verified
-         AND ($4::int IS NULL OR $4 = ANY (s.category_ids) OR s.category_ids = '{}')
+         AND ($4::int IS NULL OR s.category_ids && ${CAT_FAMILY('$4')} OR s.category_ids = '{}')
          AND ST_DWithin(s.location, pt.g, LEAST(COALESCE($5, cv.search_radius_m), GREATEST(s.service_radius_m, cv.search_radius_m)))
        ORDER BY s.is_open DESC, distance_m LIMIT 50`,
       [p.type, p.lng, p.lat, p.categoryId ?? null, p.radiusM ?? null]);
     return r.rows;
+  }
+
+  /**
+   * GET /products/browse?type=grocery&categoryId=12&lat&lng : saman from the nearby shops of one business type (and one
+   * category with its sub-categories), like a big store's shelf. Each item says which shop sells it, so a tap opens that shop.
+   */
+  @Public() @Get('products/browse')
+  async browse(@Query() raw: unknown) {
+    const p = parse(Browse, raw);
+    const r = await this.db.query(
+      `WITH pt AS (SELECT ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography AS g)
+       SELECT p.id, p.name, p.image_urls, p.category_id, s.id AS store_id, partner_alias(s.id) AS store_name, s.is_open,
+              ST_Distance(s.location, pt.g)::int AS distance_m, v.slug AS type_slug, v.color,
+              (SELECT COALESCE(pv.discount_price, pv.price) FROM product_variants pv
+                WHERE pv.product_id = p.id AND pv.is_available ORDER BY pv.is_default DESC, pv.display_order LIMIT 1) AS price,
+              (SELECT pv.price FROM product_variants pv
+                WHERE pv.product_id = p.id AND pv.is_available ORDER BY pv.is_default DESC, pv.display_order LIMIT 1) AS list_price
+       FROM pt, products p JOIN stores s ON s.id = p.store_id AND s.is_verified
+       JOIN verticals v ON v.id = s.vertical_id AND v.is_active AND v.kind = 'shop'
+       JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
+       WHERE v.slug = $1 AND p.is_available AND NOT p.is_rx_only
+         AND ($4::int IS NULL OR p.category_id = ANY (${CAT_DOWN('$4')}))
+         AND ST_DWithin(s.location, pt.g, GREATEST(s.service_radius_m, cv.search_radius_m))
+       ORDER BY s.is_open DESC, distance_m, p.name LIMIT $5`,
+      [p.type, p.lng, p.lat, p.categoryId ?? null, p.limit]);
+    return r.rows.filter((x) => x.price != null);
   }
 
   /** GET /businesses/:id : the shop / provider page (details, its sub-types, product categories). */
@@ -218,7 +264,11 @@ export class BusinessTypesController {
               (SELECT count(*) FROM stores s WHERE s.vertical_id = v.id AND s.city_id = $1 AND s.is_verified)::int AS businesses,
               (SELECT count(*) FROM stores s WHERE s.vertical_id = v.id AND s.city_id = $1 AND s.kyc_status = 'pending')::int AS pending,
               COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'name_ur', c.name_ur, 'icon', c.icon, 'slug', c.slug,
-                  'visit_fee', c.visit_fee, 'keywords', c.keywords, 'is_active', c.is_active, 'display_order', c.display_order)
+                  'visit_fee', c.visit_fee, 'keywords', c.keywords, 'is_active', c.is_active, 'display_order', c.display_order,
+                  'children', COALESCE((SELECT json_agg(json_build_object('id', k.id, 'name', k.name, 'name_ur', k.name_ur, 'icon', k.icon,
+                      'slug', k.slug, 'visit_fee', k.visit_fee, 'keywords', k.keywords, 'is_active', k.is_active,
+                      'display_order', k.display_order, 'parent_id', k.parent_id) ORDER BY k.display_order, k.name)
+                    FROM categories k WHERE k.parent_id = c.id), '[]'::json))
                   ORDER BY c.display_order, c.name) FROM categories c WHERE c.vertical_id = v.id AND c.parent_id IS NULL), '[]'::json) AS categories
        FROM verticals v LEFT JOIN city_verticals cv ON cv.vertical_id = v.id AND cv.city_id = $1
        ORDER BY v.display_order, v.name`, [city]);
@@ -311,16 +361,23 @@ export class BusinessTypesController {
   }
 
   private async insertCategory(c: PoolClient, verticalId: number, cat: z.infer<typeof Category>, order?: number) {
+    if (cat.parentId != null) {
+      // Two levels only (box, and boxes inside it), and the parent must belong to the same business type.
+      const parent = await this.db.one(`SELECT parent_id FROM categories WHERE id = $1 AND vertical_id = $2`, [cat.parentId, verticalId], c);
+      if (!parent) throw new BadRequestException({ message: 'Upar wali qisam nahi mili', field: 'parentId' });
+      if (parent.parent_id != null) throw new BadRequestException({ message: 'Qisam ke andar sirf aik darja aur ban sakta hai', field: 'parentId' });
+    }
     let slug = slugify(cat.name) || 'qisam';
     if (await this.db.one(`SELECT 1 FROM categories WHERE vertical_id = $1 AND slug = $2`, [verticalId, slug], c)) {
       slug = `${slug}-${Date.now() % 10000}`;
     }
     return this.db.one(
-      `INSERT INTO categories (vertical_id, name, slug, name_ur, icon, description, keywords, visit_fee, display_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,(SELECT COALESCE(max(display_order),0)+1 FROM categories WHERE vertical_id = $1)))
+      `INSERT INTO categories (vertical_id, name, slug, name_ur, icon, description, keywords, visit_fee, display_order, parent_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,(SELECT COALESCE(max(display_order),0)+1 FROM categories
+                 WHERE vertical_id = $1 AND parent_id IS NOT DISTINCT FROM $10::int)),$10)
        RETURNING *`,
       [verticalId, cat.name, slug, cat.nameUr ?? null, cat.icon ?? null, cat.description ?? null, cat.keywords ?? null,
-       cat.visitFee ?? null, order ?? null], c);
+       cat.visitFee ?? null, order ?? null, cat.parentId ?? null], c);
   }
 
   private audit(c: PoolClient, actor: string, action: string, id: string, before: unknown, after: unknown) {

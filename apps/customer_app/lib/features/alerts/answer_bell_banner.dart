@@ -23,7 +23,11 @@ class AnswerBellBanner extends ConsumerWidget {
       alignment: Alignment.bottomCenter,
       child: SafeArea(
         minimum: const EdgeInsets.all(12),
-        child: _Card(key: ValueKey(a.key), a: a, more: ringing.length - 1),
+        // On a laptop the card keeps a phone-like width at the bottom centre instead of stretching across.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: _Card(key: ValueKey(a.key), a: a, more: ringing.length - 1),
+        ),
       ),
     );
   }

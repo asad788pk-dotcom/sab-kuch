@@ -8,6 +8,8 @@ abstract class MarketRepository {
   Future<List<Business>> nearby(String type, {int? categoryId, required double lat, required double lng});
   Future<Business> business(String id);
   Future<List<Product>> products(String storeId);
+  /// Saman from the nearby shops of one business type, optionally inside one box (and its smaller boxes).
+  Future<List<Product>> browse(String type, {int? categoryId, required double lat, required double lng});
   Future<Cart> cart(String storeId);
   Future<void> setQty(String storeId, String variantId, int qty);
   Future<String> checkout(String storeId, {required String address, required double lat, required double lng, String? note});
@@ -59,6 +61,13 @@ class ApiMarketRepository implements MarketRepository {
   }
 
   @override
+  Future<List<Product>> browse(String type, {int? categoryId, required double lat, required double lng}) async {
+    final r = await _api.dio.get('/products/browse',
+        queryParameters: {'type': type, if (categoryId != null) 'categoryId': categoryId, 'lat': lat, 'lng': lng});
+    return [for (final p in r.data as List) Product.fromJson(p as Map)];
+  }
+
+  @override
   Future<Cart> cart(String storeId) async => Cart.fromJson((await _api.dio.get('/carts/$storeId')).data as Map);
 
   @override
@@ -99,8 +108,19 @@ class ApiMarketRepository implements MarketRepository {
 class FakeMarketRepository implements MarketRepository {
   static const _types = [
     BizType(id: 2, slug: 'grocery', name: 'Grocery', nameUr: 'گروسری', kind: BizKind.shop, tagline: 'Ghar ka saman, ghar par', icon: 'grocery', color: '#43A047', live: true,
-        categories: [BizCategory(id: 1, name: 'Atta, chawal, daal'), BizCategory(id: 2, name: 'Doodh, dahi')]),
-    BizType(id: 3, slug: 'cosmetics', name: 'Cosmetics', nameUr: 'کاسمیٹکس', kind: BizKind.shop, tagline: 'Makeup aur skin care', icon: 'cosmetics', color: '#D81B60', live: true),
+        categories: [
+          BizCategory(id: 1, name: 'Atta, chawal, daal', icon: 'rice', children: [
+            BizCategory(id: 11, name: 'Atta', icon: 'rice'), BizCategory(id: 12, name: 'Chawal', icon: 'rice'), BizCategory(id: 13, name: 'Daal', icon: 'rice'),
+          ]),
+          BizCategory(id: 2, name: 'Doodh, dahi', icon: 'milk'),
+          BizCategory(id: 3, name: 'Masalay', icon: 'spice'),
+          BizCategory(id: 4, name: 'Snacks aur drinks', icon: 'snack'),
+        ]),
+    BizType(id: 3, slug: 'cosmetics', name: 'Cosmetics', nameUr: 'کاسمیٹکس', kind: BizKind.shop, tagline: 'Makeup aur skin care', icon: 'cosmetics', color: '#D81B60', live: true,
+        categories: [
+          BizCategory(id: 21, name: 'Makeup', icon: 'makeup', children: [BizCategory(id: 211, name: 'Lipstick', icon: 'makeup'), BizCategory(id: 212, name: 'Kajal', icon: 'makeup')]),
+          BizCategory(id: 22, name: 'Skin care', icon: 'skin'),
+        ]),
     BizType(id: 4, slug: 'fresh-produce', name: 'Fresh Produce', nameUr: 'تازہ سبزی', kind: BizKind.shop, tagline: 'Mandi se taza', icon: 'fresh', color: '#7CB342', live: true),
     BizType(id: 5, slug: 'home-services', name: 'Home Services', nameUr: 'گھر کی سروسز', kind: BizKind.service, tagline: 'Plumber, electrician, painter ghar par',
         icon: 'home_repair', color: '#1E88E5', providerLabel: 'Mistri', visitFee: 300, live: true,
@@ -113,8 +133,10 @@ class FakeMarketRepository implements MarketRepository {
   final Map<String, int> _cart = {};
   final List<Booking> _bookings = [];
   static const _products = [
-    Product(id: 'p1', name: 'Basmati Chawal', categoryId: 1, variants: [Variant(id: 'v1', label: '1 kg', price: 380), Variant(id: 'v2', label: '5 kg', price: 1850)]),
+    Product(id: 'p1', name: 'Basmati Chawal', categoryId: 12, variants: [Variant(id: 'v1', label: '1 kg', price: 380), Variant(id: 'v2', label: '5 kg', price: 1850)]),
     Product(id: 'p2', name: 'Doodh (Olpers)', categoryId: 2, variants: [Variant(id: 'v3', label: '1 litre', price: 290)]),
+    Product(id: 'p3', name: 'Chakki Atta 10 kg', categoryId: 11, variants: [Variant(id: 'v4', label: '10 kg', price: 1450)]),
+    Product(id: 'p4', name: 'Masoor Daal', categoryId: 13, variants: [Variant(id: 'v5', label: '1 kg', price: 420)]),
   ];
 
   Future<void> _wait() => Future<void>.delayed(const Duration(milliseconds: 250));
@@ -150,6 +172,18 @@ class FakeMarketRepository implements MarketRepository {
     await _wait();
     return _products;
   }
+  @override
+  Future<List<Product>> browse(String type, {int? categoryId, required double lat, required double lng}) async {
+    await _wait();
+    if (type != 'grocery') return const [];
+    final ids = categoryId == null ? null : {categoryId, ...?_types.first.pathTo(categoryId).lastOrNull?.children.map((c) => c.id)};
+    return [
+      for (final p in _products)
+        if (ids == null || ids.contains(p.categoryId))
+          Product(id: p.id, name: p.name, categoryId: p.categoryId, storeId: 'demo-shop', storeName: 'Usman Karyana', price: p.variants.first.price, distanceM: 900),
+    ];
+  }
+
   @override
   Future<Cart> cart(String storeId) async {
     final lines = <CartLine>[];
