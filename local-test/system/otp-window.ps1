@@ -31,7 +31,7 @@ while ($true) {
     $first = $false
   } catch {
     if (-not $warned) {
-      Write-Host '  Server abhi nahi chal raha. Pehle START.bat chalayein; yeh window intezar kar rahi hai...' -ForegroundColor Red
+      Write-Host '  Server abhi nahi chal raha. Pehle 1-GHAR-START.bat chalayein; yeh window intezar kar rahi hai...' -ForegroundColor Red
       $warned = $true
     }
   }

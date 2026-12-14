@@ -8,8 +8,8 @@
 
 1. پہلی بار: مالک کا لاگ ان
 ---------------------------
-1. سرور والے کمپیوٹر پر سسٹم چلائیں (ONLINE-TEST.bat یا START.bat)۔
-2. local-test\ADMIN-PASSWORD.bat چلائیں۔ اپنا نمبر (جو .env میں ADMIN_PHONE ہے) اور نیا پاس ورڈ لکھیں
+1. سرور والے کمپیوٹر پر سسٹم چلائیں (local-test\1-GHAR-OFFLINE\1-GHAR-START.bat یا local-test\2-ONLINE-INTERNET\1-ONLINE-START.bat)۔
+2. اسی فولڈر کی ADMIN-PASSWORD.bat چلائیں۔ اپنا نمبر (جو .env میں ADMIN_PHONE ہے) اور نیا پاس ورڈ لکھیں
    (کم از کم 10 حروف)۔ کرائے کے سرور پر: deploy/server/admin-password.sh
 3. ایڈمن پینل کھولیں: نمبر + پاس ورڈ لکھیں۔ پہلی بار QR آئے گا: فون پر Google Authenticator
    یا Microsoft Authenticator سے اسکین کریں اور 6 ہندسوں والا کوڈ لکھیں۔
@@ -128,7 +128,8 @@ docs/KAROBAR-PARHEIN.txt
 
 11. نئی تبدیلیاں کمپیوٹر پر لانا
 -------------------------------
-سرور والے کمپیوٹر پر ترتیب سے: UPDATE.bat، پھر STOP.bat، پھر ONLINE-TEST.bat۔ ڈیٹا نہیں مٹتا۔
+سرور والے کمپیوٹر پر بس local-test\UPDATE.bat چلائیں: جو ٹیسٹ چل رہا ہو وہ خود نئے کوڈ سے دوبارہ چل پڑتا ہے۔ ڈیٹا نہیں مٹتا۔
+کوئی ٹیسٹ نہ چل رہا ہو تو اس کے فولڈر کی 1 نمبر والی فائل چلائیں (تفصیل: local-test\00-PEHLE-YEH-PARHEIN.txt)۔
 رائیڈر ایپ میں نیا "Mera hisaab" ہے، اس لیے رائیڈر فونز پر نئی APK لگائیں (وہی پکا لنک)۔
 
 

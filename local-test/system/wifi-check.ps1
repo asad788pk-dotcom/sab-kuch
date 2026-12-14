@@ -1,4 +1,4 @@
-# Called by START.bat in Wi-Fi mode. Checks the two things that stop phones from reaching this computer:
+# Called by 1-GHAR-START.bat in Wi-Fi mode. Checks the two things that stop phones from reaching this computer:
 #  1. Windows calls the Wi-Fi "Public"  -> explains the clicks to make it "Private" (we don't change it ourselves).
 #  2. No firewall rule for ports 4000 (server) and 8090 (app downloads) -> asks once for admin "Yes" and adds it,
 #     for Private networks only.

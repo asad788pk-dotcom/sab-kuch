@@ -1,0 +1,87 @@
+﻿SAB KUCH: ٹیسٹ کی فائلیں، پہلے یہ پڑھیں
+======================================
+
+ٹیسٹ دو طرح کا ہے، اور ہر ایک کا اپنا فولڈر ہے:
+
+  1-GHAR-OFFLINE       گھر کا ٹیسٹ (آف لائن)۔ صرف یہی کمپیوٹر، آپ خود براؤزر میں چیک کرتے ہیں۔
+                       روزانہ کی جانچ اور نئی تبدیلیاں دیکھنے کے لیے یہی۔
+  2-ONLINE-INTERNET    انٹرنیٹ والا ٹیسٹ (آن لائن)۔ باہر کے ٹیسٹر کسی بھی شہر سے لنک کھول کر چلاتے ہیں۔
+                       جب دوسروں سے ٹیسٹ کروانا ہو۔
+
+اوپر (local-test میں) صرف یہ چیزیں آپ کے کام کی ہیں:
+  UPDATE.bat                     GitHub سے نیا کوڈ۔ دونوں ٹیسٹ کے لیے یہی ایک فائل۔
+  TEST-ACCOUNTS.txt              ٹیسٹ والے نمبر۔
+  00-PEHLE-YEH-PARHEIN.txt       یہ صفحہ۔
+  01-NAYI-TABDEELIAN-CHECK.txt   نئی تبدیلیاں قدم بہ قدم کیسے جانچنی ہیں۔
+باقی فولڈر (apk, online, signing, system, web) سسٹم کے ہیں، انہیں کھولنے یا بدلنے کی ضرورت نہیں۔
+
+
+ہر فولڈر میں نمبر والی فائلیں
+---------------------------
+1 = چلانا،  2 = کام کے دوران،  3 = بند کرنا۔
+
+  گھر کا ٹیسٹ (1-GHAR-OFFLINE):
+    1-GHAR-START.bat     چلانا۔ آخر میں چاروں صفحے خود کھل جاتے ہیں۔
+    2-LOGIN-CODES.bat    لاگ ان کوڈ کی کھڑکی (خود کھلتی ہے، کھلی رکھیں)۔
+    3-GHAR-STOP.bat      بند کرنا۔
+
+  انٹرنیٹ والا ٹیسٹ (2-ONLINE-INTERNET):
+    1-ONLINE-START.bat   چلانا۔ آخر میں ٹیسٹرز کا لنک آتا ہے اور کاپی ہو جاتا ہے۔
+    2-ONLINE-LINKS.bat   لنک دوبارہ دیکھنا۔
+    3-ONLINE-STOP.bat    بند کرنا۔
+
+باقی فائلیں کبھی کبھار کی ہیں، ان کی تفصیل ہر فولڈر کی PARHEIN.txt میں ہے۔
+
+
+روزانہ: گھر کا ٹیسٹ
+-----------------
+1. Docker Desktop کھولیں (نیچے "Engine running" آ جائے)۔
+2. local-test\UPDATE.bat   (نیا کوڈ آ جائے)۔
+3. 1-GHAR-OFFLINE\1-GHAR-START.bat
+4. براؤزر میں جانچیں۔ لاگ ان کا کوڈ 2-LOGIN-CODES والی کھڑکی میں آتا ہے۔
+5. کام ختم: 1-GHAR-OFFLINE\3-GHAR-STOP.bat
+
+روزانہ: انٹرنیٹ والا ٹیسٹ
+-----------------------
+1. Docker Desktop کھولیں۔
+2. local-test\UPDATE.bat
+3. 2-ONLINE-INTERNET\1-ONLINE-START.bat
+4. جو لنک آئے وہ ٹیسٹرز کو واٹس ایپ پر بھیجیں۔ ٹیسٹ نمبروں کا پاس ورڈ 786786 ہے۔
+5. کام ختم: 2-ONLINE-INTERNET\3-ONLINE-STOP.bat
+
+
+ایک سے دوسرے پر جانا
+------------------
+بس دوسرے فولڈر کی 1 نمبر والی فائل چلائیں۔ اگر پہلا ٹیسٹ چل رہا ہو تو وہ پوچھے گی،
+کوئی بٹن دبائیں تو وہ پہلے والے کو خود بند کر کے یہ والا چلائے گی۔ کسی کا ڈیٹا نہیں مٹتا۔
+
+
+یاد رکھیں
+---------
+- دونوں ٹیسٹ ایک ساتھ نہیں چلتے۔ ایک وقت میں ایک۔
+- دونوں کا ڈیٹا الگ ہے۔ گھر کے ٹیسٹ میں بنایا آرڈر انٹرنیٹ والے ٹیسٹ میں نظر نہیں آئے گا، اور الٹ بھی۔
+  ایڈمن کا پاس ورڈ بھی دونوں میں الگ بنتا ہے: ہر فولڈر میں اپنی ADMIN-PASSWORD.bat ہے۔
+- لاگ ان: گھر کے ٹیسٹ میں نمبر کے بعد کوڈ (2-LOGIN-CODES والی کھڑکی سے)۔
+  انٹرنیٹ والے ٹیسٹ میں نمبر کے بعد پاس ورڈ 786786۔
+- UPDATE.bat کے بعد جو ٹیسٹ چل رہا تھا وہی خود نئے کوڈ سے دوبارہ چل پڑتا ہے۔
+  کوئی نہیں چل رہا تھا تو وہ بتا دیتی ہے کہ اب کون سی فائل چلانی ہے۔
+- کچھ غلط ہو تو اس کھڑکی کی تصویر (screenshot) Claude کو بھیج دیں۔
+
+
+پرانی فائلیں کہاں گئیں
+---------------------
+  START.bat            >  1-GHAR-OFFLINE\1-GHAR-START.bat
+  OTP-DEKHEIN.bat      >  1-GHAR-OFFLINE\2-LOGIN-CODES.bat
+  STOP.bat             >  1-GHAR-OFFLINE\3-GHAR-STOP.bat
+  WIFI-START.bat       >  1-GHAR-OFFLINE\WIFI-START.bat   (PHONE-TEST.bat بھی یہی تھی)
+  RESET-DATA.bat       >  1-GHAR-OFFLINE\DATA-MITAYEIN.bat
+  AI-CHECK.bat         >  دونوں فولڈروں میں
+  ADMIN-PASSWORD.bat   >  دونوں فولڈروں میں (ہر ایک اپنے ٹیسٹ کے لیے)
+  ONLINE-TEST.bat      >  2-ONLINE-INTERNET\1-ONLINE-START.bat
+  ONLINE-LINKS.bat     >  2-ONLINE-INTERNET\2-ONLINE-LINKS.bat
+  ONLINE-STOP.bat      >  2-ONLINE-INTERNET\3-ONLINE-STOP.bat
+  ONLINE-CODES.bat     >  2-ONLINE-INTERNET\STAFF-CODES.bat
+  TEST-SERVER-PC.bat   >  2-ONLINE-INTERNET\TEST-SERVER-PC.bat
+  PEHLE-PARHEIN.txt    >  1-GHAR-OFFLINE\PARHEIN.txt
+  ONLINE-PARHEIN.txt   >  2-ONLINE-INTERNET\PARHEIN.txt
+اگر آپ نے پہلے TEST-SERVER-PC.bat چلائی تھی تو کمپیوٹر آن ہونے پر اب نئی فائل خود چلتی ہے، کچھ کرنے کی ضرورت نہیں۔
