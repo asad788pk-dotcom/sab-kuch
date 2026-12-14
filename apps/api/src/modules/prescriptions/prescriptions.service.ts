@@ -13,6 +13,7 @@ import { env } from '../../config/env';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { GeminiOcrService } from './gemini-ocr.service';
+import { supplyMessage, supplyProblems, maxUnits } from './supply';
 
 /**
  * FLOW 1 - AI prescription flow
@@ -57,8 +58,10 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
   async create(customerId: string, files: { buffer: Buffer; mimetype: string }[],
                inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string;
                       kind: 'prescription' | 'medicine_list' | 'medicine_photo';
-                      items?: { name: string; quantity: number; unit?: string }[] }) {
+                      items?: { name: string; quantity: number; unit?: string }[]; supplyDays?: number }) {
     const items = inp.items ?? [];
+    // A typed list already says how many of each: the days choice is for photos (prescription / packs).
+    const supplyDays = inp.kind === 'medicine_list' ? null : inp.supplyDays ?? null;
     if (files.length > 5) throw new BadRequestException('Zyada se zyada 5 photos lagayein.');
     if (inp.kind === 'medicine_list') {
       if (!items.length) throw new BadRequestException('Kam az kam aik dawai ka naam aur tadaad likhein.');
@@ -80,10 +83,10 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
     const req = await this.db.one(
       `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
-          image_urls, customer_note, broadcast_radius_m, kind, customer_items)
-       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9,$10,$11) RETURNING id, status, kind, expires_at`,
+          image_urls, customer_note, broadcast_radius_m, kind, customer_items, supply_days)
+       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9,$10,$11,$12) RETURNING id, status, kind, supply_days, expires_at`,
       [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m,
-       inp.kind, items.length ? JSON.stringify(items) : null]);
+       inp.kind, items.length ? JSON.stringify(items) : null, supplyDays]);
 
     if (inp.kind === 'medicine_list' && !keys.length) {
       // Nothing to read: the typed list goes straight to nearby pharmacies.
@@ -165,7 +168,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
 
   /** The AI reading is ready: refresh the pharmacies that already have the request (or send it now if it never went out). */
   private async afterReading(requestId: string, extraction: PrescriptionExtraction | null) {
-    const r = await this.db.one(`SELECT status, expires_at, image_urls FROM prescription_requests WHERE id=$1`, [requestId]);
+    const r = await this.db.one(`SELECT status, expires_at, image_urls, supply_days FROM prescription_requests WHERE id=$1`, [requestId]);
     if (['ocr_done', 'ocr_failed'].includes(r.status)) { await this.broadcast(requestId, extraction); return; }
     if (!['broadcasted', 'quoted'].includes(r.status)) return;
     const stores = await this.db.query(
@@ -174,6 +177,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     for (const s of stores.rows) {
       this.rt.toStore(s.store_id, 'rx.new_request', {
         requestId, distanceM: s.distance_m, imageUrls, extraction, expiresAt: new Date(r.expires_at).toISOString(),
+        supplyDays: r.supply_days ?? null,
       });
     }
   }
@@ -213,6 +217,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     for (const s of stores) {
       this.rt.toStore(s.store_id, 'rx.new_request', {
         requestId, distanceM: s.distance_m, imageUrls, extraction, expiresAt: new Date(r.expires_at).toISOString(),
+        supplyDays: r.supply_days ?? null,
       });
     }
     this.rt.toUser(r.customer_id, 'rx.status', { requestId, status: 'broadcasted' });
@@ -246,12 +251,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     for (const [requestId, rows] of byRequest) {
       const r = await this.db.one(
         `UPDATE prescription_requests SET broadcast_count = (SELECT count(*) FROM prescription_broadcasts WHERE request_id = $1)
-         WHERE id = $1 RETURNING image_urls, ai_extracted_data, expires_at`, [requestId]);
+         WHERE id = $1 RETURNING image_urls, ai_extracted_data, expires_at, supply_days`, [requestId]);
       const imageUrls = await Promise.all((r.image_urls ?? []).map((k: string) => this.storage.signedUrl(k)));
       for (const a of rows) {
         this.rt.toStore(a.store_id, 'rx.new_request', {
           requestId, distanceM: a.distance_m, imageUrls, extraction: r.ai_extracted_data ?? null,
-          expiresAt: new Date(r.expires_at).toISOString(),
+          expiresAt: new Date(r.expires_at).toISOString(), supplyDays: r.supply_days ?? null,
         });
       }
     }
@@ -312,7 +317,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const b = await this.db.one(`SELECT * FROM prescription_broadcasts WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]);
     if (!b) throw new ForbiddenException();
     const r = await this.db.one(
-      `SELECT id, status, kind, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at FROM prescription_requests WHERE id=$1`, [requestId]);
+      `SELECT id, status, kind, supply_days, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at
+       FROM prescription_requests WHERE id=$1`, [requestId]);
     const extraction: PrescriptionExtraction | null = r.ai_extracted_data;
     const suggestions: Record<number, unknown[]> = {};
     for (const m of extraction?.medicines ?? []) {
@@ -386,6 +392,16 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       const billable = lines.filter((l) => l.action !== 'rejected');
       if (!billable.length) throw new BadRequestException('Nothing to quote');
 
+      // "Kitne din ki dawai": the customer asked for a set number of days, so no medicine may be billed
+      // beyond that many days' worth. The pharmacist's line-by-line check above stays as it is.
+      const days: number | null = r.supply_days ?? null;
+      if (days) {
+        const problems = supplyProblems(days, billable);
+        if (problems.length) {
+          throw new BadRequestException({ code: 'SUPPLY_LIMIT', message: supplyMessage(days, problems), supplyDays: days, lines: problems });
+        }
+      }
+
       let subtotal = 0;
       const priced: (VerifiedLine & { unit_price: number; line_total: number })[] = [];
       for (const l of billable) {
@@ -426,10 +442,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       for (const l of priced) {
         await this.db.query(
           `INSERT INTO quotation_items (quotation_id, ai_line_index, variant_id, medicine_name, strength, dosage_form, quantity,
-              unit_label, unit_price, line_total, is_substitute, is_available, note)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+              unit_label, unit_price, line_total, is_substitute, is_available, note, per_day, per_unit, max_quantity)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
           [q.id, l.ai_line_index, l.variant_id ?? null, l.medicine_name, l.strength ?? null, l.dosage_form ?? null, l.quantity,
-           l.unit_label, l.unit_price, l.line_total, !!l.is_substitute, l.is_available !== false, l.note ?? null], c);
+           l.unit_label, l.unit_price, l.line_total, !!l.is_substitute, l.is_available !== false, l.note ?? null,
+           days && l.per_day ? l.per_day : null, days && l.per_unit ? l.per_unit : null,
+           days && l.per_day && l.per_unit ? maxUnits(days, l.per_day, l.per_unit) : null], c);
       }
       // Correction log: AI accuracy dashboard + prompt tuning data
       const aiByIndex = new Map((r.ai_extracted_data?.medicines ?? []).map((m: any) => [m.line_index, m]));
@@ -475,7 +493,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
   // ------------------------------------------------------------------
   async customerList(customerId: string) {
     const r = await this.db.query(
-      `SELECT r.id, r.status, r.kind, r.created_at, r.expires_at, r.delivery_address AS address_text,
+      `SELECT r.id, r.status, r.kind, r.supply_days, r.created_at, r.expires_at, r.delivery_address AS address_text,
               (SELECT COUNT(*)::int FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS quote_count,
               (SELECT MIN(q.total_amount) FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted')) AS lowest_total
        FROM prescription_requests r
@@ -486,18 +504,18 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
 
   async customerView(customerId: string, requestId: string) {
     const r = await this.db.one(
-      `SELECT id, status, kind, customer_items, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at,
+      `SELECT id, status, kind, supply_days, customer_items, ai_extracted_data, ai_flags, ai_error, broadcast_count, created_at, expires_at,
               ai_model IS NULL AND kind <> 'medicine_list' AS ai_reading
        FROM prescription_requests WHERE id=$1 AND customer_id=$2`,
       [requestId, customerId]);
     if (!r) throw new NotFoundException();
     const q = await this.db.query(
       `SELECT q.id, q.store_id, partner_alias(s.id) AS store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
-              q.eta_minutes, q.pharmacist_note, q.valid_until, q.status, q.created_at,
+              q.eta_minutes, q.pharmacist_note, q.valid_until, q.status, q.created_at, $2::int AS supply_days,
               (SELECT json_agg(qi ORDER BY qi.ai_line_index NULLS LAST) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS items
        FROM quotations q JOIN stores s ON s.id=q.store_id
        JOIN prescription_broadcasts b ON b.request_id=q.request_id AND b.store_id=q.store_id
-       WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId]);
+       WHERE q.request_id=$1 AND q.status IN ('sent','accepted') ORDER BY q.total_amount`, [requestId, r.supply_days ?? null]);
     // What each pharmacy is doing right now, with its own deadline, so the customer sees live progress.
     const p = await this.db.query(
       `SELECT b.store_id, partner_alias(s.id) AS store_name, b.distance_m, b.accepted_at IS NOT NULL AS can_chat,

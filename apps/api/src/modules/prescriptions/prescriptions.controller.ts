@@ -9,6 +9,7 @@ import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { PrescriptionsService } from './prescriptions.service';
+import { SUPPLY_MAX_DAYS } from './supply';
 import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
 const CreateRx = z.object({
@@ -25,6 +26,9 @@ const CreateRx = z.object({
     quantity: z.coerce.number().int().min(1).max(500),
     unit: z.string().trim().max(30).optional(),
   })).max(30).optional()),
+  /** How many days of medicine the customer wants (1-365). Empty / 'full' = the full course on the prescription. */
+  supplyDays: z.preprocess((v) => (v === '' || v === null || v === 'full' ? undefined : v),
+    z.coerce.number().int().min(1).max(SUPPLY_MAX_DAYS).optional()),
 });
 
 const VerifiedLineSchema = z.object({
@@ -40,6 +44,9 @@ const VerifiedLineSchema = z.object({
   is_substitute: z.boolean().optional(),
   is_available: z.boolean().optional(),
   note: z.string().max(200).optional(),
+  /** Limited-days prescriptions: doses per day (2 = twice a day) and doses in one unit (strip of 10 = 10). */
+  per_day: z.number().positive().max(100).nullable().optional(),
+  per_unit: z.number().int().min(1).max(1000).nullable().optional(),
 }).refine((l) => (l.action === 'added') === (l.ai_line_index === null), 'added lines have no ai_line_index');
 
 const SubmitQuote = z.object({
@@ -104,7 +111,7 @@ export class PrescriptionsController {
   async inbox(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status = 'open', @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
-      `SELECT r.id, r.status, r.kind, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
+      `SELECT r.id, r.status, r.kind, r.supply_days, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
               q.id AS my_quotation_id, q.status AS my_quotation_status,
               r.ai_model IS NULL AS ai_reading, r.ai_error,
               b.notified_at, b.accepted_at, ${rxAcceptBy('b')} AS accept_by, ${rxQuoteBy('b')} AS quote_by,

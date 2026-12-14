@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
-import { kindLabel, num, rupees, rxApi, rxName, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
+import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
 
@@ -23,6 +23,30 @@ interface Line {
   note: string;
   /** Where the price came from, shown as a hint: catalog, this pharmacy's last price, or typed. */
   priceFrom: 'catalog' | 'memory' | null;
+  /** Limited-days prescription: doses a day and doses in one unit (strip of 10 = 10). They set the most units. */
+  perDay: number | null;
+  perUnit: number | null;
+}
+
+/** Most units this line may have for the customer's days, or null while the dose is not filled in. */
+const lineMax = (l: Line, days: number | null) =>
+  days && l.perDay && l.perDay > 0 && l.perUnit && l.perUnit >= 1 ? maxUnits(days, l.perDay, l.perUnit) : null;
+
+/**
+ * Keeps a line inside the customer's days: filling the dose sets the quantity to the full allowed amount
+ * (the pharmacist can lower it), and a quantity above the limit comes back down to it.
+ */
+function capped(l: Line, patch: Partial<Line>, days: number | null): Line {
+  if (!days) return l;
+  // A new unit ("patta 10 goli") brings its own count, unless the pharmacist typed one in the same change.
+  if ('unitLabel' in patch && !('perUnit' in patch)) {
+    const u = perUnitFromLabel(l.unitLabel);
+    if (u && u !== l.perUnit) return capped({ ...l, perUnit: u }, { perUnit: u }, days);
+  }
+  const max = lineMax(l, days);
+  if (max == null) return l;
+  if ('perDay' in patch || 'perUnit' in patch) return { ...l, quantity: max };
+  return l.quantity > max ? { ...l, quantity: max } : l;
 }
 
 /** Units pharmacists use most; any other word can be typed too. */
@@ -30,30 +54,38 @@ const UNITS = ['goli', 'tablet', 'capsule', 'patta (strip)', 'dabba (pack)', 'bo
 
 const pickSuggestion = (s: CatalogSuggestion[] = []) => s.find((x) => (x.stock_quantity ?? 1) > 0) ?? s[0];
 
-function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem?: { unit_label: string; unit_price: number }): Line {
+function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem: { unit_label: string; unit_price: number } | undefined, days: number | null): Line {
   const s = pickSuggestion(sugg);
   const aiName = m.brand_name ?? m.generic_name ?? m.raw_text;
   const sub = !!s && !!m.brand_name && !s.name.toLowerCase().includes(m.brand_name.toLowerCase());
-  return {
+  const unitLabel = s?.label ?? mem?.unit_label ?? m.unit ?? m.dosage_form ?? 'goli';
+  const line: Line = {
     key: `ai-${m.line_index}`, ai: m, decision: 'pending', editing: false,
     name: s ? s.name.replace(/\s+\d.*$/, '') : aiName, strength: m.strength ?? '',
-    quantity: m.quantity_suggested ?? 1, unitLabel: s?.label ?? mem?.unit_label ?? m.unit ?? m.dosage_form ?? 'goli',
+    quantity: m.quantity_suggested ?? 1, unitLabel,
     unitPrice: s ? num(s.price) : mem?.unit_price ?? 0, variantId: s?.variant_id ?? null,
     isSubstitute: sub, isAvailable: true, note: sub ? `${aiName} ki jagah` : '',
     priceFrom: s ? 'catalog' : mem ? 'memory' : null,
+    // Filled from the prescription where the AI could read it; the pharmacist checks and corrects.
+    perDay: days ? perDayFromAi(m.frequency, m.dose) : null,
+    perUnit: days ? perUnitFromLabel(unitLabel) : null,
   };
+  return capped(line, { perDay: line.perDay }, days);
 }
 
 const blank = (): Line => ({
   key: `add-${Math.random().toString(36).slice(2, 8)}`, ai: null, decision: 'added', editing: true,
   name: '', strength: '', quantity: 1, unitLabel: 'goli', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
+  perDay: null, perUnit: 1,
 });
 
 export function RxReview({ rx, session, now, onSent, onDeclined }: {
   rx: RxDetail; session: Session; now: number; onSent: (total: number) => void; onDeclined: () => void;
 }) {
   const ex = rx.ai_extracted_data;
-  const [lines, setLines] = useState<Line[]>(() => ex?.medicines.map((m) => fromAi(m, rx.suggestions[String(m.line_index)], rx.memory?.[String(m.line_index)])) ?? []);
+  /** "Kitne din ki dawai": the customer's days; null = the full course on the prescription (no limit). */
+  const days = rx.supply_days ?? null;
+  const [lines, setLines] = useState<Line[]>(() => ex?.medicines.map((m) => fromAi(m, rx.suggestions[String(m.line_index)], rx.memory?.[String(m.line_index)], days)) ?? []);
   const [img, setImg] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [rotate, setRotate] = useState(0);
@@ -63,7 +95,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const set = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const set = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? capped({ ...l, ...patch }, patch, days) : l)));
   const pending = lines.filter((l) => l.decision === 'pending').length;
   const billable = lines.filter((l) => l.decision !== 'rejected' && l.decision !== 'pending');
   const subtotal = billable.filter((l) => l.isAvailable).reduce((a, l) => a + l.quantity * l.unitPrice, 0);
@@ -72,12 +104,17 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   const deliveryEst = 100 + Math.max(0, km - 2) * 20;
   const left = Math.max(0, Math.round((new Date(rx.expires_at).getTime() - now) / 60_000));
   const incomplete = billable.some((l) => !l.name.trim() || l.quantity < 1 || !(l.unitPrice > 0) || !l.unitLabel.trim());
-  const canSend = session.isPharmacist && pending === 0 && billable.length > 0 && !incomplete && !busy;
+  // Limited days: every medicine being sent needs its dose filled in, and no more units than the days allow.
+  const noDose = days ? billable.filter((l) => l.isAvailable && lineMax(l, days) == null).length : 0;
+  const overDays = days ? billable.some((l) => l.isAvailable && l.quantity > (lineMax(l, days) ?? Infinity)) : false;
+  const canSend = session.isPharmacist && pending === 0 && billable.length > 0 && !incomplete && !noDose && !overDays && !busy;
 
   const blockReason = !session.isPharmacist ? 'Sirf registered pharmacist qeemat bhej sakta hai.'
     : pending ? `${pending} dawai par abhi faisla baqi hai.`
     : !billable.length ? 'Kam az kam aik dawai honi chahiye.'
-    : incomplete ? 'Har dawai ka naam, miqdar aur qeemat bharein.' : null;
+    : incomplete ? 'Har dawai ka naam, miqdar aur qeemat bharein.'
+    : noDose ? `${noDose} dawai ka "rozana kitni" aur "aik unit mein kitni" likhein (customer ne sirf ${supplyLabel(days)} mangi hai).`
+    : overDays ? `Customer ne sirf ${supplyLabel(days)} mangi hai: tadaad hadd se zyada hai.` : null;
 
   async function send() {
     setBusy(true);
@@ -95,6 +132,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       is_substitute: l.isSubstitute,
       is_available: l.isAvailable,
       ...(l.note.trim() ? { note: l.note.trim() } : {}),
+      ...(days && l.perDay && l.perUnit ? { per_day: l.perDay, per_unit: l.perUnit } : {}),
     }));
     try {
       const r = await rxApi.quote(session.storeId, rx.id, { lines: out, deliveryMode: mode, etaMinutes: eta, ...(note.trim() ? { note: note.trim() } : {}) });
@@ -164,6 +202,12 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
 
       {/* Right: AI draft -> pharmacist decisions -> quotation */}
       <div className="min-w-0">
+        {days ? (
+          <div className="mb-3 rounded-2xl border-2 border-warn bg-warnbg p-4 text-warn">
+            <div className="text-lg font-extrabold">Customer ko sirf {supplyLabel(days)} chahiye</div>
+            <p className="mt-1 text-[15px]">Har dawai ke neeche <b>rozana kitni</b> (goli / chammach / puff) aur <b>aik unit mein kitni</b> (patta 10 goli = 10) likhein. Tadaad khud {days} din ke hisaab se lag jayegi; is se zyada nahi bhej sakte, kam kar sakte hain.</p>
+          </div>
+        ) : null}
         {!ex && (
           <div className="mb-3 rounded-2xl bg-warnbg p-4 text-warn">
             <b>AI yeh nuskha parh nahi saka.</b> Photo dekh kar dawaiyan khud "Dawai shamil karein" se likhein, ya chhor dein.
@@ -183,7 +227,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
         )}
         <ol className="space-y-3">
           {lines.map((l, i) => (
-            <LineCard key={l.key} n={i + 1} l={l} storeId={session.storeId} sugg={l.ai ? rx.suggestions[String(l.ai.line_index)] ?? [] : []} set={(p) => set(l.key, p)}
+            <LineCard key={l.key} n={i + 1} l={l} days={days} storeId={session.storeId} sugg={l.ai ? rx.suggestions[String(l.ai.line_index)] ?? [] : []} set={(p) => set(l.key, p)}
               remove={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} />
           ))}
         </ol>
@@ -225,7 +269,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   );
 }
 
-function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: Line; storeId: string; sugg: CatalogSuggestion[]; set: (p: Partial<Line>) => void; remove: () => void }) {
+function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: number; l: Line; days: number | null; storeId: string; sugg: CatalogSuggestion[]; set: (p: Partial<Line>) => void; remove: () => void }) {
   const ai = l.ai;
   // Hand-added medicine: look it up in the pharmacy's own catalog as the name is typed.
   const [found, setFound] = useState<CatalogSuggestion[]>([]);
@@ -268,8 +312,10 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
         <p className="mt-2 text-sm font-semibold text-warn">{ai.source === 'customer_typed' ? 'Customer ne khud likha hai: naam aur taqat (mg) check karein.' : 'AI ko yaqeen kam hai. Photo se zaroor milayein.'}</p>
       )}
 
+      {days && l.decision !== 'rejected' && l.isAvailable && !controlled ? <SupplyRow l={l} n={n} days={days} set={set} /> : null}
+
       {!showFields && l.decision !== 'rejected' && (
-        <QuickPrice l={l} n={n} set={set} disabled={controlled}>
+        <QuickPrice l={l} n={n} max={lineMax(l, days)} set={set} disabled={controlled}>
           {chosen && (chosen.stock_quantity ?? 1) > 0 && <span className="text-ok">stock mein {chosen.stock_quantity}</span>}
           {l.isSubstitute && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] text-warn">Mutabadil</span>}
         </QuickPrice>
@@ -340,7 +386,7 @@ function LineCard({ n, l, storeId, sugg: aiSugg, set, remove }: { n: number; l: 
  * One row per medicine: quantity (- / +), unit, price per unit, line total. Typing a price on a line
  * still waiting counts as "Sahi hai". Enter jumps to the next medicine's price.
  */
-function QuickPrice({ l, n, set, disabled, children }: { l: Line; n: number; set: (p: Partial<Line>) => void; disabled?: boolean; children?: React.ReactNode }) {
+function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number; max: number | null; set: (p: Partial<Line>) => void; disabled?: boolean; children?: React.ReactNode }) {
   const accept = (p: Partial<Line>) => set({ ...p, ...(l.decision === 'pending' && !disabled ? { decision: 'confirmed' as const } : {}) });
   const next = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
@@ -360,7 +406,7 @@ function QuickPrice({ l, n, set, disabled, children }: { l: Line; n: number; set
             <input aria-label={`Dawai ${n} tadaad`} inputMode="numeric" value={l.quantity} disabled={disabled}
               onChange={(e) => set({ quantity: Math.max(1, Math.min(500, Math.round(Number(e.target.value.replace(/\D/g, '')) || 1))) })}
               className="h-full w-12 border-x border-line text-center text-lg font-bold tabular-nums" />
-            <button type="button" aria-label="Zyada karein" disabled={disabled} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
+            <button type="button" aria-label="Zyada karein" disabled={disabled || (max != null && l.quantity >= max)} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
           </div>
         </div>
         <label className="block">
@@ -384,9 +430,42 @@ function QuickPrice({ l, n, set, disabled, children }: { l: Line; n: number; set
         {l.priceFrom === 'memory' && <span className="text-ok">Pichli dafa wali qeemat</span>}
         {l.priceFrom === 'catalog' && <span className="text-ok">Catalog ki qeemat</span>}
         {!l.unitPrice && <span className="font-semibold text-warn">Qeemat likhein</span>}
+        {max != null && <span className="font-semibold text-warn">Hadd: {max} {l.unitLabel}</span>}
         {children}
       </div>
       <datalist id="sk-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
+    </div>
+  );
+}
+
+/**
+ * Limited-days prescription: the dose for one medicine. From it the panel works out the most units
+ * (days x per day / per unit, rounded up) and sets the quantity; the server checks the same sum.
+ */
+function SupplyRow({ l, n, days, set }: { l: Line; n: number; days: number; set: (p: Partial<Line>) => void }) {
+  const max = lineMax(l, days);
+  const numIn = (v: string) => { const x = Number(v.replace(/[^\d.]/g, '')); return x > 0 ? x : null; };
+  return (
+    <div className={`mt-3 rounded-xl border p-2.5 ${max == null ? 'border-warn bg-warnbg/60' : 'border-line bg-screen'}`}>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="text-[12px] font-semibold text-black/55">Rozana kitni (goli / chammach / puff)</span>
+          <input aria-label={`Dawai ${n} rozana kitni`} inputMode="decimal" value={l.perDay ?? ''} placeholder="maslan 2"
+            onChange={(e) => set({ perDay: numIn(e.target.value) })}
+            className="mt-0.5 block h-11 w-32 rounded-xl border border-line bg-white px-3 text-lg font-bold tabular-nums" />
+        </label>
+        <label className="block">
+          <span className="text-[12px] font-semibold text-black/55">Aik unit ({l.unitLabel || 'unit'}) mein kitni</span>
+          <input aria-label={`Dawai ${n} aik unit mein kitni`} inputMode="numeric" value={l.perUnit ?? ''} placeholder="maslan 10"
+            onChange={(e) => { const x = numIn(e.target.value); set({ perUnit: x ? Math.max(1, Math.round(x)) : null }); }}
+            className="mt-0.5 block h-11 w-32 rounded-xl border border-line bg-white px-3 text-lg font-bold tabular-nums" />
+        </label>
+        <div className="ml-auto text-right text-sm">
+          {max == null
+            ? <span className="font-semibold text-warn">Dono likhein, tadaad khud lagegi</span>
+            : <span><span className="text-black/55">{days} din ke liye zyada se zyada</span><br /><b className="text-lg">{max} {l.unitLabel}</b></span>}
+        </div>
+      </div>
     </div>
   );
 }

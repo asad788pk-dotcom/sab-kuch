@@ -46,4 +46,7 @@ export interface VerifiedLine {
   is_substitute?: boolean;
   is_available?: boolean;
   note?: string;
+  /** Limited-days prescriptions only: doses per day and doses in one unit; the API caps quantity with them. */
+  per_day?: number | null;
+  per_unit?: number | null;
 }
