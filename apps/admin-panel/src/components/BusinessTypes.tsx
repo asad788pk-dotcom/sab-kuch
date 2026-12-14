@@ -87,7 +87,7 @@ export function BusinessTypes({ city }: { city: number }) {
               <div className="flex justify-between"><dt className="text-black/55">Karobar</dt><dd>{t.businesses}{t.pending > 0 && <span className="text-warn"> · {t.pending} naye</span>}</dd></div>
             </dl>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {t.categories.filter((c) => c.is_active).map((c) => <span key={c.id} className="rounded-full bg-black/5 px-2.5 py-0.5 text-[13px]">{c.name}</span>)}
+              {t.categories.filter((c) => c.is_active).map((c) => <span key={c.id} className="rounded-full bg-black/5 px-2.5 py-0.5 text-[13px]">{c.name}{c.children?.length ? ` (${c.children.length})` : ''}</span>)}
               {t.categories.length === 0 && t.kind !== 'rx' && <span className="text-sm text-black/45">Abhi koi khaas qisam nahi</span>}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -222,6 +222,8 @@ function Categories({ type, onClose, onChanged }: { type: TypeRow; onClose: () =
   const [name, setName] = useState('');
   const [nameUr, setNameUr] = useState('');
   const [fee, setFee] = useState('');
+  const [icon, setIcon] = useState('');
+  const [parent, setParent] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -230,24 +232,38 @@ function Categories({ type, onClose, onChanged }: { type: TypeRow; onClose: () =
     try { await f(); await onChanged(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   const add = () => act(async () => {
-    await platformApi.addCategory(type.id, { name, nameUr, ...(fee ? { visitFee: Number(fee) } : {}) });
+    await platformApi.addCategory(type.id, {
+      name, nameUr, ...(icon ? { icon } : {}), ...(fee ? { visitFee: Number(fee) } : {}), ...(parent ? { parentId: Number(parent) } : {}),
+    });
     setName(''); setNameUr(''); setFee('');
   });
 
+  const row = (c: CategoryRow, inner: boolean) => (
+    <div className={`flex flex-wrap items-center justify-between gap-2 py-2 ${inner ? 'pl-6' : ''}`}>
+      <div>
+        {inner && <span className="mr-1 text-black/35">└</span>}
+        <span className={inner ? '' : 'font-semibold'}>{c.name}</span>
+        {c.name_ur && <span dir="rtl" className="ml-2 text-black/55">{c.name_ur}</span>}
+        {c.visit_fee != null && <span className="ml-2 text-sm text-black/50">visit Rs {num(c.visit_fee)}</span>}
+      </div>
+      <div className="flex items-center gap-2">
+        {c.is_active ? <Pill tone="ok">Nazar aati hai</Pill> : <Pill>Chhupi hui</Pill>}
+        <Toggle on={c.is_active} disabled={busy} label={`${c.name} on/off`} onChange={(on) => act(() => platformApi.editCategory(c.id, { isActive: on }))} />
+      </div>
+    </div>
+  );
+
   return (
     <Modal title={`${type.name}: qismein`} wide>
+      <p className="mb-3 text-sm text-black/60">
+        Har qisam app mein aik dabba (box) ban kar nazar aati hai. Kisi qisam ke andar choti qismein bhi daal sakte hain, jaise
+        &quot;Makeup&quot; ke andar &quot;Lipstick&quot; aur &quot;Foundation&quot;: customer pehle bara dabba dabata hai, phir andar wale.
+      </p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {type.categories.map((c: CategoryRow) => (
-          <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-            <div>
-              <span className="font-semibold">{c.name}</span>
-              {c.name_ur && <span dir="rtl" className="ml-2 text-black/55">{c.name_ur}</span>}
-              {c.visit_fee != null && <span className="ml-2 text-sm text-black/50">visit Rs {num(c.visit_fee)}</span>}
-            </div>
-            <div className="flex items-center gap-2">
-              {c.is_active ? <Pill tone="ok">Nazar aati hai</Pill> : <Pill>Chhupi hui</Pill>}
-              <Toggle on={c.is_active} disabled={busy} label={`${c.name} on/off`} onChange={(on) => act(() => platformApi.editCategory(c.id, { isActive: on }))} />
-            </div>
+          <li key={c.id} className="px-3 py-1">
+            {row(c, false)}
+            {(c.children ?? []).map((k) => <div key={k.id}>{row(k, true)}</div>)}
           </li>
         ))}
         {type.categories.length === 0 && <li className="p-3 text-black/50">Abhi koi qisam nahi.</li>}
@@ -256,6 +272,14 @@ function Categories({ type, onClose, onChanged }: { type: TypeRow; onClose: () =
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <input className={inputCls} placeholder="Naam, jaise Geyser repair" value={name} onChange={(e) => setName(e.target.value)} />
         <input className={inputCls} dir="rtl" placeholder="اردو نام" value={nameUr} onChange={(e) => setNameUr(e.target.value)} />
+        <select className={inputCls} value={parent} onChange={(e) => setParent(e.target.value)} aria-label="Kis ke andar">
+          <option value="">Bara dabba (seedha {type.name} ke andar)</option>
+          {type.categories.map((c) => <option key={c.id} value={c.id}>{c.name} ke andar</option>)}
+        </select>
+        <select className={inputCls} value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Nishan (icon)">
+          <option value="">Nishan (icon): wohi jo karobar ka</option>
+          {ICONS.map((i) => <option key={i} value={i}>{i}</option>)}
+        </select>
         {type.kind === 'service' && <input className={inputCls} inputMode="numeric" placeholder="Alag visit fee (khali = wohi)" value={fee} onChange={(e) => setFee(e.target.value)} />}
       </div>
       {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}

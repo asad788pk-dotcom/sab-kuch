@@ -2,165 +2,280 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/responsive.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
 
-typedef _NearbyKey = ({String slug, int? cat});
+typedef _Key = ({String slug, int? cat});
 
-final _nearbyProvider = FutureProvider.autoDispose.family<List<Business>, _NearbyKey>((ref, k) {
+final _nearbyProvider = FutureProvider.autoDispose.family<List<Business>, _Key>((ref, k) {
   final p = ref.watch(searchPointProvider);
   return ref.watch(marketRepositoryProvider).nearby(k.slug, categoryId: k.cat, lat: p.latitude, lng: p.longitude);
 });
 
-/// One business type the admin switched on: a shop type (category chips + nearby shops) or a service type
-/// (pick the work, then book a visit).
-class ModuleScreen extends ConsumerStatefulWidget {
+/// The shelf: saman from the nearby shops of this type (and this box with the boxes inside it).
+final _shelfProvider = FutureProvider.autoDispose.family<List<Product>, _Key>((ref, k) {
+  final p = ref.watch(searchPointProvider);
+  return ref.watch(marketRepositoryProvider).browse(k.slug, categoryId: k.cat, lat: p.latitude, lng: p.longitude);
+});
+
+/// One business type the admin switched on, like a department of a big online store.
+/// Its categories show as box buttons; a box with smaller boxes inside opens them the same way
+/// (Cosmetics > Makeup > Lipstick). Under the boxes: the saman on nearby shelves (shops) or the nearby
+/// providers (services). `/m/<type>?cat=<id>` opens one box directly (from search or the back button).
+class ModuleScreen extends ConsumerWidget {
   const ModuleScreen({super.key, required this.slug, this.categoryId});
   final String slug;
   final int? categoryId;
-  @override
-  ConsumerState<ModuleScreen> createState() => _ModuleScreenState();
-}
-
-class _ModuleScreenState extends ConsumerState<ModuleScreen> {
-  late int? _cat = widget.categoryId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final types = ref.watch(bizTypesProvider);
     return types.when(
       loading: () => Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(appBar: AppBar(), body: ErrorNote(e, onRetry: () => ref.invalidate(bizTypesProvider))),
       data: (all) {
-        final t = all.where((x) => x.slug == widget.slug).firstOrNull;
+        final t = all.where((x) => x.slug == slug).firstOrNull;
         if (t == null || !t.live) {
           return Scaffold(
             appBar: AppBar(title: Text(t?.name ?? 'SAB KUCH')),
             body: const EmptyNote('Yeh service abhi aap ke shehar mein shuru nahi hui. Jald aa rahi hai.', icon: Icons.schedule),
           );
         }
-        return t.kind == BizKind.service ? _service(t) : _shop(t);
+        final path = categoryId == null ? const <BizCategory>[] : t.pathTo(categoryId!);
+        return _Department(t: t, path: path);
       },
     );
   }
+}
 
-  Widget _header(BizType t, {String? extra}) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: t.tint.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
-        child: Row(children: [
-          TintIcon(icon: bizIcon(t.icon), color: t.tint, size: 52),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-              if (t.tagline != null) Text(t.tagline!, style: const TextStyle(color: Colors.black87)),
-              if (extra != null) Text(extra, style: TextStyle(color: t.tint, fontWeight: FontWeight.w700, fontSize: 13)),
-            ]),
-          ),
-        ]),
-      );
+class _Department extends ConsumerWidget {
+  const _Department({required this.t, required this.path});
+  final BizType t;
+  /// The boxes opened so far, top first ([] = the whole business type).
+  final List<BizCategory> path;
 
-  Widget _service(BizType t) {
-    final key = (slug: t.slug, cat: null as int?);
-    final pros = ref.watch(_nearbyProvider(key));
-    final who = t.providerLabel ?? 'Mistri';
-    return Scaffold(
-      appBar: AppBar(title: Text(t.name)),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(_nearbyProvider(key).future),
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-          _header(t, extra: t.visitFee > 0 ? 'Visit fee ${rs(t.visitFee)} se shuru, kaam ki qeemat $who mauqay par batayega' : null),
-          const SizedBox(height: 16),
-          const Text('Kya kaam hai?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: .95,
-            children: [
-              for (final c in t.categories)
-                TypeTile(
-                  label: c.name,
-                  icon: bizIcon(c.icon ?? t.icon),
-                  color: t.tint,
-                  onTap: () => context.push('/book/${t.slug}?cat=${c.id}'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Qareeb ke ${who.toLowerCase() == 'mistri' ? 'mistri' : who}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          ...pros.when(
-            loading: () => [const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))],
-            error: (e, _) => [ErrorNote(e, onRetry: () => ref.invalidate(_nearbyProvider(key)))],
-            data: (list) => list.isEmpty
-                ? [EmptyNote('Abhi qareeb koi $who registered nahi. Booking bhejein, office aap ke liye intezam karega.', icon: Icons.engineering_outlined)]
-                : [for (final b in list) BusinessCard(b: b, tint: t.tint, onTap: () => context.push('/b/${b.id}'))],
-          ),
-        ]),
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: t.tint),
-          icon: const Icon(Icons.event_available),
-          label: Text('$who bulaein'),
-          onPressed: () => context.push('/book/${t.slug}'),
-        ),
-      ),
-    );
-  }
+  BizCategory? get _here => path.lastOrNull;
+  List<BizCategory> get _boxes => _here == null ? t.categories : _here!.children;
+  bool get _service => t.kind == BizKind.service;
+  String get _who => t.providerLabel ?? 'Mistri';
 
-  Widget _shop(BizType t) {
-    final key = (slug: t.slug, cat: _cat);
-    final shops = ref.watch(_nearbyProvider(key));
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = context.screenWidth;
+    final wide = w >= 600;
+    final key = (slug: t.slug, cat: _here?.id);
+    final title = _here?.name ?? t.name;
+    final nearby = ref.watch(_nearbyProvider(key));
+    final shelf = _service ? null : ref.watch(_shelfProvider(key));
+    final bookPath = '/book/${t.slug}${_here == null ? '' : '?cat=${_here!.id}'}';
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(t.name),
-        actions: [IconButton(tooltip: 'Dhoondein', icon: const Icon(Icons.search), onPressed: () => context.push('/search'))],
+        title: Text(title),
+        actions: [
+          if (!context.isWide) IconButton(tooltip: 'Dhoondein', icon: const Icon(Icons.search), onPressed: () => context.push('/search')),
+        ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(_nearbyProvider(key).future),
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-          _header(t, extra: t.minOrder > 0 ? 'Kam az kam order ${rs(t.minOrder)}' : null),
-          if (t.categories.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 40,
-              child: ListView(scrollDirection: Axis.horizontal, children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: const Text('Sab'), selected: _cat == null, onSelected: (_) => setState(() => _cat = null)),
-                ),
-                for (final c in t.categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      avatar: Icon(bizIcon(c.icon), size: 16, color: t.tint),
-                      label: Text(c.name),
-                      selected: _cat == c.id,
-                      onSelected: (_) => setState(() => _cat = c.id),
-                    ),
+        onRefresh: () async {
+          ref.invalidate(bizTypesProvider);
+          ref.invalidate(_nearbyProvider(key));
+          if (!_service) ref.invalidate(_shelfProvider(key));
+        },
+        child: ListView(padding: pageInsets(w, top: 8, bottom: _service ? 96 : 24), children: [
+          if (path.isNotEmpty) ...[_crumbs(context), const SizedBox(height: 8)],
+          _header(),
+          if (_boxes.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _Title(_service ? 'Kya kaam hai?' : (_here == null ? 'Qismein' : '$title ki qismein'),
+                note: _service ? 'Kaam chunein, phir waqt aur pata' : null),
+            const SizedBox(height: 10),
+            AutoGrid(
+              tile: wide ? 165 : 110,
+              aspect: wide ? 1 : .86,
+              gap: wide ? 14 : 10,
+              children: [
+                for (final c in _boxes)
+                  CategoryBox(
+                    label: c.name,
+                    icon: bizIcon(c.icon ?? t.icon),
+                    color: t.tint,
+                    imageUrl: c.imageUrl,
+                    subtitle: c.children.isNotEmpty
+                        ? '${c.children.length} qismein'
+                        : (_service && (c.visitFee ?? 0) > 0 && wide ? 'Visit ${rs(c.visitFee!)}' : null),
+                    onTap: () => context.push(
+                        c.children.isEmpty && _service ? '/book/${t.slug}?cat=${c.id}' : '/m/${t.slug}?cat=${c.id}'),
                   ),
-              ]),
+              ],
             ),
           ],
-          const SizedBox(height: 12),
-          const Text('Qareeb ki dukaanein', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          ...shops.when(
-            loading: () => [const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))],
+          if (shelf != null) ...[
+            const SizedBox(height: 20),
+            _Title(_here == null ? 'Qareeb ki dukaanon ka saman' : '$title: saman', note: 'Dabayein to dukaan khulegi'),
+            const SizedBox(height: 10),
+            ...shelf.when(
+              loading: () => [const _Loading()],
+              error: (e, _) => [ErrorNote(e, onRetry: () => ref.invalidate(_shelfProvider(key)))],
+              data: (list) => list.isEmpty
+                  ? [const EmptyNote('Is qisam ka saman abhi qareeb ki kisi dukaan ne nahi dala.', icon: Icons.inventory_2_outlined)]
+                  : [
+                      AutoGrid(
+                        tile: wide ? 200 : 160,
+                        min: 2,
+                        max: 7,
+                        extentHeight: wide ? 250 : 230,
+                        children: [
+                          for (final p in list)
+                            ProductTile(
+                              p: p,
+                              color: t.tint,
+                              icon: bizIcon(_iconFor(p.categoryId) ?? t.icon),
+                              onTap: p.storeId == null ? () {} : () => context.push('/b/${p.storeId}?q=${Uri.encodeQueryComponent(p.name)}'),
+                            ),
+                        ],
+                      ),
+                    ],
+            ),
+          ],
+          const SizedBox(height: 20),
+          _Title(_service ? 'Qareeb ke ${_who.toLowerCase() == 'mistri' ? 'mistri' : _who}' : 'Qareeb ki dukaanein'),
+          const SizedBox(height: 10),
+          ...nearby.when(
+            loading: () => [const _Loading()],
             error: (e, _) => [ErrorNote(e, onRetry: () => ref.invalidate(_nearbyProvider(key)))],
             data: (list) => list.isEmpty
-                ? [const EmptyNote('Is ilaqay mein abhi koi dukaan nahi. Jald nayi dukaanein shamil hon gi.', icon: Icons.storefront_outlined)]
-                : [for (final b in list) BusinessCard(b: b, tint: t.tint, onTap: () => context.push('/b/${b.id}'))],
+                ? [
+                    EmptyNote(
+                      _service
+                          ? 'Abhi qareeb koi $_who registered nahi. Booking bhejein, office aap ke liye intezam karega.'
+                          : 'Is ilaqay mein abhi koi dukaan nahi. Jald nayi dukaanein shamil hon gi.',
+                      icon: _service ? Icons.engineering_outlined : Icons.storefront_outlined,
+                    ),
+                  ]
+                : [
+                    AutoGrid(
+                      tile: 380,
+                      min: 1,
+                      max: 4,
+                      extentHeight: 96,
+                      gap: 10,
+                      children: [
+                        for (final b in list)
+                          BusinessCard(b: b, tint: t.tint, margin: EdgeInsets.zero, onTap: () => context.push('/b/${b.id}')),
+                      ],
+                    ),
+                  ],
           ),
-          const SizedBox(height: 8),
-          Text('Delivery sirf cash on delivery. Qeemat dukaan khud rakhti hai.', style: const TextStyle(color: Colors.black45, fontSize: 12)),
+          if (!_service) ...[
+            const SizedBox(height: 10),
+            const Text('Delivery hamare apne riders karte hain. Payment cash on delivery. Qeemat dukaan khud rakhti hai.',
+                style: TextStyle(color: Colors.black45, fontSize: 12)),
+          ],
         ]),
       ),
+      bottomNavigationBar: !_service
+          ? null
+          : SafeArea(
+              minimum: EdgeInsets.fromLTRB(pageInsets(w).left, 0, pageInsets(w).right, 12),
+              child: Align(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: t.tint),
+                    icon: const Icon(Icons.event_available),
+                    label: Text(_here == null ? '$_who bulaein' : '${_here!.name}: $_who bulaein'),
+                    onPressed: () => context.push(bookPath),
+                  ),
+                ),
+              ),
+            ),
     );
   }
+
+  String? _iconFor(int? catId) {
+    if (catId == null) return null;
+    final p = t.pathTo(catId);
+    return p.isEmpty ? null : (p.last.icon ?? p.first.icon);
+  }
+
+  /// "Grocery › Atta, Chawal, Daal › Chawal": tap a name to go up to it.
+  Widget _crumbs(BuildContext context) {
+    final items = <(String, String)>[
+      (t.name, '/m/${t.slug}'),
+      for (final c in path) (c.name, '/m/${t.slug}?cat=${c.id}'),
+    ];
+    return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+      for (final (i, (name, link)) in items.indexed) ...[
+        if (i > 0) const Icon(Icons.chevron_right, size: 18, color: Colors.black38),
+        if (i == items.length - 1)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
+          )
+        else
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              // Go back up to that box if it is the page below; otherwise open it.
+              final up = items.length - 1 - i;
+              final nav = Navigator.of(context);
+              var popped = 0;
+              while (popped < up && nav.canPop()) {
+                nav.pop();
+                popped++;
+              }
+              if (popped < up) context.push(link);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Text(name, style: TextStyle(color: t.tint, fontWeight: FontWeight.w700)),
+            ),
+          ),
+      ],
+    ]);
+  }
+
+  Widget _header() {
+    final extra = _service
+        ? (t.visitFee > 0 ? 'Visit fee ${rs(_here?.visitFee ?? t.visitFee)} se shuru, kaam ki qeemat $_who mauqay par batayega' : null)
+        : (t.minOrder > 0 ? 'Kam az kam order ${rs(t.minOrder)}' : null);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: t.tint.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        TintIcon(icon: bizIcon(_here?.icon ?? t.icon), color: t.tint, size: 52),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_here?.name ?? t.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            if (_here == null && t.tagline != null) Text(t.tagline!, style: const TextStyle(color: Colors.black87)),
+            if (_here != null) Text(t.name, style: const TextStyle(color: Colors.black54)),
+            if (extra != null) Text(extra, style: TextStyle(color: t.tint, fontWeight: FontWeight.w700, fontSize: 13)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Title extends StatelessWidget {
+  const _Title(this.text, {this.note});
+  final String text;
+  final String? note;
+  @override
+  Widget build(BuildContext context) => Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 10, children: [
+        Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+        if (note != null)
+          Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(note!, style: const TextStyle(color: Colors.black45, fontSize: 12.5))),
+      ]);
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+  @override
+  Widget build(BuildContext context) => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
 }

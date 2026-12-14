@@ -54,15 +54,21 @@ IconData bizIcon(String? key) => switch (key) {
       _ => Icons.storefront_outlined,
     };
 
+/// One box (category) of a business type. A box can hold smaller boxes (children), like "Lipstick" inside "Makeup".
 class BizCategory {
-  const BizCategory({required this.id, required this.name, this.nameUr, this.icon, this.visitFee});
+  const BizCategory({required this.id, required this.name, this.nameUr, this.icon, this.imageUrl, this.visitFee, this.children = const []});
   final int id;
   final String name;
   final String? nameUr;
   final String? icon;
+  final String? imageUrl;
   final num? visitFee;
-  factory BizCategory.fromJson(Map j) =>
-      BizCategory(id: _n(j['id']).toInt(), name: '${j['name']}', nameUr: _s(j['name_ur']), icon: _s(j['icon']), visitFee: _nn(j['visit_fee']));
+  final List<BizCategory> children;
+  factory BizCategory.fromJson(Map j) => BizCategory(
+        id: _n(j['id']).toInt(), name: '${j['name']}', nameUr: _s(j['name_ur']), icon: _s(j['icon']), imageUrl: _s(j['image_url']),
+        visitFee: _nn(j['visit_fee']),
+        children: [for (final c in (j['children'] as List? ?? const [])) BizCategory.fromJson(c as Map)],
+      );
 }
 
 class BizType {
@@ -85,6 +91,17 @@ class BizType {
   final bool live;
   final List<BizCategory> categories;
   Color get tint => hexColor(color);
+
+  /// The box with this id and the boxes above it (top first): [Makeup, Lipstick]. Empty when not found.
+  List<BizCategory> pathTo(int id) {
+    for (final c in categories) {
+      if (c.id == id) return [c];
+      for (final k in c.children) {
+        if (k.id == id) return [c, k];
+      }
+    }
+    return const [];
+  }
   factory BizType.fromJson(Map j) => BizType(
         id: _n(j['id']).toInt(), slug: '${j['slug']}', name: '${j['name']}', nameUr: _s(j['name_ur']), kind: _kind(j['kind']),
         tagline: _s(j['tagline']), description: _s(j['description']), icon: _s(j['icon']), color: _s(j['color']),
@@ -97,6 +114,7 @@ class Business {
   const Business({
     required this.id, required this.name, this.address, this.description, this.isOpen = true, this.rating = 0, this.distanceM,
     this.visitFee, this.categoryNames = const [], this.typeSlug, this.typeName, this.kind = BizKind.shop, this.color, this.icon,
+    this.productCategories = const [],
   });
   final String id;
   final String name;
@@ -112,6 +130,8 @@ class Business {
   final BizKind kind;
   final String? color;
   final String? icon;
+  /// The boxes this shop's saman sits in (for the shelf filter on the shop page).
+  final List<BizCategory> productCategories;
   String get distance => distanceM == null ? '' : distanceM! < 1000 ? '${distanceM!.round()} m' : '${(distanceM! / 1000).toStringAsFixed(1)} km';
   factory Business.fromJson(Map j) => Business(
         id: '${j['id']}', name: '${j['store_name']}', address: _s(j['address']), description: _s(j['description']),
@@ -122,6 +142,7 @@ class Business {
             for (final c in (j['services'] as List? ?? const [])) '${(c as Map)['name']}',
         ],
         typeSlug: _s(j['type_slug']), typeName: _s(j['type_name']), kind: _kind(j['kind']), color: _s(j['color']), icon: _s(j['icon']),
+        productCategories: [for (final c in (j['product_categories'] as List? ?? const [])) BizCategory.fromJson(c as Map)],
       );
 }
 
@@ -136,21 +157,32 @@ class Variant {
 }
 
 class Product {
-  const Product({required this.id, required this.name, this.categoryId, this.variants = const [], this.storeId, this.storeName, this.price, this.distanceM});
+  const Product({
+    required this.id, required this.name, this.categoryId, this.variants = const [], this.storeId, this.storeName, this.price,
+    this.listPrice, this.distanceM, this.imageUrl, this.isOpen = true,
+  });
   final String id;
   final String name;
   final int? categoryId;
   final List<Variant> variants;
-  // Search results only:
+  // Search and shelf (browse) results only:
   final String? storeId;
   final String? storeName;
   final num? price;
+  /// Price before the shop's discount (shown struck through when higher than [price]).
+  final num? listPrice;
   final num? distanceM;
-  factory Product.fromJson(Map j) => Product(
-        id: '${j['id']}', name: '${j['name']}', categoryId: _nn(j['category_id'])?.toInt(),
-        variants: [for (final v in (j['variants'] as List? ?? const [])) Variant.fromJson(v as Map)],
-        storeId: _s(j['store_id']), storeName: _s(j['store_name']), price: _nn(j['price']), distanceM: _nn(j['distance_m']),
-      );
+  final String? imageUrl;
+  final bool isOpen;
+  factory Product.fromJson(Map j) {
+    final imgs = j['image_urls'] ?? j['imageUrls'];
+    return Product(
+      id: '${j['id']}', name: '${j['name']}', categoryId: _nn(j['category_id'] ?? j['categoryId'])?.toInt(),
+      variants: [for (final v in (j['variants'] as List? ?? const [])) Variant.fromJson(v as Map)],
+      storeId: _s(j['store_id']), storeName: _s(j['store_name']), price: _nn(j['price']), listPrice: _nn(j['list_price']),
+      distanceM: _nn(j['distance_m']), imageUrl: imgs is List && imgs.isNotEmpty ? '${imgs.first}' : null, isOpen: j['is_open'] != false,
+    );
+  }
 }
 
 class SearchCategory {

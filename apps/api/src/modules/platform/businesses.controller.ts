@@ -243,8 +243,11 @@ export class BusinessesController {
        GROUP BY p.id, c.name, c.display_order ORDER BY c.display_order NULLS LAST, p.name LIMIT 500`,
       [id, q ? String(q).slice(0, 60) : null]);
     const cats = await this.db.query(
-      `SELECT c.id, c.name, c.name_ur FROM categories c JOIN stores s ON s.vertical_id = c.vertical_id
-       WHERE s.id = $1 AND c.is_active ORDER BY c.display_order`, [id]);
+      // Sub-categories show as "Makeup › Lipstick", right under their parent, so saman can go in the narrowest box.
+      `SELECT c.id, CASE WHEN pc.id IS NULL THEN c.name ELSE pc.name || ' › ' || c.name END AS name, c.name_ur, c.parent_id
+       FROM categories c JOIN stores s ON s.vertical_id = c.vertical_id LEFT JOIN categories pc ON pc.id = c.parent_id
+       WHERE s.id = $1 AND c.is_active AND (pc.id IS NULL OR pc.is_active)
+       ORDER BY COALESCE(pc.display_order, c.display_order), COALESCE(pc.id, c.id), c.parent_id IS NOT NULL, c.display_order`, [id]);
     return { products: r.rows, categories: cats.rows };
   }
 

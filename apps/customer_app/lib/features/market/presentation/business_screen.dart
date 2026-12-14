@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/responsive.dart';
 import '../../addresses/domain/picked_address.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
@@ -26,6 +27,9 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
   bool _loading = true;
   final _busy = <String>{};
   late final _filter = TextEditingController(text: widget.query ?? '');
+
+  /// The qisam chip picked inside this shop (null = everything).
+  int? _cat;
 
   @override
   void initState() {
@@ -110,7 +114,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
 
   Widget _pharmacy(Business b) => Scaffold(
         appBar: AppBar(title: Text(b.name)),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
+        body: ListView(padding: pageInsets(context.screenWidth, maxWidth: Breaks.form, top: 16, bottom: 16), children: [
           _top(b),
           const SizedBox(height: 16),
           const Text('Dawai nuskhay ke zariye milti hai. Pharmacist har dawai khud check karta hai.'),
@@ -127,7 +131,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
     final c = hexColor(b.color);
     return Scaffold(
       appBar: AppBar(title: Text(b.name)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: pageInsets(context.screenWidth, maxWidth: Breaks.form, top: 16, bottom: 16), children: [
         _top(b),
         const SizedBox(height: 14),
         if (b.categoryNames.isNotEmpty) ...[
@@ -142,11 +146,17 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
       ]),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: c),
-          icon: const Icon(Icons.event_available),
-          label: const Text('Booking karein'),
-          onPressed: b.typeSlug == null ? null : () => context.push('/book/${b.typeSlug}?store=${b.id}'),
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: c),
+              icon: const Icon(Icons.event_available),
+              label: const Text('Booking karein'),
+              onPressed: b.typeSlug == null ? null : () => context.push('/book/${b.typeSlug}?store=${b.id}'),
+            ),
+          ),
         ),
       ),
     );
@@ -154,46 +164,83 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
 
   Widget _shop(Business b) {
     final c = hexColor(b.color);
+    final w = context.screenWidth;
     final f = _filter.text.trim().toLowerCase();
-    final shown = f.isEmpty ? _products : _products.where((p) => p.name.toLowerCase().contains(f)).toList();
+    final shown =
+        _products.where((p) => (_cat == null || p.categoryId == _cat) && (f.isEmpty || p.name.toLowerCase().contains(f))).toList();
+    // Phone: one card per row. Laptop: as many columns as fit (each about 320 wide).
+    final inner = (w > Breaks.maxContent ? Breaks.maxContent : w) - 2 * pagePadding(w);
+    final cols = (inner / 320).floor().clamp(1, 4);
+    const gap = 12.0;
+    final cardW = cols == 1 ? inner : (inner - gap * (cols - 1)) / cols;
+    final side = pageInsets(w);
     return Scaffold(
       appBar: AppBar(title: Text(b.name)),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+        child: ListView(padding: pageInsets(w, top: 8, bottom: 24), children: [
           _top(b),
           const SizedBox(height: 12),
-          TextField(
-            controller: _filter,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Is dukaan mein dhoondein', isDense: true),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: TextField(
+                controller: _filter,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Is dukaan mein dhoondein', isDense: true),
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
+          if (b.productCategories.length > 1) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              ChoiceChip(label: const Text('Sab'), selected: _cat == null, onSelected: (_) => setState(() => _cat = null)),
+              for (final pc in b.productCategories)
+                ChoiceChip(
+                  avatar: Icon(bizIcon(pc.icon ?? b.icon), size: 16, color: c),
+                  label: Text(pc.name),
+                  selected: _cat == pc.id,
+                  onSelected: (_) => setState(() => _cat = _cat == pc.id ? null : pc.id),
+                ),
+            ]),
+          ],
+          const SizedBox(height: 10),
           if (shown.isEmpty)
             EmptyNote(_products.isEmpty ? 'Is dukaan ne abhi saman nahi dala.' : 'Yeh cheez is dukaan mein nahi mili.')
+          else if (cols == 1)
+            for (final p in shown) _productCard(p, c, b.isOpen)
           else
-            for (final p in shown) _productCard(p, c, b.isOpen),
+            Wrap(spacing: gap, runSpacing: gap, children: [
+              for (final p in shown) SizedBox(width: cardW, child: _productCard(p, c, b.isOpen, margin: EdgeInsets.zero)),
+            ]),
         ]),
       ),
       bottomNavigationBar: _cart.count == 0
           ? null
           : SafeArea(
-              minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: c),
-                onPressed: () => _checkout(b),
-                child: Row(children: [
-                  Text('${_cart.count} cheezein', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  Text('${rs(_cart.subtotal)}  ·  Aagay', style: const TextStyle(fontWeight: FontWeight.w800)),
-                ]),
+              minimum: EdgeInsets.fromLTRB(side.left, 0, side.right, 12),
+              child: Align(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: c),
+                    onPressed: () => _checkout(b),
+                    child: Row(children: [
+                      Text('${_cart.count} cheezein', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      Text('${rs(_cart.subtotal)}  ·  Aagay', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                ),
               ),
             ),
     );
   }
 
-  Widget _productCard(Product p, Color c, bool open) => Card(
-        margin: const EdgeInsets.only(bottom: 8),
+  Widget _productCard(Product p, Color c, bool open, {EdgeInsets margin = const EdgeInsets.only(bottom: 8)}) => Card(
+        margin: margin,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -250,9 +297,17 @@ class _Stepper extends StatelessWidget {
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(tooltip: 'Kam karein', onPressed: busy ? null : () => onChange(qty - 1), icon: const Icon(Icons.remove_circle_outline), color: color),
+      IconButton(
+          tooltip: 'Kam karein',
+          onPressed: busy ? null : () => onChange(qty - 1),
+          icon: const Icon(Icons.remove_circle_outline),
+          color: color),
       SizedBox(width: 22, child: Text('$qty', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800))),
-      IconButton(tooltip: 'Barhaein', onPressed: busy || qty >= 99 ? null : () => onChange(qty + 1), icon: const Icon(Icons.add_circle), color: color),
+      IconButton(
+          tooltip: 'Barhaein',
+          onPressed: busy || qty >= 99 ? null : () => onChange(qty + 1),
+          icon: const Icon(Icons.add_circle),
+          color: color),
     ]);
   }
 }
@@ -320,7 +375,8 @@ class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
           const Expanded(child: Text('Saman', style: TextStyle(fontWeight: FontWeight.w700))),
           Text(rs(widget.cart.subtotal), style: const TextStyle(fontWeight: FontWeight.w800)),
         ]),
-        const Text('Delivery charges aur kul raqam order ke baad screen par nazar aayein gi.', style: TextStyle(color: Colors.black54, fontSize: 12.5)),
+        const Text('Delivery charges aur kul raqam order ke baad screen par nazar aayein gi.',
+            style: TextStyle(color: Colors.black54, fontSize: 12.5)),
         const SizedBox(height: 12),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -328,7 +384,10 @@ class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
           title: Text(a?.text ?? 'Pata chunein', maxLines: 2, overflow: TextOverflow.ellipsis),
           trailing: TextButton(onPressed: _pickAddress, child: Text(a == null ? 'Chunein' : 'Badlein')),
         ),
-        TextField(controller: _note, maxLength: 200, decoration: const InputDecoration(labelText: 'Dukaan ke liye note (ikhtiyari)', isDense: true)),
+        TextField(
+            controller: _note,
+            maxLength: 200,
+            decoration: const InputDecoration(labelText: 'Dukaan ke liye note (ikhtiyari)', isDense: true)),
         const SizedBox(height: 4),
         const Row(children: [Icon(Icons.payments_outlined, size: 18), SizedBox(width: 6), Text('Payment: cash on delivery')]),
         const SizedBox(height: 14),

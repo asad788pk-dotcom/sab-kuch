@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/responsive.dart';
 import '../../addresses/domain/picked_address.dart';
 import '../../market/data/market_providers.dart';
 import '../../market/presentation/home_market.dart';
@@ -35,6 +36,8 @@ class HomeScreen extends ConsumerWidget {
       (RxKind.medicineList, Icons.description_outlined, 'Naam aur tadaad likhein, pharmacy qeemat bataye gi', false),
       (RxKind.medicinePhoto, Icons.inventory_2_outlined, 'Purani dawai ka pack dikha kar wahi mangwaein', false),
     ];
+    final w = context.screenWidth;
+    final wide = context.isWide; // laptop: the top bar has the logo, address, search and menu
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -43,7 +46,8 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(bizTypesProvider);
             ref.invalidate(myBookingsProvider);
           },
-          child: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
+          child: ListView(padding: pageInsets(w, top: wide ? 20 : 12), children: [
+            if (!wide) ...[
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -66,6 +70,7 @@ class HomeScreen extends ConsumerWidget {
             ]),
             const SizedBox(height: 12),
             const HomeSearchBar(),
+            ],
             const HomeOpenBookings(),
             const SizedBox(height: 16),
             HomeModules(
@@ -81,11 +86,18 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 6),
             const Text('Teen aasaan tareeqay. Pharmacist har dawai khud check karta hai.', style: TextStyle(color: Colors.black87)),
             const SizedBox(height: 14),
-            for (final (kind, icon, sub, best) in ways)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _WayCard(kind: kind, icon: icon, subtitle: sub, best: best),
-              ),
+            if (w >= 700) ...[
+              // Laptop / tablet: the three ways side by side.
+              AutoGrid(tile: 300, min: 1, max: 3, extentHeight: 112, children: [
+                for (final (kind, icon, sub, best) in ways) _WayCard(kind: kind, icon: icon, subtitle: sub, best: best),
+              ]),
+              const SizedBox(height: 12),
+            ] else
+              for (final (kind, icon, sub, best) in ways)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _WayCard(kind: kind, icon: icon, subtitle: sub, best: best),
+                ),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: const Color(0xFFE8EFFC), borderRadius: BorderRadius.circular(14)),
@@ -134,7 +146,7 @@ class HomeScreen extends ConsumerWidget {
           ]),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: wide ? null : NavigationBar(
         selectedIndex: 0,
         onDestinationSelected: (i) {
           if (i == 1) context.push('/orders');

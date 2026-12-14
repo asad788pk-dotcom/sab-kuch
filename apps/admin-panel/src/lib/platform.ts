@@ -5,6 +5,8 @@ export type Kind = 'rx' | 'shop' | 'service';
 export interface CategoryRow {
   id: number; name: string; name_ur: string | null; slug: string; icon: string | null; description: string | null;
   keywords: string | null; visit_fee: string | number | null; is_active: boolean; display_order: number;
+  /** Boxes inside this box (sub-categories), e.g. Lipstick inside Makeup. */
+  children?: CategoryRow[]; parent_id?: number | null;
 }
 export interface TypeRow {
   id: number; name: string; slug: string; kind: Kind; name_ur: string | null; tagline: string | null; description: string | null;
@@ -15,6 +17,7 @@ export interface TypeRow {
 }
 export interface CategoryInput {
   name: string; nameUr?: string; icon?: string; description?: string; keywords?: string; visitFee?: number | ''; isActive?: boolean;
+  parentId?: number;
 }
 export interface TypeInput {
   name: string; nameUr?: string; kind: 'shop' | 'service'; tagline?: string; description?: string; icon?: string; color?: string;

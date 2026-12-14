@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/market.dart';
 import '../data/market_providers.dart';
+import '../../../app/responsive.dart';
 import 'widgets.dart';
 
 /// The search box at the top of Home.
@@ -45,21 +46,30 @@ class HomeModules extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final live = (ref.watch(bizTypesProvider).valueOrNull ?? const <BizType>[]).where((t) => t.live).toList();
     if (live.isEmpty) return const SizedBox.shrink();
+    final wide = context.screenWidth >= 600;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Sab kuch, ek jagah', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-      const SizedBox(height: 8),
-      GridView.count(
-        crossAxisCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        childAspectRatio: .78,
+      Text('Sab kuch, ek jagah', style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 22 : 18)),
+      const SizedBox(height: 2),
+      const Text('Koi bhi dabba dabayein: andar uski qismein, dukaanein aur saman.', style: TextStyle(color: Colors.black54, fontSize: 13)),
+      const SizedBox(height: 10),
+      AutoGrid(
+        tile: wide ? 170 : 110,
+        aspect: wide ? .95 : .82,
+        gap: wide ? 14 : 10,
         children: [
-          TypeTile(label: 'Dawai', icon: Icons.local_pharmacy_outlined, color: SkColors.brand, onTap: onPharmacy),
+          CategoryBox(
+            label: 'Dawai',
+            icon: Icons.local_pharmacy_outlined,
+            color: SkColors.brand,
+            subtitle: wide ? 'Nuskha bhejein' : null,
+            onTap: onPharmacy,
+          ),
           for (final t in live)
-            TypeTile(
+            CategoryBox(
               label: t.name,
               icon: bizIcon(t.icon),
               color: t.tint,
+              subtitle: wide ? (t.tagline ?? (t.categories.isEmpty ? null : '${t.categories.length} qismein')) : null,
               badge: t.kind == BizKind.service ? 'GHAR' : null,
               onTap: () => context.push('/m/${t.slug}'),
             ),

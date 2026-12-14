@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/responsive.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
@@ -95,7 +97,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      body: ListView(padding: pageInsets(context.screenWidth, top: 8), children: [
         if (_q.text.trim().length < 2) ...[
           const Text('Log yeh dhoondte hain', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -135,22 +137,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ],
         if (r.businesses.isNotEmpty) ...[
           const _Head('Dukaanein aur mistri'),
-          for (final b in r.businesses) BusinessCard(b: b, onTap: () => context.push('/b/${b.id}')),
+          AutoGrid(
+            tile: 380,
+            min: 1,
+            max: 4,
+            extentHeight: 96,
+            gap: 10,
+            children: [for (final b in r.businesses) BusinessCard(b: b, margin: EdgeInsets.zero, onTap: () => context.push('/b/${b.id}'))],
+          ),
         ],
         if (r.products.isNotEmpty) ...[
           const _Head('Saman'),
-          for (final p in r.products)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text([p.storeName ?? '', if (p.distanceM != null) Business(id: '', name: '', distanceM: p.distanceM).distance]
-                    .where((s) => s.isNotEmpty)
-                    .join(' · ')),
-                trailing: p.price == null ? const Icon(Icons.chevron_right) : Text(rs(p.price!), style: const TextStyle(fontWeight: FontWeight.w800)),
-                onTap: p.storeId == null ? null : () => context.push('/b/${p.storeId}?q=${Uri.encodeQueryComponent(p.name)}'),
-              ),
-            ),
+          AutoGrid(
+            tile: context.screenWidth >= 600 ? 200 : 160,
+            min: 2,
+            max: 7,
+            extentHeight: context.screenWidth >= 600 ? 250 : 230,
+            children: [
+              for (final p in r.products)
+                ProductTile(
+                  p: p,
+                  color: SkColors.brand,
+                  icon: Icons.shopping_bag_outlined,
+                  onTap: p.storeId == null ? () {} : () => context.push('/b/${p.storeId}?q=${Uri.encodeQueryComponent(p.name)}'),
+                ),
+            ],
+          ),
         ],
       ];
 }
