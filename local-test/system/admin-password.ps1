@@ -6,6 +6,7 @@ param([string]$Mode = '')
 $ErrorActionPreference = 'Continue'
 Set-Location (Join-Path $PSScriptRoot '..\..')
 $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$env:DOCKER_CLI_HINTS = 'false'  # no Docker 'What's next' advert under our own messages
 
 function Running([string[]]$composeArgs) {
   try { $id = & docker @composeArgs ps -q api 2>$null } catch { return $false }
@@ -47,16 +48,37 @@ function Plain($s) {
   $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
   try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
 }
-Write-Host ''
-Write-Host ' Naya password: kam az kam 10 harf, English harf aur hindse. Likhte waqt nazar nahi aayega.'
-$p1 = Plain (Read-Host ' Password' -AsSecureString)
-$p2 = Plain (Read-Host ' Dobara wahi password' -AsSecureString)
-if ($p1 -ne $p2) { Write-Host ' Dono password ek jaise nahi. Dobara koshish karein.'; exit 1 }
-if ($p1.Length -lt 10) { Write-Host ' Password kam az kam 10 harf ka ho.'; exit 1 }
-
+# Same rules as the server (apps/api/scripts/staff-password.js), checked here first so a wrong password can be
+# typed again at once. The message says which rule failed, never the password.
+$common = @('password', '12345678', '123456789', '1234567890', 'qwerty', 'pakistan', 'sabkuch', 'admin', 'letmein', '11111111')
+$phone10 = $digits.Substring($digits.Length - 10)
+function PasswordProblem([string]$p) {
+  if ($p.Length -lt 10) { return 'Password kam az kam 10 harf ka ho.' }
+  if ($p.Length -gt 128) { return 'Password 128 harf se chhota ho.' }
+  if ((New-Object 'System.Collections.Generic.HashSet[char]' (,$p.ToCharArray())).Count -lt 5) { return 'Password mein kam az kam 5 alag alag harf ya hindse hon (jaise aaaa1111 nahi chalega).' }
+  $low = $p.ToLowerInvariant()
+  foreach ($c in $common) { if ($low.Contains($c)) { return "Password mein yeh lafz ya hindse na hon: $c (aam password hai)." } }
+  if (($p -replace '\D', '').Contains($phone10)) { return 'Password mein apna mobile number na ho.' }
+  return ''
+}
+$tries = 0
+while ($true) {
+  $tries++
+  Write-Host ''
+  Write-Host ' Naya password: kam az kam 10 harf, English harf aur hindse. Likhte waqt nazar nahi aayega.'
+  Write-Host ' Is mein yeh na hon: apna mobile number, 12345678, 11111111, password, pakistan, admin, sabkuch, qwerty.'
+  $p1 = Plain (Read-Host ' Password' -AsSecureString)
+  $p2 = Plain (Read-Host ' Dobara wahi password' -AsSecureString)
+  $problem = ''
+  if ($p1 -ne $p2) { $problem = 'Dono password ek jaise nahi.' } else { $problem = PasswordProblem $p1 }
+  if (-not $problem) { break }
+  Write-Host (' ' + $problem) -ForegroundColor Yellow
+  if ($tries -ge 3) { Write-Host ' Teen dafa theek nahi hua. Yeh window band kar ke menu mein 5 dobara dabayein.'; exit 1 }
+  Write-Host ' Dobara likhein.'
+}
 Write-Host ''
 Write-Host ' Authenticator app (Google Authenticator) ka QR dobara scan karna hai?'
-Write-Host ' Pehli dafa, ya phone badal gaya ho to Y. Warna N.'
+Write-Host ' Pehli dafa, ya phone badal gaya ho to Y. Warna N. (Pehli dafa N bhi chalega: QR khud aata hai.)'
 $ans = Read-Host ' Y / N'
 $fresh = ($ans -match '^\s*[yY]')
 
