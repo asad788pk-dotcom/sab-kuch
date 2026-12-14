@@ -20,7 +20,7 @@ export class PayoutsService {
                 (date_trunc('week', NOW() AT TIME ZONE 'Asia/Karachi') - INTERVAL '1 day')::date  AS pe)
        INSERT INTO payouts (wallet_id, payout_account_id, period_start, period_end, gross_sales, commission, cod_held, net_amount)
        SELECT w.id, pa.id, p.ps, p.pe,
-              COALESCE(SUM(o.subtotal) FILTER (WHERE o.store_id = w.owner_id), 0),
+              COALESCE(SUM(o.subtotal - o.discount_amount) FILTER (WHERE o.store_id = w.owner_id), 0),
               COALESCE(SUM(o.commission_amount) FILTER (WHERE o.store_id = w.owner_id), 0),
               COALESCE(SUM(o.total_amount) FILTER (WHERE o.store_id = w.owner_id AND o.payment_method = 'COD'
                                                    AND o.delivery_mode <> 'platform_rider'), 0),

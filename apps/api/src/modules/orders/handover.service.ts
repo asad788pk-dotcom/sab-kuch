@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from './orders.service';
-import { quoteDelivery, resolveCommissionRate, riderShare, round2 } from './pricing';
+import { applyCommission, commissionTerms, quoteDelivery, riderShare, round2 } from './pricing';
 
 const SWEEP_EVERY_MS = 20_000;
 
@@ -73,15 +73,18 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       const store = await this.db.one(`SELECT id, has_own_riders FROM stores WHERE id = $1`, [next.store_id], c);
       const mode = o.delivery_mode === 'store_rider' && !store.has_own_riders ? 'platform_rider' : o.delivery_mode;
       const d = await quoteDelivery(this.db, next.store_id, o.lng, o.lat, mode, c);
-      const rate = await resolveCommissionRate(this.db, next.store_id, c);
+      // The new pharmacy's own commission rule, on the bill after discount.
+      const terms = await commissionTerms(this.db, next.store_id, c);
+      const base = round2(Number(o.subtotal) - Number(o.discount_amount));
+      const comm = applyCommission(terms, base);
       const fee = Number(o.delivery_fee);   // the customer keeps the price they agreed to
       await this.db.query(
         `UPDATE orders SET store_id = $2, original_store_id = COALESCE(original_store_id, $3), handover_count = handover_count + 1,
             placed_at = NOW(), accept_minutes = $4, delivery_mode = $5, delivery_distance_m = $6, zone_id = COALESCE($7, zone_id),
-            commission_rate = $8, commission_amount = round(subtotal * $8 / 100, 2), rider_fee = $9, updated_at = NOW()
+            commission_rate = $8, commission_amount = $10, commission_base = $11, commission_source = $12, rider_fee = $9, updated_at = NOW()
          WHERE id = $1`,
-        [orderId, next.store_id, o.store_id, env.ORDER_HANDOVER_ACCEPT_MIN, mode, d.distanceM, d.zoneId, rate,
-         mode === 'platform_rider' ? riderShare(fee) : 0], c);
+        [orderId, next.store_id, o.store_id, env.ORDER_HANDOVER_ACCEPT_MIN, mode, d.distanceM, d.zoneId, comm.rate,
+         mode === 'platform_rider' ? riderShare(fee) : 0, comm.amount, base, terms.source], c);
       await this.db.query(
         `INSERT INTO order_status_history (order_id, from_status, to_status, actor_user_id, note) VALUES ($1,'placed','placed',$2,$3)`,
         [orderId, actorUserId, `Pharmacy badli (${reason === 'timeout' ? 'waqt khatam' : 'mana kiya'})`], c);
@@ -161,9 +164,15 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
              VALUES ($1,$2,$3,'pack',1,$4,$5,$6)`,
             [orderId, l.product_name, l.variant_label || '', l.quantity, l.unit_price, round2(l.unit_price * l.quantity)], c);
         }
+        // Same rule as when the order was placed, on the new bill after discount.
+        const cur = await this.db.one(`SELECT store_id, discount_amount FROM orders WHERE id = $1`, [orderId], c);
+        const terms = await commissionTerms(this.db, cur.store_id, c);
+        const base = round2(Number(cr.new_subtotal) - Number(cur.discount_amount));
+        const comm = applyCommission(terms, base);
         await this.db.query(
-          `UPDATE orders SET subtotal = $2, total_amount = $3, commission_amount = round($2 * commission_rate / 100, 2), updated_at = NOW()
-           WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total], c);
+          `UPDATE orders SET subtotal = $2, total_amount = $3, commission_rate = $4, commission_amount = $5, commission_base = $6,
+             commission_source = $7, updated_at = NOW()
+           WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total, comm.rate, comm.amount, base, terms.source], c);
         await this.orders.transition(orderId, 'accepted', cr.requested_by, 'Customer ne naya bill maan liya', c);
       } else {
         await this.orders.transition(orderId, 'cancelled', customerId, 'Customer ne bill ki tabdeeli nahi maani', c);

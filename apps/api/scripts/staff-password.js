@@ -47,7 +47,7 @@ function readStdin() {
     await c.query('BEGIN');
     let u = (await c.query(
       `SELECT id, role::text AS role, is_active FROM users WHERE phone = $1`, [phone])).rows[0];
-    const staffRoles = ['super_admin', 'admin', 'ops', 'support'];
+    const staffRoles = ['super_admin', 'admin', 'ops', 'support', 'accounts', 'logistics', 'marketing'];
     if (!u || !staffRoles.includes(u.role)) {
       if (!input.owner) fail('Yeh number staff ka nahi. Owner banane ke liye "owner" chunein, ya admin panel se staff banayein.');
       u = (await c.query(

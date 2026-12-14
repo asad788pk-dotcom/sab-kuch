@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { api, setSession } from '@/lib/api';
 
-type Mode = 'login' | 'totp' | 'enroll' | 'setup-phone' | 'setup';
-interface Step { step: 'totp' | 'enroll'; ticket: string; qr?: string; secret?: string }
+type Mode = 'login' | 'totp' | 'enroll' | 'change' | 'setup-phone' | 'setup';
+interface Step { step: 'totp' | 'enroll' | 'change'; ticket: string; qr?: string; secret?: string }
 interface Done { accessToken: string; refreshToken: string; role: string; perms: string[]; phone: string; name: string | null; cityId: number }
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal';
@@ -52,7 +52,7 @@ export default function LoginPage() {
             </label>
             <button disabled={busy || !phone || !password} className={btn}>Aage</button>
             <button type="button" className="mt-4 w-full text-sm text-plum underline" onClick={() => { setErr(null); setMode('setup-phone'); }}>
-              Pehli dafa login / password bhool gaye (owner ne reset kiya)
+              Pehli dafa login SMS code se (agar owner ne ek dafa ka password nahi diya)
             </button>
           </form>
         )}
@@ -81,6 +81,22 @@ export default function LoginPage() {
                 aria-label="Authenticator code" className={`${input} tracking-[0.4em]`} />
             </label>
             <button disabled={busy || code.length !== 6} className={btn}>Authenticator jor dein aur login karein</button>
+          </form>
+        )}
+
+        {mode === 'change' && step && (
+          <form onSubmit={(e) => { e.preventDefault(); run(async () => {
+            if (password !== password2) throw new Error('Dono password aik jaise nahi.');
+            next(await post<Step>('/staff/login/new-password', { ticket: step.ticket, newPassword: password }));
+          }); }}>
+            <p className="mb-3 text-sm text-black/70">Owner ka diya hua ek dafa ka password sahi hai. Ab apna naya password banayein. Yeh sirf aap ko maloom ho.</p>
+            <label className="block text-sm font-semibold">Naya password (kam az kam 10 harf)
+              <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="new-password" aria-label="Naya password" className={input} />
+            </label>
+            <label className="mt-3 block text-sm font-semibold">Password dobara
+              <input value={password2} onChange={(e) => setPassword2(e.target.value)} type="password" autoComplete="new-password" aria-label="Password dobara" className={input} />
+            </label>
+            <button disabled={busy || password.length < 10} className={btn}>Password banayein</button>
           </form>
         )}
 

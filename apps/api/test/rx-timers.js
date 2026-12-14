@@ -37,8 +37,8 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   await call('PUT', '/me/profile', cust.accessToken, { fullName: 'Timer Test Customer' });
   // Two fresh pharmacies far from the demo shops, 300 m from the customer; only they are in reach (3 km).
   const AT = { lat: 30.2790, lng: 71.5200 };
-  const RUN = rand(); const mine = (v) => v.pharmacies.filter((p) => p.store_name.endsWith(RUN));
-  const shops = [];
+  // Customers see pharmacies only by code name, so pick ours by id.
+  const RUN = rand(); const shops = []; const mine = (v) => v.pharmacies.filter((p) => shops.some((s) => s.id === p.store_id));
   for (const [i, dy] of [[1, 0.0027], [2, -0.0027]]) {
     const phone = '0303' + rand();
     const d = await call('POST', '/admin/stores', admin, { storeName: `Timer Pharmacy ${i} ${RUN}`, ownerName: `Owner ${i}`, ownerCnic: '3630212345679', licenseNo: `DSL-T-${i}`,

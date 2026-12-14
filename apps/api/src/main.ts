@@ -55,6 +55,16 @@ async function bootstrap() {
     name: 'order_page', max: 10, windowSec: 600,
     match: (r) => r.method === 'POST' && r.path.startsWith('/v1/w/'),
   }));
+  // Complaints from the apps: a person can't flood the call center (each account is also capped to 5 open).
+  app.use(rateLimit({
+    name: 'support_tickets', max: 40, windowSec: 3600,
+    match: (r) => r.method === 'POST' && r.path.startsWith('/v1/support/tickets'),
+  }));
+  // Sheets are heavy: a few a minute per address.
+  app.use(rateLimit({
+    name: 'exports', max: 30, windowSec: 60,
+    match: (r) => r.method === 'GET' && (r.path.startsWith('/v1/admin/export/') || r.query?.format === 'csv'),
+  }));
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ZodFilter());
   app.enableShutdownHooks();

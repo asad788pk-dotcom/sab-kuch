@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { createHmac } from 'crypto';
+import { createHmac, randomInt } from 'crypto';
 import * as QRCode from 'qrcode';
 import { ROLE_PERMS, isStaffRole, type StaffRole } from '../../common/auth/permissions';
 import { securityEvent } from '../../common/security/security-log';
@@ -17,7 +17,7 @@ export const GENERIC_FAIL =
 const ARGON = { type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const; // OWASP minimum
 const COMMON = ['password', '12345678', '123456789', '1234567890', 'qwerty', 'pakistan', 'sabkuch', 'admin', 'letmein', '11111111'];
 
-interface Ticket { sub: string; stage: 'totp' | 'enroll'; typ: 'staff-ticket' }
+interface Ticket { sub: string; stage: 'totp' | 'enroll' | 'change'; typ: 'staff-ticket' }
 
 /**
  * Admin-panel login for staff (super_admin, admin, ops, support):
@@ -49,17 +49,54 @@ export class StaffAuthService {
       await this.audit(u.id, 'staff.login_failed', ip, { step: 'password' });
       throw new UnauthorizedException(GENERIC_FAIL);
     }
+    // A one-time password from the owner must be replaced by the person's own before anything else.
+    if (u.must_change) return { step: 'change' as const, ticket: this.ticket(u.id, 'change') };
     if (u.totp_enabled) return { step: 'totp' as const, ticket: this.ticket(u.id, 'totp') };
     return this.enrollAnswer(u.id, u.phone);
+  }
+
+  /** Step 1b: replace the one-time password, then carry on to the authenticator. */
+  async newPassword(ticket: string, newPassword: string, ip?: string) {
+    const t = this.readTicket(ticket);
+    if (t.stage !== 'change') throw new UnauthorizedException(GENERIC_FAIL);
+    const u = await this.db.one<{ phone: string; must_change: boolean; totp_enabled: boolean }>(
+      `SELECT u.phone, c.must_change, c.totp_enabled FROM staff_credentials c JOIN users u ON u.id = c.user_id
+       WHERE c.user_id = $1 AND u.is_active`, [t.sub]);
+    if (!u?.must_change) throw new UnauthorizedException(GENERIC_FAIL);
+    this.checkPassword(newPassword, u.phone);
+    const done = await this.db.one(
+      `UPDATE staff_credentials SET password_hash = $2, password_set_at = NOW(), must_change = FALSE, updated_at = NOW()
+       WHERE user_id = $1 AND must_change RETURNING user_id`, [t.sub, await argon2.hash(newPassword, ARGON)]);
+    if (!done) throw new UnauthorizedException(GENERIC_FAIL);
+    await this.audit(t.sub, 'staff.password_set', ip, { from: 'one_time' });
+    if (u.totp_enabled) return { step: 'totp' as const, ticket: this.ticket(t.sub, 'totp') };
+    return this.enrollAnswer(t.sub, u.phone);
+  }
+
+  /**
+   * Owner gives a new staff member (or one who forgot) a one-time password, shown once on the owner's screen.
+   * The authenticator is cleared too; at first login the person sets their own password and scans a new QR.
+   */
+  async oneTimePassword(userId: string) {
+    const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    const pick = (n: number) => Array.from({ length: n }, () => ABC[randomInt(ABC.length)]).join('');
+    const pw = `${pick(4)}-${pick(4)}-${pick(4)}`;
+    await this.db.query(
+      `INSERT INTO staff_credentials (user_id, password_hash, password_set_at, must_change) VALUES ($1, $2, NOW(), TRUE)
+       ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, password_set_at = NOW(), must_change = TRUE,
+         totp_secret_enc = NULL, totp_enabled = FALSE, last_totp_step = NULL, failed_count = 0, locked_until = NULL, updated_at = NOW()`,
+      [userId, await argon2.hash(pw, ARGON)]);
+    return pw;
   }
 
   // ------------------------------------------------------------------ step 2
   async totp(ticket: string, code: string, ip?: string) {
     const t = this.readTicket(ticket);
-    const c = await this.db.one<{ totp_secret_enc: string | null; totp_enabled: boolean }>(
-      `SELECT c.totp_secret_enc, c.totp_enabled FROM staff_credentials c JOIN users u ON u.id = c.user_id
-       WHERE c.user_id = $1 AND u.is_active AND u.role::text IN ('super_admin','admin','ops','support')`, [t.sub]);
-    if (!c?.totp_secret_enc || (t.stage === 'totp') !== c.totp_enabled) throw new UnauthorizedException(GENERIC_FAIL);
+    if (t.stage === 'change') throw new UnauthorizedException(GENERIC_FAIL);
+    const c = await this.db.one<{ totp_secret_enc: string | null; totp_enabled: boolean; must_change: boolean }>(
+      `SELECT c.totp_secret_enc, c.totp_enabled, c.must_change FROM staff_credentials c JOIN users u ON u.id = c.user_id
+       WHERE c.user_id = $1 AND u.is_active AND u.role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing')`, [t.sub]);
+    if (!c?.totp_secret_enc || c.must_change || (t.stage === 'totp') !== c.totp_enabled) throw new UnauthorizedException(GENERIC_FAIL);
     await this.reserveTry(t.sub, ip);
     const step = verifyTotp(this.box.open(c.totp_secret_enc), String(code ?? ''));
     // A code works once: a code seen over someone's shoulder can't be used again.
@@ -170,10 +207,10 @@ export class StaffAuthService {
   }
 
   private async staffUser(phone: string) {
-    return this.db.one<{ id: string; phone: string; role: string; password_hash: string | null; totp_enabled: boolean | null }>(
-      `SELECT u.id, u.phone, u.role, c.password_hash, c.totp_enabled
+    return this.db.one<{ id: string; phone: string; role: string; password_hash: string | null; totp_enabled: boolean | null; must_change: boolean | null }>(
+      `SELECT u.id, u.phone, u.role, c.password_hash, c.totp_enabled, c.must_change
        FROM users u LEFT JOIN staff_credentials c ON c.user_id = u.id
-       WHERE u.phone = $1 AND u.is_active AND u.role::text IN ('super_admin','admin','ops','support')`, [phone]);
+       WHERE u.phone = $1 AND u.is_active AND u.role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing')`, [phone]);
   }
 
   private phoneOrNull(raw: string) {

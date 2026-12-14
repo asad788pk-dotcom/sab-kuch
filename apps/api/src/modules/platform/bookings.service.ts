@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type { PoolClient } from 'pg';
 import type { BookingStatus } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
-import { round2 } from '../orders/pricing';
+import { applyCommission, commissionTerms, round2 } from '../orders/pricing';
 import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
 
@@ -71,7 +71,7 @@ export class BookingsService {
   async mine(customerId: string) {
     const r = await this.db.query(
       `${this.select()} WHERE b.customer_id = $1 ORDER BY b.created_at DESC LIMIT 50`, [customerId]);
-    return r.rows;
+    return r.rows.map(forCustomer);
   }
 
   async cancelByCustomer(customerId: string, id: string, reason?: string) {
@@ -115,31 +115,28 @@ export class BookingsService {
     const r = await this.db.query(
       `${this.select(true)} WHERE b.store_id = $1 ${all ? '' : "AND b.status IN ('accepted','on_the_way','started')"}
        ORDER BY b.updated_at DESC LIMIT 100`, [storeId]);
-    return r.rows;
+    return r.rows.map(forProvider);
   }
 
   async accept(storeId: string, actor: string, id: string, a: { visitFee?: number; estimate?: number; note?: string }) {
     const row = await this.db.tx(async (c) => {
       const s = await this.db.one(
-        `SELECT s.id, s.store_name, s.commission_rate, s.visit_fee, v.commission_type, v.commission_fixed, v.default_commission_rate,
-                cv.commission_rate AS city_rate
-         FROM stores s JOIN verticals v ON v.id = s.vertical_id
-         LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
-         WHERE s.id = $1 AND s.is_verified`, [storeId], c);
+        `SELECT s.id, s.store_name, s.visit_fee FROM stores s WHERE s.id = $1 AND s.is_verified`, [storeId], c);
       if (!s) throw new ForbiddenException('Aap ka account abhi manzoor nahi hua.');
       const open = (await this.openFor(storeId)).some((x) => x.id === id);
       if (!open) throw new ConflictException('Yeh kaam ab dastyab nahi (kisi aur ne le liya ya band ho gaya).');
-      const override = s.commission_rate ?? s.city_rate;
-      const fixed = override == null && s.commission_type === 'fixed';
+      // The commission rule is frozen when the job is taken (Admin > Commission), and applied to the final bill.
+      const t = await commissionTerms(this.db, storeId, c);
       const b = await this.db.one(
         `UPDATE service_bookings SET status = 'accepted', store_id = $2, accepted_at = NOW(), updated_at = NOW(),
             visit_fee = $3, estimate = $4, provider_note = $5,
-            commission_type = $6, commission_rate = $7, commission_fixed = $8
+            commission_type = $6, commission_rate = $7, commission_fixed = $8, commission_min = $9, commission_max = $10,
+            commission_source = $11
          WHERE id = $1 AND status = 'requested' AND store_id IS NULL RETURNING *`,
         [id, storeId, a.visitFee ?? s.visit_fee ?? null, a.estimate ?? null, a.note ?? null,
-         fixed ? 'fixed' : 'percent', fixed ? 0 : Number(override ?? s.default_commission_rate), fixed ? Number(s.commission_fixed) : 0], c);
+         t.type, t.type === 'percent' ? t.rate : 0, t.type === 'fixed' ? t.fixed : 0, t.min, t.max, t.source], c);
       if (!b) throw new ConflictException('Yeh kaam kisi aur ne le liya.');
-      await this.event(c, id, 'accepted', actor, `${s.store_name} ne kaam qubool kiya`);
+      await this.event(c, id, 'accepted', actor, 'Kaam qubool ho gaya');
       return b;
     });
     this.closed(row, 'taken', storeId);
@@ -198,9 +195,10 @@ export class BookingsService {
         await this.db.query(`UPDATE service_bookings SET code_attempts = code_attempts + 1 WHERE id = $1`, [id], c);
         return { wrong: true as const, left: 4 - b.code_attempts };
       }
-      const commission = b.commission_type === 'fixed'
-        ? round2(Math.min(Number(b.commission_fixed), finalAmount))
-        : round2((finalAmount * Number(b.commission_rate)) / 100);
+      const commission = applyCommission({
+        type: b.commission_type, rate: Number(b.commission_rate), fixed: Number(b.commission_fixed),
+        min: b.commission_min == null ? null : Number(b.commission_min), max: b.commission_max == null ? null : Number(b.commission_max),
+      }, finalAmount).amount;
       const out = await this.db.one(
         `UPDATE service_bookings SET status = 'completed', final_amount = $2, commission_amount = $3, completed_at = NOW(),
             started_at = COALESCE(started_at, NOW()), updated_at = NOW() WHERE id = $1 RETURNING *`, [id, finalAmount, commission], c);
@@ -237,8 +235,9 @@ export class BookingsService {
     const out: any = { ...b, events: events.rows };
     if (!isCustomer) delete out.completion_code;                 // only the customer sees his own code
     if (!isCustomer && !isProvider && !viewer.staff) { delete out.customer_phone; delete out.customer_name; delete out.address_text; }
-    if (!isProvider && !viewer.staff) delete out.customer_phone;
-    return out;
+    if (viewer.staff) return out;
+    // Customer and provider never get each other's numbers: the company stands in between (helpline).
+    return isCustomer ? forCustomer(out) : forProvider(out);
   }
 
   async adminList(status?: string, q?: string) {
@@ -331,10 +330,24 @@ export class BookingsService {
               b.customer_id, b.store_id, b.cancel_reason, b.created_at, b.accepted_at, b.started_at, b.completed_at, b.expires_at, b.updated_at,
               v.slug AS type_slug, v.name AS type_name, v.name_ur AS type_name_ur, v.color, v.icon,
               c.name AS category, c.name_ur AS category_ur,
-              s.store_name AS provider_name, COALESCE(s.phone, (SELECT ou.phone FROM users ou WHERE ou.id = s.owner_user_id)) AS provider_phone, s.rating_avg AS provider_rating
+              s.store_name AS provider_name, partner_alias(s.id) AS provider_alias, COALESCE(s.phone, (SELECT ou.phone FROM users ou WHERE ou.id = s.owner_user_id)) AS provider_phone, s.rating_avg AS provider_rating
               ${withPeople ? ', cu.full_name AS customer_name, cu.phone AS customer_phone' : ''}
        FROM service_bookings b JOIN verticals v ON v.id = b.vertical_id
        LEFT JOIN categories c ON c.id = b.category_id LEFT JOIN stores s ON s.id = b.store_id
        ${withPeople ? 'JOIN users cu ON cu.id = b.customer_id' : ''}`;
   }
+}
+
+/** What a customer may see of a job: the provider only as "Electrician #4F2A", no number, no commission. */
+function forCustomer<T extends Record<string, any>>(b: T): T {
+  const o: Record<string, any> = { ...b, provider_name: b.store_id ? b.provider_alias : null };
+  for (const k of ['provider_alias', 'provider_phone', 'commission_amount', 'customer_phone']) delete o[k];
+  return o as T;
+}
+
+/** What a provider may see: the address to visit and the customer's first name, never a phone number. */
+function forProvider<T extends Record<string, any>>(b: T): T {
+  const o: Record<string, any> = { ...b, customer_name: b.customer_name ? String(b.customer_name).split(' ')[0] : null };
+  for (const k of ['provider_alias', 'customer_phone', 'customer_id']) delete o[k];
+  return o as T;
 }

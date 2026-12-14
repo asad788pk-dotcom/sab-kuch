@@ -85,7 +85,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
           n: 1,
           done: job.pickedUp,
           title: 'Pharmacy: ${job.storeName}',
-          lines: [job.storeAddress, if (job.storePhone != null) 'Phone: ${job.storePhone}'],
+          lines: [job.storeAddress, 'Masla ho to SAB KUCH helpline se baat karein'],
           action: job.pickedUp ? null : _pickup(job, c),
         ),
         _Stop(

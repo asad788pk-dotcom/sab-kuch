@@ -24,7 +24,10 @@ class ShiftScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('SAB KUCH Rider'),
-        actions: [IconButton(tooltip: 'Logout', icon: const Icon(Icons.logout), onPressed: () => ref.read(sessionProvider.notifier).signOut())],
+        actions: [
+          IconButton(tooltip: 'Mera hisaab', icon: const Icon(Icons.receipt_long), onPressed: () => context.push('/ledger')),
+          IconButton(tooltip: 'Logout', icon: const Icon(Icons.logout), onPressed: () => ref.read(sessionProvider.notifier).signOut()),
+        ],
       ),
       body: Stack(children: [
         RefreshIndicator(
@@ -45,6 +48,10 @@ class ShiftScreen extends ConsumerWidget {
             ),
             if (s.online) _GpsStatus(queued: s.gpsQueued),
             if (s.wallet != null) _WalletCard(w: s.wallet!),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(onPressed: () => context.push('/ledger'), icon: const Icon(Icons.receipt_long), label: const Text('Mera poora hisaab')),
+            ),
             const SizedBox(height: 12),
             Text('Aap ke orders', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
             if (s.jobs.isEmpty)

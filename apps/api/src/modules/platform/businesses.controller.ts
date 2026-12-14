@@ -105,7 +105,7 @@ export class BusinessesController {
       const city = await this.city(c, a.citySlug);
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = COALESCE($3, cnic), city_id = COALESCE(city_id, $4),
-           role = CASE WHEN role::text IN ('admin','super_admin','ops','support') THEN role ELSE 'vendor' END,
+           role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END,
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic ?? null, city], c);
       const id = await this.insert(c, u.sub, city, t, a, docs, false);
