@@ -22,9 +22,9 @@ $homeArgs = @('compose')
 if (($Mode -ne 'online') -and (Running $homeArgs)) { $targets += ,@('ghar ka test (1-GHAR-OFFLINE)', $homeArgs) }
 if ($targets.Count -eq 0) {
   Write-Host ''
-  if ($Mode -eq 'ghar') { Write-Host ' Ghar ka test chal nahi raha. Pehle isi folder ki 1-GHAR-START.bat chalayein, phir yeh file.' }
-  elseif ($Mode -eq 'online') { Write-Host ' Internet wala test chal nahi raha. Pehle isi folder ki 1-ONLINE-START.bat chalayein, jab link aa jaye tab yeh file.' }
-  else { Write-Host ' Server chal nahi raha. Pehle 1-GHAR-START.bat ya 1-ONLINE-START.bat chalayein, phir yeh file.' }
+  if ($Mode -eq 'ghar') { Write-Host ' Ghar ka test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 dabayein, phir 5.' }
+  elseif ($Mode -eq 'online') { Write-Host ' Internet wala test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 3 dabayein, jab link aa jaye tab 5.' }
+  else { Write-Host ' Server chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 ya 3 dabayein, phir 5.' }
   exit 1
 }
 

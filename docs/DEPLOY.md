@@ -105,7 +105,7 @@ The admin panel no longer accepts an SMS code alone. Every staff member logs in 
 - Lost phone or forgotten password: the owner resets the person in the Staff tab. If the owner is locked out, run on the
   server: `node apps/api/scripts/staff-reset.js 03001234567` (then log in again with "Pehli dafa login").
 - Owner password without an SMS code (testing period with no SMS, or a locked-out owner): on the computer that runs the
-  server, `local-test/1-GHAR-OFFLINE/ADMIN-PASSWORD.bat` or `local-test/2-ONLINE-INTERNET/ADMIN-PASSWORD.bat` (Windows test servers) or `bash deploy/server/admin-password.sh` (rented
+  server, menu option 5 of `local-test/SAB-KUCH-CHALAEIN.bat` (Windows test servers; it runs `local-test/1-GHAR-OFFLINE/ADMIN-PASSWORD.bat` or `local-test/2-ONLINE-INTERNET/ADMIN-PASSWORD.bat`) or `bash deploy/server/admin-password.sh` (rented
   server). The password is typed hidden and piped as JSON on stdin to `apps/api/scripts/staff-password.js` inside the
   API container, which stores only the argon2id hash; it is never in `.env`, a file or the repository. It makes the
   number an owner if it isn't staff yet, clears the lockout, ends old staff sessions, and can reset the authenticator.
@@ -124,7 +124,7 @@ A WARN about a forged token is expected locally (the local kit uses a known secr
 
 ## Test server for outside testers
 
-Before going live, `local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat` runs the whole system on the owner's Windows computer and reaches it from
+Before going live, menu option 3 of `local-test/SAB-KUCH-CHALAEIN.bat` (`local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat`) runs the whole system on the owner's Windows computer and reaches it from
 anywhere through free Cloudflare quick tunnels (no account, a new random `https://...trycloudflare.com` address on each start;
 see `local-test/2-ONLINE-INTERNET/PARHEIN.txt`). Testers open one start page (`local-test/online/start/`) with the Android apps, the server
 address, the test numbers and code, and a problem form; reports appear in the admin panel under "Tester ki shikayatein".

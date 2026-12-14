@@ -65,7 +65,7 @@ for %%S in (api pharmacy admin) do (
   call :build %%S
   if errorlevel 1 goto failed
 )
-%COMPOSE% --profile full up -d
+if /i "%MODE%"=="wifi" (%COMPOSE% --profile full up -d) else (%COMPOSE% --profile full up -d --remove-orphans)
 if errorlevel 1 goto failed
 goto started
 
@@ -84,7 +84,7 @@ goto build_again
 :failed
 echo.
 echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
-echo  (Aksar internet ki wajah se hota hai: 1-GHAR-START.bat dobara chalayein, jo ban chuka hai woh dobara nahi banega.)
+echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein wohi number dobara dabayein, jo ban chuka hai woh dobara nahi banega.)
 pause
 exit /b 1
 
@@ -112,8 +112,8 @@ echo    Admin panel ......... http://localhost:3002
 echo    Customer app ........ http://localhost:8081
 echo    Rider app ........... http://localhost:8082
 echo.
-echo  Login codes ki window bhi khul rahi hai ^(2-LOGIN-CODES.bat^): usay khula rakhein.
-echo  Kaam khatam ho to: 3-GHAR-STOP.bat
+echo  Login codes ki window bhi khul rahi hai: usay khula rakhein.
+echo  Kaam khatam ho to: SAB-KUCH-CHALAEIN.bat mein 6. Links dobara: 4.
 start "" "%~dp02-LOGIN-CODES.bat"
 start "" http://localhost:3001
 start "" http://localhost:3002
@@ -137,8 +137,8 @@ echo     App ke login par "Server ka address" mein likhein:   %IP%
 echo.
 echo  ==================================================================
 echo.
-echo  Phone par na khule to WIFI-MADAD.txt dekhein (2 minute ka kaam).
-echo  Kaam khatam: 3-GHAR-STOP.bat (ya 1-GHAR-START.bat: phir sirf yeh computer).
+echo  Phone par na khule to 00-PEHLE-YEH-PARHEIN.txt mein "Wi-Fi" wala hissa dekhein (menu mein 8).
+echo  Kaam khatam: SAB-KUCH-CHALAEIN.bat mein 6. Yeh address dobara: 4.
 echo.
 pause
 exit /b 0

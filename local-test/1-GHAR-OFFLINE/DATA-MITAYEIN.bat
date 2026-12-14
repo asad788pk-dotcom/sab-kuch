@@ -13,5 +13,5 @@ if /i not "%ok%"=="haan" (
 )
 docker compose --profile full down -v
 echo.
-echo  Data saaf ho gaya. Ab 1-GHAR-START.bat chalayein.
+echo  Data saaf ho gaya. Ab SAB-KUCH-CHALAEIN.bat mein 1 dabayein.
 pause

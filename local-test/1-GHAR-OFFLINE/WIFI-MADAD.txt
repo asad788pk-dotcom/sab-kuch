@@ -1,3 +1,6 @@
+Yeh folder ab chhupa hua madadgaar hai. Sab kuch local-test\SAB-KUCH-CHALAEIN.bat ke menu se chalta hai.
+Menu: 1 = ghar ka test, 2 = ghar + Wi-Fi phones (yeh file isi ke baare mein hai), 4 = address dobara, 6 = band.
+
 SAB KUCH - GHAR KE WI-FI PAR PHONES (5-6 phones)
 =================================================
 

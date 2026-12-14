@@ -11,7 +11,7 @@ if ($prof -and $prof.NetworkCategory -eq 'Public') {
   Write-Host "  ZAROORI: Windows aap ke Wi-Fi ($($prof.Name)) ko 'Public' samajhta hai, is liye phones" -ForegroundColor Yellow
   Write-Host "  computer tak nahi pohanch sakte. Sirf aik dafa yeh karein:" -ForegroundColor Yellow
   Write-Host "    Start > Settings > Network & internet > Wi-Fi > '$($prof.Name)' par click >"
-  Write-Host "    'Network profile type' mein 'Private network' chunein. Phir WIFI-START.bat dobara."
+  Write-Host "    'Network profile type' mein 'Private network' chunein. Phir SAB-KUCH-CHALAEIN.bat mein 2 dobara."
   Write-Host ""
 } elseif ($prof) {
   Write-Host "  Wi-Fi ($($prof.Name)): Private - theek hai." -ForegroundColor Green
@@ -24,7 +24,7 @@ if (-not $rule) {
   try {
     Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', $cmd
   } catch {
-    Write-Host "  'Yes' nahi dabaya gaya. Phones shayad na khol sakein: WIFI-START.bat dobara chala kar Yes dabayein." -ForegroundColor Yellow
+    Write-Host "  'Yes' nahi dabaya gaya. Phones shayad na khol sakein: SAB-KUCH-CHALAEIN.bat mein 2 dobara daba kar Yes dabayein." -ForegroundColor Yellow
   }
   if (Get-NetFirewallRule -DisplayName 'SAB KUCH Wi-Fi' -ErrorAction SilentlyContinue) {
     Write-Host "  Firewall: raasta khul gaya (sirf Private Wi-Fi par)." -ForegroundColor Green

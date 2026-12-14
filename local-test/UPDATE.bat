@@ -1,7 +1,7 @@
 @echo off
 title SAB KUCH - naya code lena
-rem  UPDATE.bat = GitHub se naya code. Ghar wale aur internet wale, dono test ke liye yehi aik file.
-rem  Jo test chal raha ho (1-GHAR-OFFLINE ya 2-ONLINE-INTERNET), update ke baad wohi naye code se dobara chalta hai.
+rem  UPDATE.bat = GitHub se naya code. SAB-KUCH-CHALAEIN.bat ke menu mein 7 bhi yehi chalata hai.
+rem  Jo test chal raha ho, update ke baad wohi naye code se dobara chalta hai. Phir menu khud khul jata hai.
 rem  "--after-update" = sirf update ke baad wala hissa (purani UPDATE.bat ke baad START.bat isay chalati hai).
 if /i "%~1"=="--after-update" (
   set "HERE=%~dp0."
@@ -73,28 +73,28 @@ set ONLINE_ON=
 set HOME_ON=
 for /f %%i in ('docker ps -q --filter "label=com.docker.compose.project=sabkuch-online" 2^>nul') do set ONLINE_ON=1
 for /f %%i in ('docker compose ps -q 2^>nul') do set HOME_ON=1
+set GMODE=
+for /f %%i in ('docker compose -f docker-compose.yml -f local-test/system/docker-compose.phone.yml ps -q apk 2^>nul') do set GMODE=wifi
+if defined GMODE set HOME_ON=1
 if defined ONLINE_ON (
   echo  Internet wala test chal raha tha: naye code se dobara chal raha hai...
   echo  ^(Sirf badle hue hisse dobara bante hain, pehli dafa se bohat kam waqt.^)
   echo.
   call "%HERE%\2-ONLINE-INTERNET\1-ONLINE-START.bat"
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
   exit /b 0
 )
 if defined HOME_ON (
   echo  Ghar ka test chal raha tha: naye code se dobara chal raha hai...
   echo  ^(Sirf badle hue hisse dobara bante hain, pehli dafa se bohat kam waqt.^)
   echo.
-  call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat"
+  call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat" %GMODE%
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
   exit /b 0
 )
-echo  Abhi koi test nahi chal raha. Ab jo test karna hai us folder ki pehli file chalayein:
-echo.
-echo     GHAR KA TEST ^(sirf yeh computer, offline^) ...... 1-GHAR-OFFLINE\1-GHAR-START.bat
-echo     INTERNET WALA TEST ^(testers, online^) .......... 2-ONLINE-INTERNET\1-ONLINE-START.bat
-echo.
-echo  Tafseel: 00-PEHLE-YEH-PARHEIN.txt
-echo.
-pause
+echo  Update mukammal. Ab SAB KUCH ka menu khul raha hai: wahan se test chalayein.
+timeout /t 3 /nobreak >nul
+start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
 exit /b 0
 
 :failed
