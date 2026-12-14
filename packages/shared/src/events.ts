@@ -18,7 +18,7 @@ export interface ServerToClientEvents {
     requestId: string; distanceM: number; imageUrls: string[];
     extraction: PrescriptionExtraction | null; expiresAt: string;
   }) => void;
-  'rx.request_closed': (p: { requestId: string; reason: 'accepted_elsewhere' | 'expired' | 'cancelled' }) => void;
+  'rx.request_closed': (p: { requestId: string; reason: 'accepted_elsewhere' | 'expired' | 'cancelled' | 'rejected_by_customer' }) => void;
   'rx.quotation_received': (p: {                // -> user:{customerId}
     requestId: string; quotationId: string; storeId: string; storeName: string;
     distanceM: number; total: number; etaMinutes: number | null; validUntil: string;

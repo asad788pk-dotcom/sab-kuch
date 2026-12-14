@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../alerts/answer_bell.dart';
 import '../domain/models.dart';
 
 /// Live status of one prescription: AI reading -> pharmacies -> quotations.
@@ -29,7 +29,6 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
   final _seen = <String>{};
   final _fresh = <String>{};
   bool _firstLoad = true;
-  bool _popupOpen = false;
 
   @override
   void initState() {
@@ -61,61 +60,12 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
         }
       });
       if (rx.status.isFinal) _timer?.cancel();
-      // A price that arrives while the customer is looking: vibrate + popup, one tap to the bill.
-      if (!_firstLoad && arrived.isNotEmpty && rx.status == RxStatus.quoted)
-        _announce(arrived.first, rx.id);
+      // A price that arrives: the bell (answer_bell.dart) rings on every screen with the banner until the
+      // customer orders or says no; here the new bill also flashes with "NAYI".
+      if (!_firstLoad && arrived.isNotEmpty && rx.status == RxStatus.quoted) ref.read(answerBellProvider.notifier).refresh();
       _firstLoad = false;
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
-    }
-  }
-
-  Future<void> _announce(Quotation q, String requestId) async {
-    HapticFeedback.heavyImpact();
-    SystemSound.play(SystemSoundType.alert);
-    if (_popupOpen) return;
-    _popupOpen = true;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.notifications_active,
-            color: SkColors.brand, size: 44),
-        title: const Text('Nayi qeemat aa gayi!', textAlign: TextAlign.center),
-        content: AttentionPulse(
-          radius: 14,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              Expanded(
-                  child: Text(q.storeName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 17))),
-              const SizedBox(width: 10),
-              Text(rupees(q.total),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 22,
-                      color: SkColors.brand)),
-            ]),
-          ),
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Baad mein')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Bill dekhein')),
-        ],
-      ),
-    );
-    _popupOpen = false;
-    if (go == true && mounted) {
-      setState(() => _fresh.remove(q.id));
-      context.push('/quote?rx=$requestId', extra: q);
     }
   }
 

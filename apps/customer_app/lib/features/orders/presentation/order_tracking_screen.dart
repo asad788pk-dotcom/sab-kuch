@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../app/providers.dart';
+import '../../alerts/answer_bell.dart';
 import '../../addresses/domain/picked_address.dart';
 import '../../pharmacy_rx/domain/models.dart' show rupees;
 import '../data/orders_repository.dart';
@@ -34,9 +35,15 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
   final _map = MapController();
   bool _mapReady = false;
 
+  /// A changed bill on this order rings everywhere else; here, where it can be answered, the bell is quiet.
+  late final AnswerBell _bell = ref.read(answerBellProvider.notifier);
+  String get _screenKey => 'o:${widget.orderId}';
+
   @override
   void initState() {
     super.initState();
+    // After this frame: a provider must not change while the screen is being built.
+    Future.microtask(() => _bell.view(_screenKey));
     _load();
     _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
     _live = ref.read(ordersRepositoryProvider).live(widget.orderId).listen((e) {
@@ -52,6 +59,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
 
   @override
   void dispose() {
+    final k = _screenKey;
+    Future.microtask(() => _bell.unview(k));
     _poll?.cancel();
     _live?.cancel();
     super.dispose();
@@ -133,6 +142,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
       await ref
           .read(ordersRepositoryProvider)
           .decideChange(widget.orderId, ch.id, approve: approve);
+      _bell.refresh();
       await _load();
     } catch (e) {
       if (mounted)

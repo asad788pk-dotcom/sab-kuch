@@ -207,6 +207,7 @@ class RxPharmacy {
         'pricing' => 'Dekh rahi hai',
         'quoted' => 'Qeemat bhej di',
         'declined' => 'Dawai nahi',
+        'rejected' => 'Aap ne rad kiya',
         _ => 'Jawab nahi diya',
       };
 }

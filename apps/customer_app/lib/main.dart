@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/config.dart';
 import 'app/providers.dart';
 import 'app/router.dart';
+import 'features/alerts/answer_bell_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,11 @@ class App extends ConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child),
+              // The bell banner floats over every screen while a pharmacy's bill waits for a yes or no.
+              child: Stack(children: [
+                UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child),
+                const AnswerBellBanner(),
+              ]),
             ),
           ),
         ),

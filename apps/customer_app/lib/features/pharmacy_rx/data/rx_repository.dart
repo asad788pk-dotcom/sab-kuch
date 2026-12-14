@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_core/flutter_core.dart';
 
+import '../../alerts/waiting_answer.dart';
 import '../domain/models.dart';
 
 /// One picked photo, already read into memory (works on mobile and web).
@@ -30,6 +31,12 @@ abstract class RxRepository {
   /// POST /quotations/:id/accept. Returns the new order's id.
   /// [quantities]: the customer's changes to the bill (line id -> quantity, 0 = remove).
   Future<String> accept(String quotationId, PaymentMethod method, {Map<String, int> quantities = const {}});
+
+  /// POST /quotations/:id/reject: "Rad karein", no to this one pharmacy's bill.
+  Future<void> reject(String quotationId);
+
+  /// GET /me/waiting-answers: bills and bill changes still waiting for the customer's yes or no.
+  Future<WaitingAnswers> waiting();
 
   /// Chat with one pharmacy about this prescription.
   Future<List<ChatMessage>> chat(String requestId, String storeId);
@@ -79,6 +86,15 @@ class ApiRxRepository implements RxRepository {
       if (quantities.isNotEmpty) 'items': [for (final e in quantities.entries) {'id': e.key, 'quantity': e.value}],
     });
     return (r.data as Map)['orderId'] as String;
+  }
+
+  @override
+  Future<void> reject(String quotationId) => _api.dio.post('/quotations/$quotationId/reject');
+
+  @override
+  Future<WaitingAnswers> waiting() async {
+    final r = await _api.dio.get('/me/waiting-answers');
+    return WaitingAnswers.fromJson(Map<String, dynamic>.from(r.data as Map));
   }
 
   @override

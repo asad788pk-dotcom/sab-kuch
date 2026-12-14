@@ -503,13 +503,13 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       `SELECT b.store_id, partner_alias(s.id) AS store_name, b.distance_m, b.accepted_at IS NOT NULL AS can_chat,
               (SELECT count(*)::int FROM rx_messages m WHERE m.request_id = b.request_id AND m.store_id = b.store_id
                  AND m.sender = 'store' AND m.read_at IS NULL) AS unread,
-              CASE WHEN q.id IS NOT NULL THEN 'quoted' WHEN b.declined_at IS NOT NULL THEN 'declined'
+              CASE WHEN q.status = 'rejected' THEN 'rejected' WHEN q.id IS NOT NULL THEN 'quoted' WHEN b.declined_at IS NOT NULL THEN 'declined'
                    WHEN b.accepted_at IS NOT NULL AND ${rxQuoteBy('b')} > NOW() THEN 'pricing'
                    WHEN b.accepted_at IS NULL AND ${rxAcceptBy('b')} > NOW() THEN 'waiting'
                    ELSE 'missed' END AS state,
               CASE WHEN b.accepted_at IS NULL THEN ${rxAcceptBy('b')} ELSE ${rxQuoteBy('b')} END AS due_at
        FROM prescription_broadcasts b JOIN stores s ON s.id = b.store_id
-       LEFT JOIN quotations q ON q.request_id = b.request_id AND q.store_id = b.store_id AND q.status IN ('sent','accepted')
+       LEFT JOIN quotations q ON q.request_id = b.request_id AND q.store_id = b.store_id AND q.status IN ('sent','accepted','rejected')
        WHERE b.request_id = $1 ORDER BY b.distance_m`, [requestId]);
     const live = p.rows.filter((x) => x.state === 'waiting' || x.state === 'pricing');
     // started_at lets the apps draw how much of the time is used (a filling bar), not only "m:ss".
@@ -528,6 +528,54 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     return { ...r, quotations: q.rows, pharmacies: p.rows, timer };
   }
 
+  /**
+   * Customer says no to one pharmacy's bill ("Rad karein"). Only that bill closes: other pharmacies can still
+   * send theirs until the prescription's time ends. The pharmacy's screen refreshes and drops it.
+   */
+  async rejectQuotation(customerId: string, quotationId: string) {
+    const q = await this.db.tx(async (c) => {
+      const row = await this.db.one(
+        `SELECT q.id, q.status, q.store_id, q.request_id, r.customer_id FROM quotations q
+         JOIN prescription_requests r ON r.id = q.request_id WHERE q.id = $1 FOR UPDATE OF q`, [quotationId], c);
+      if (!row || row.customer_id !== customerId) throw new NotFoundException();
+      if (row.status !== 'sent') throw new ConflictException('Is bill ka faisla pehle hi ho chuka.');
+      await this.db.query(`UPDATE quotations SET status = 'rejected' WHERE id = $1`, [quotationId], c);
+      return row;
+    });
+    this.rt.toStore(q.store_id, 'rx.request_closed', { requestId: q.request_id, reason: 'rejected_by_customer' });
+    return { ok: true };
+  }
+
+  /**
+   * Everything a pharmacy sent this customer that still waits for their yes or no: price bills (quotations)
+   * and changed bills on an order (change requests). The customer app rings until this list is empty.
+   * `open` counts what can still bring a new answer (a prescription still with pharmacies, an order still
+   * at the pharmacy), so the app checks often only while something is open.
+   */
+  async waitingAnswers(customerId: string) {
+    const quotes = await this.db.query(
+      `SELECT q.id AS quotation_id, q.request_id, partner_alias(q.store_id) AS store_name, q.total_amount AS total,
+              q.valid_until, q.created_at
+       FROM quotations q JOIN prescription_requests r ON r.id = q.request_id
+       WHERE r.customer_id = $1 AND r.status = 'quoted' AND q.status = 'sent' AND q.valid_until > NOW()
+       ORDER BY q.created_at`, [customerId]);
+    const changes = await this.db.query(
+      `SELECT cr.id AS change_id, cr.order_id, o.order_number, partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name,
+              cr.new_total AS total, cr.created_at
+       FROM order_change_requests cr JOIN orders o ON o.id = cr.order_id
+       WHERE o.customer_id = $1 AND cr.status = 'pending' AND o.status = 'placed'
+       ORDER BY cr.created_at`, [customerId]);
+    const open = await this.db.one<{ n: number }>(
+      `SELECT (SELECT count(*) FROM prescription_requests WHERE customer_id = $1 AND expires_at > NOW()
+                 AND status IN ('uploaded','ocr_processing','ocr_done','ocr_failed','broadcasted','quoted'))::int
+            + (SELECT count(*) FROM orders WHERE customer_id = $1 AND status = 'placed')::int AS n`, [customerId]);
+    return {
+      quotes: quotes.rows.map((x) => ({ ...x, total: Number(x.total) })),
+      changes: changes.rows.map((x) => ({ ...x, total: Number(x.total) })),
+      open: open?.n ?? 0,
+    };
+  }
+
   /** Customer accepts one quotation: others are closed, order is created atomically. */
   async acceptQuotation(customerId: string, quotationId: string, paymentMethod: PaymentMethod, edits?: { id: string; quantity: number }[]) {
     const res = await this.db.tx(async (c) => {
@@ -535,6 +583,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
          WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
       if (!q || q.customer_id !== customerId) throw new NotFoundException();
+      if (q.status === 'rejected') throw new ConflictException('Aap yeh bill rad kar chuke hain.');
       if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Is qeemat ka waqt khatam ho gaya. Dobara nuskha bhejein.');
       if (q.r_status !== 'quoted') throw new ConflictException('Yeh nuskha pehle hi band ho chuka.');
 
