@@ -1,5 +1,6 @@
 import 'package:flutter_core/flutter_core.dart';
 
+import 'basket.dart';
 import 'market.dart';
 
 abstract class MarketRepository {
@@ -20,6 +21,15 @@ abstract class MarketRepository {
   Future<List<Booking>> myBookings();
   Future<Booking> booking(String id);
   Future<void> cancelBooking(String id, {String? reason});
+
+  // "Meri cart": several shops in one cart, one payment, one bill per shop.
+  Future<Basket> basket({required double lat, required double lng});
+  /// Keep a pharmacist's medicine bill in the cart (with the customer's own lower quantities).
+  Future<void> keepBill(String quotationId, {Map<String, int> quantities = const {}});
+  Future<void> dropBill(String quotationId);
+  Future<PlacedGroup> checkoutAll({required List<String> parts, required String address, required double lat, required double lng, String? note});
+  Future<OrderGroup> orderGroup(String id);
+  Future<String?> cancelGroup(String id);
 }
 
 class ApiMarketRepository implements MarketRepository {
@@ -102,7 +112,34 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   Future<void> cancelBooking(String id, {String? reason}) => _api.dio.post('/bookings/$id/cancel', data: {if (reason != null) 'reason': reason});
+
+  @override
+  Future<Basket> basket({required double lat, required double lng}) async =>
+      Basket.fromJson((await _api.dio.get('/basket', queryParameters: {'lat': lat, 'lng': lng})).data as Map);
+
+  @override
+  Future<void> keepBill(String quotationId, {Map<String, int> quantities = const {}}) => _api.dio.put('/basket/quotations/$quotationId',
+      data: {if (quantities.isNotEmpty) 'items': [for (final e in quantities.entries) {'id': e.key, 'quantity': e.value}]});
+
+  @override
+  Future<void> dropBill(String quotationId) => _api.dio.delete('/basket/quotations/$quotationId');
+
+  @override
+  Future<PlacedGroup> checkoutAll({required List<String> parts, required String address, required double lat, required double lng, String? note}) async {
+    final r = await _api.dio.post('/basket/checkout', data: {
+      'parts': parts, 'addressText': address, 'lat': lat, 'lng': lng, 'paymentMethod': 'COD', if (note != null && note.isNotEmpty) 'note': note,
+    });
+    return PlacedGroup.fromJson(r.data as Map);
+  }
+
+  @override
+  Future<OrderGroup> orderGroup(String id) async => OrderGroup.fromJson((await _api.dio.get('/order-groups/$id')).data as Map);
+
+  @override
+  Future<String?> cancelGroup(String id) async => _s((await _api.dio.post('/order-groups/$id/cancel', data: const {})).data['message']);
 }
+
+String? _s(Object? v) => v?.toString();
 
 /// DEMO builds: sample types, shops and a plumber, no server.
 class FakeMarketRepository implements MarketRepository {
@@ -228,4 +265,44 @@ class FakeMarketRepository implements MarketRepository {
     _bookings[i] = Booking(id: b.id, number: b.number, status: BookingStatus.cancelled, typeName: b.typeName, category: b.category, date: b.date,
         slot: b.slot, description: b.description, address: b.address, visitFee: b.visitFee);
   }
+
+  // Demo cart: the one sample shop, Rs 150 delivery.
+  OrderGroup? _group;
+
+  @override
+  Future<Basket> basket({required double lat, required double lng}) async {
+    await _wait();
+    final c = await cart('demo-shop');
+    if (c.lines.isEmpty) return const Basket();
+    final part = BasketPart(
+      key: 'shop:demo-shop', isMedicineBill: false, storeId: 'demo-shop', storeName: 'Grocery #DEMO', typeName: 'Grocery', color: '#43A047',
+      items: [for (final l in c.lines) BasketItem(variantId: l.variantId, name: l.name, label: l.label, quantity: l.qty, unitPrice: l.unitPrice, lineTotal: l.qty * l.unitPrice)],
+      subtotal: c.subtotal, deliveryFee: 150, deliveryFeeNormal: 150, total: c.subtotal + 150,
+    );
+    return Basket(parts: [part], subtotal: c.subtotal, deliveryFee: 150, total: c.subtotal + 150, canOrder: true);
+  }
+
+  @override
+  Future<void> keepBill(String quotationId, {Map<String, int> quantities = const {}}) async {}
+  @override
+  Future<void> dropBill(String quotationId) async {}
+
+  @override
+  Future<PlacedGroup> checkoutAll({required List<String> parts, required String address, required double lat, required double lng, String? note}) async {
+    final b = await basket(lat: lat, lng: lng);
+    _cart.clear();
+    final p = b.parts.first;
+    _group = OrderGroup(id: 'g1', number: 'G-MUL-DEMO-00001', status: 'placed', address: address, subtotal: b.subtotal, deliveryFee: 150,
+        deliverySaving: 0, total: b.total ?? 0, amountDue: b.total ?? 0, bills: [
+      GroupBill(orderId: 'o1', orderNumber: 'MUL-DEMO-00001', status: 'placed', storeName: p.storeName, typeName: p.typeName, color: p.color,
+          subtotal: p.subtotal, deliveryFee: 150, total: p.total ?? 0,
+          items: [for (final i in p.items) GroupBillLine(name: i.name, label: i.label, quantity: i.quantity, lineTotal: i.lineTotal)]),
+    ]);
+    return PlacedGroup(groupId: 'g1', groupNumber: _group!.number, total: _group!.total, orderIds: const ['o1']);
+  }
+
+  @override
+  Future<OrderGroup> orderGroup(String id) async => _group!;
+  @override
+  Future<String?> cancelGroup(String id) async => null;
 }

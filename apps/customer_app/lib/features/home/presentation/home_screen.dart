@@ -63,6 +63,11 @@ class HomeScreen extends ConsumerWidget {
                 ]),
               ),
               IconButton(
+                tooltip: 'Meri cart',
+                icon: const Icon(Icons.shopping_cart_outlined, size: 26),
+                onPressed: () => context.push('/cart'),
+              ),
+              IconButton(
                 tooltip: 'Mere orders',
                 icon: const Icon(Icons.notifications_none_rounded, size: 28),
                 onPressed: () => context.push('/orders'),

@@ -126,14 +126,18 @@ class MyOrdersScreen extends ConsumerWidget {
                             radius: 12,
                             child: Card(
                               child: ListTile(
-                                onTap: () => context.push('/order/${o.id}'),
+                                onTap: () => context.push(o.groupId != null && o.groupShops > 1 ? '/group/${o.groupId}' : '/order/${o.id}'),
                                 title: Text('#${o.number} · ${o.storeName}',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700)),
                                 subtitle: Text(
-                                    o.changePending
-                                        ? 'Bill mein tabdeeli: manzoori chahiye'
-                                        : o.status.label,
+                                    [
+                                      o.changePending
+                                          ? 'Bill mein tabdeeli: manzoori chahiye'
+                                          : o.status.label,
+                                      if (o.groupNumber != null && o.groupShops > 1)
+                                        'Order ${o.groupNumber} (${o.groupShops} dukanein)',
+                                    ].join('\n'),
                                     style: TextStyle(
                                         color: o.status.isClosed
                                             ? Colors.black54

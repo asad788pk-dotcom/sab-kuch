@@ -110,6 +110,7 @@ class _TopBar extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 14),
+            _TopButton(icon: Icons.shopping_cart_outlined, label: 'Cart', onTap: () => context.push('/cart')),
             _TopButton(icon: Icons.inventory_2_outlined, label: 'Mere orders', onTap: () => context.push('/orders')),
             _TopButton(icon: Icons.chat_bubble_outline, label: 'Madad', onTap: () => context.push('/help')),
             _TopButton(
