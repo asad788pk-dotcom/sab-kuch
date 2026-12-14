@@ -49,8 +49,10 @@ export class OrdersController {
     const r = await this.db.query(
       `SELECT o.id, o.order_number, o.status, o.total_amount, o.payment_method, o.order_flow, o.created_at,
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
-              partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name, o.change_status, ${orderTimerSql('o')}
+              partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name, o.change_status, ${orderTimerSql('o')},
+              o.group_id, g.group_number, g.shop_count AS group_shop_count
        FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN stores os ON os.id = o.original_store_id
+       LEFT JOIN order_groups g ON g.id = o.group_id
        WHERE o.customer_id = $1
        ORDER BY o.created_at DESC LIMIT 20 OFFSET $2`, [u.sub, (pageNo(page) - 1) * 20]);
     return r.rows;
@@ -65,6 +67,8 @@ export class OrdersController {
               s.store_name, s.phone AS store_phone, partner_alias(COALESCE(o.original_store_id, o.store_id)) AS partner_alias,
               ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
               ru.full_name AS rider_name, ru.phone AS rider_phone, r.vehicle_type AS rider_vehicle,
+              (SELECT g.group_number FROM order_groups g WHERE g.id = o.group_id) AS group_number,
+              (SELECT count(*)::int FROM orders x WHERE x.group_id = o.group_id) AS group_shop_count,
               ST_Y(r.current_location::geometry) AS rider_lat, ST_X(r.current_location::geometry) AS rider_lng
        FROM orders o JOIN stores s ON s.id = o.store_id
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id
@@ -88,7 +92,7 @@ export class OrdersController {
       o.rider_name = firstName(o.rider_name);
       for (const k of ['partner_alias', 'store_phone', 'store_lat', 'store_lng', 'rider_phone', 'original_store_id', 'handover_count',
         'accept_minutes', 'commission_rate', 'commission_amount', 'commission_base', 'commission_source', 'rider_fee',
-        'rider_user_id', 'cancelled_by', 'api_key_id', 'external_ref', 'webhook_status', 'webhook_attempts']) delete o[k];
+        'rider_user_id', 'cancelled_by', 'api_key_id', 'external_ref', 'webhook_status', 'webhook_attempts', 'rider_fee_solo']) delete o[k];
       return { ...o, items: items.rows, pending_change: change };
     }
     delete o.partner_alias;
@@ -135,7 +139,7 @@ export class OrdersController {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
       `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
-              handover_count, change_status, ${orderTimerSql('orders')}
+              handover_count, change_status, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
     return r.rows;

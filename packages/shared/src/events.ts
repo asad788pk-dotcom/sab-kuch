@@ -42,6 +42,8 @@ export interface ServerToClientEvents {
   'dispatch.offer': (p: {                       // -> rider:{id}; rider has `ttlSec` to accept
     offerId: string; orderId: string; storeName: string; storeLat: number; storeLng: number;
     dropLat: number; dropLng: number; distanceToStoreM: number; codAmount: number; riderFee: number; ttlSec: number;
+    /** Multi-shop order: this rider already carries another shop's pack of the same customer order. */
+    sameTrip?: boolean;
   }) => void;
   'dispatch.offer_revoked': (p: { offerId: string; reason: 'taken' | 'expired' | 'cancelled' }) => void;
   'dispatch.no_rider': (p: { orderId: string }) => void;  // -> store: fall back to own rider / retry

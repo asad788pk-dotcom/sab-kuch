@@ -67,6 +67,10 @@ const Env = z.object({
   TEST_RIDER_ANY_DISTANCE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Share of the delivery fee a platform rider earns, in % (the rest is the platform's). Applies to new orders. */
   RIDER_FEE_SHARE_PCT: z.coerce.number().min(0).max(100).default(80),
+  /** One cart, several shops: every platform-rider shop after the first pays only this extra-stop delivery fee (Rs). */
+  MULTI_SHOP_STOP_FEE: z.coerce.number().min(0).max(5000).default(50),
+  /** One cart, several shops: most shops in one order. */
+  MULTI_SHOP_MAX_SHOPS: z.coerce.number().int().min(1).max(20).default(6),
   // ---- Timers (shown as live countdowns in the apps and panels) ----
   /** Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. */
   RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(180),

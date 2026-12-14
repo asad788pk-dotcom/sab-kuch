@@ -40,6 +40,8 @@ services:
       STAFF_LOGIN_PER_IP_10MIN: "20"
       DEMO_DATA: ${DEMO_DATA:-false}
       RIDER_FEE_SHARE_PCT: ${RIDER_FEE_SHARE_PCT:-80}
+      MULTI_SHOP_STOP_FEE: ${MULTI_SHOP_STOP_FEE:-50}
+      MULTI_SHOP_MAX_SHOPS: ${MULTI_SHOP_MAX_SHOPS:-6}
   pharmacy:
     ports: !reset []
     build:

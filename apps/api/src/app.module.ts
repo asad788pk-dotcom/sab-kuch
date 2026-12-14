@@ -22,6 +22,8 @@ import { CatalogController } from './modules/catalog/catalog.controller';
 import { DispatchProcessor, DispatchService } from './modules/dispatch/dispatch.service';
 import { OrdersController } from './modules/orders/orders.controller';
 import { OrdersService } from './modules/orders/orders.service';
+import { GroupCheckoutController } from './modules/orders/group-checkout.controller';
+import { GroupCheckoutService } from './modules/orders/group-checkout.service';
 import { OrderHandoverService } from './modules/orders/handover.service';
 import { PaymentsController } from './modules/payments/payments.controller';
 import { RxExpiryCron } from './modules/prescriptions/expiry.cron';
@@ -68,7 +70,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
   ],
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
+    OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
     BusinessTypesController, BusinessesController, BookingsController, ExternalController,
     CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,
@@ -78,7 +80,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
     { provide: APP_INTERCEPTOR, useClass: MaskInterceptor },
     StaffAuthService,
     AuthService, AppPasswordService, RealtimeService, RealtimeGateway, StorageService,
-    OrdersService, OrderHandoverService, LedgerService, PayoutsService,
+    OrdersService, GroupCheckoutService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,
     BookingsService, WebhookService, OutboxService,

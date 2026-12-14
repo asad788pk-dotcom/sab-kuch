@@ -20,6 +20,16 @@ export interface CheckoutInput {
   note?: string;
 }
 
+/**
+ * One shop's part of a multi-shop order (one cart, one payment). The group decides the delivery fee: the first
+ * platform-rider shop pays the normal fee, every further one only the small extra-stop fee (see group-checkout).
+ */
+export interface GroupPart {
+  groupId: string;
+  deliveryFee: number;        // what the customer pays for this shop's delivery
+  deliveryFeeNormal: number;  // the fee it would have been on its own
+}
+
 export interface LineIn {
   variantId: string | null;
   productName: string;
@@ -83,7 +93,7 @@ export class OrdersService {
    * Prices stay the pharmacy's; only quantities change. At least one medicine must remain.
    */
   async createFromQuotation(c: PoolClient, customerId: string, quotationId: string, paymentMethod: PaymentMethod,
-                            edits?: { id: string; quantity: number }[]) {
+                            edits?: { id: string; quantity: number }[], group?: GroupPart) {
     const q = await this.db.one(
       `SELECT q.*, r.delivery_address, ST_X(r.delivery_location::geometry) AS lng, ST_Y(r.delivery_location::geometry) AS lat,
               r.id AS request_id
@@ -113,7 +123,7 @@ export class OrdersService {
     const order = await this.insertOrder(c, {
       customerId, store, flow: 'prescription_quote', lines, quotationId, requestId: q.request_id,
       deliveryMode: q.delivery_mode,
-      quotedDeliveryFee: Number(q.delivery_fee),
+      quotedDeliveryFee: Number(q.delivery_fee), group,
       inp: { storeId: q.store_id, addressText: q.delivery_address, lat: q.lat, lng: q.lng, paymentMethod },
     });
     return order;
@@ -159,10 +169,10 @@ export class OrdersService {
   }
 
   /** Shared insert: freezes prices + commission, deducts stock, writes items + history. */
-  private async insertOrder(c: PoolClient, a: {
+  async insertOrder(c: PoolClient, a: {
     customerId: string; store: any; flow: 'direct_cart' | 'prescription_quote'; lines: LineIn[];
     inp: CheckoutInput; deliveryMode: DeliveryMode; quotationId?: string; requestId?: string; quotedDeliveryFee?: number;
-    source?: 'app' | 'website' | 'widget'; externalRef?: string | null;
+    source?: 'app' | 'website' | 'widget'; externalRef?: string | null; group?: GroupPart;
   }) {
     // 1. Stock: conditional decrement, fails if anyone else bought the last unit first.
     for (const l of a.lines) {
@@ -178,9 +188,12 @@ export class OrdersService {
     const subtotal = round2(a.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
     if (subtotal < Number(a.store.min_order_amount ?? 0)) throw new BadRequestException(`Minimum order is Rs ${a.store.min_order_amount}`);
     const d = await quoteDelivery(this.db, a.store.id, a.inp.lng, a.inp.lat, a.deliveryMode, c);
-    const deliveryFee = a.quotedDeliveryFee ?? d.deliveryFee;
+    const deliveryFee = a.group ? a.group.deliveryFee : (a.quotedDeliveryFee ?? d.deliveryFee);
     // The rider's share comes from the fee the customer actually pays (a pharmacy quote may differ from the zone fee).
-    const riderFee = a.deliveryMode === 'platform_rider' ? riderShare(deliveryFee) : 0;
+    const platform = a.deliveryMode === 'platform_rider';
+    const riderFee = platform ? riderShare(deliveryFee) : 0;
+    // Multi-shop order: a rider who carries only this shop's pack (no other stop of the group) earns the full fee.
+    const riderFeeSolo = platform && a.group ? riderShare(a.group.deliveryFeeNormal) : null;
     const { rate, amount: commission, base: commissionBase, source: commissionSource } = await resolveCommission(this.db, a.store.id, subtotal, c);
     const total = round2(subtotal + deliveryFee);
     const status: OrderStatus = a.inp.paymentMethod === 'COD' ? 'placed' : 'pending_payment';
@@ -190,14 +203,16 @@ export class OrdersService {
       `INSERT INTO orders (order_number, customer_id, store_id, vertical_id, city_id, zone_id, order_flow,
           prescription_request_id, quotation_id, delivery_address, delivery_location, delivery_distance_m, delivery_mode,
           status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note,
-          source, external_ref, commission_base, commission_source)
+          source, external_ref, commission_base, commission_source, group_id, rider_fee_solo, delivery_fee_normal)
        VALUES (next_order_number($1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
-          ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+          ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
+          $28, $29, $30)
        RETURNING id, order_number, status, total_amount, delivery_otp`,
       [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
        a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
        status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null,
-       a.source ?? 'app', a.externalRef ?? null, commissionBase, commissionSource], c);
+       a.source ?? 'app', a.externalRef ?? null, commissionBase, commissionSource,
+       a.group?.groupId ?? null, riderFeeSolo, a.group ? a.group.deliveryFeeNormal : null], c);
 
     for (const l of a.lines) {
       await this.db.query(
@@ -214,7 +229,7 @@ export class OrdersService {
     await this.db.query(
       `INSERT INTO order_status_history (order_id, to_status, actor_user_id) VALUES ($1, $2, $3)`,
       [order.id, status, a.customerId], c);
-    return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow };
+    return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow, subtotal, deliveryFee };
   }
 
   /** Call after COMMIT: notify the store (only once the order is actually payable). */
@@ -288,7 +303,13 @@ export class OrdersService {
       }
       await this.ledger.settleOrder(orderId, c);       // commission, store share, rider earning, COD liability
       await this.outbox.emit(c, 'order.delivered', { order: o.order_number });
-      if (o.rider_id) await this.db.query(`UPDATE riders SET is_busy = FALSE WHERE id = $1`, [o.rider_id], c);
+      // Free again unless the rider still carries another pack (one rider, several shops of one order).
+      if (o.rider_id) {
+        await this.db.query(
+          `UPDATE riders SET is_busy = EXISTS (SELECT 1 FROM orders x WHERE x.rider_id = $1 AND x.id <> $2
+                                                 AND x.status IN ('rider_assigned','picked_up'))
+           WHERE id = $1`, [o.rider_id, orderId], c);
+      }
       return o;
     });
     if (!out) await this.wrongDeliveryOtp(orderId);
@@ -323,7 +344,7 @@ export class OrdersService {
     return res;
   }
 
-  private async assertStoreCanSell(storeId: string, c: PoolClient) {
+  async assertStoreCanSell(storeId: string, c: PoolClient) {
     const s = await this.db.one(
       `SELECT s.*, ci.slug AS city_slug, cv.min_order_amount
        FROM stores s JOIN cities ci ON ci.id = s.city_id
