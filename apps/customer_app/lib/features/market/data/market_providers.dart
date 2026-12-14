@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../app/config.dart';
 import '../../../app/providers.dart';
 import '../../addresses/domain/picked_address.dart';
+import 'basket.dart';
 import 'market.dart';
 import 'market_repository.dart';
 
@@ -25,3 +26,9 @@ final searchPointProvider = Provider<LatLng>((ref) {
 });
 
 final myBookingsProvider = FutureProvider.autoDispose<List<Booking>>((ref) => ref.watch(marketRepositoryProvider).myBookings());
+
+/// "Meri cart": every shop's saman plus any medicine bill kept for later, priced for the delivery address.
+final basketProvider = FutureProvider.autoDispose<Basket>((ref) {
+  final at = ref.watch(searchPointProvider);
+  return ref.watch(marketRepositoryProvider).basket(lat: at.latitude, lng: at.longitude);
+});

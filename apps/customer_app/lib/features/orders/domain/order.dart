@@ -106,8 +106,14 @@ class OrderSummary {
         total = _num(j['total_amount']),
         storeName = j['store_name'] as String? ?? '',
         changePending = j['change_status'] == 'pending',
+        groupId = j['group_id'] as String?,
+        groupNumber = j['group_number'] as String?,
+        groupShops = (j['group_shop_count'] as num?)?.toInt() ?? 0,
         createdAt = DateTime.tryParse('${j['created_at']}')?.toLocal();
   final String id, number, storeName;
+  /// Part of one order with several shops ("Meri cart"): its shared number and shop count.
+  final String? groupId, groupNumber;
+  final int groupShops;
   final OrderStatus status;
   final double total;
   final bool changePending;

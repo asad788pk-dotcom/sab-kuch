@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../alerts/answer_bell.dart';
+import '../../market/data/market_providers.dart';
 import '../domain/models.dart';
 
 /// One pharmacy's verified price list. Customer picks payment and accepts,
@@ -113,6 +114,28 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
     }
   }
 
+  /// "Cart mein rakhein": keep this bill in "Meri cart" to order it together with other shops' saman (one payment).
+  /// The pharmacist's checked bill and the customer's own (lower) quantities stay exactly as here.
+  Future<void> _keepInCart() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final items = widget.quote.items;
+      await ref.read(marketRepositoryProvider).keepBill(widget.quote.id, quantities: {
+        for (var k = 0; k < items.length; k++)
+          if (items[k].id != null && items[k].isAvailable && _qty[k] != items[k].quantity) items[k].id!: _qty[k],
+      });
+      _bell.refresh(); // a bill kept in the cart stops ringing
+      if (mounted) context.pushReplacement('/cart');
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = widget.quote;
@@ -196,6 +219,12 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
           icon: const Icon(Icons.close),
           label: const Text('Yeh bill rad karein'),
+        ),
+        // Medicine together with grocery, cosmetics or food from other shops: one cart, one payment, separate bills.
+        TextButton.icon(
+          onPressed: _busy || empty ? null : _keepInCart,
+          icon: const Icon(Icons.add_shopping_cart),
+          label: const Text('Cart mein rakhein (doosri dukanon ke saman ke saath mangwayein)'),
         ),
       ]),
     );

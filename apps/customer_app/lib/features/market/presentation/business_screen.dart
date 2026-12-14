@@ -3,9 +3,7 @@ import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/providers.dart';
 import '../../../app/responsive.dart';
-import '../../addresses/domain/picked_address.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
@@ -60,6 +58,14 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Back from "Meri cart": quantities may have changed there (or the order went).
+  Future<void> _reloadCart() async {
+    try {
+      final c = await ref.read(marketRepositoryProvider).cart(widget.id);
+      if (mounted) setState(() => _cart = c);
+    } catch (_) {}
   }
 
   Future<void> _set(Variant v, int qty) async {
@@ -226,11 +232,11 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: c),
-                    onPressed: () => _checkout(b),
+                    onPressed: () => context.push('/cart').then((_) => _reloadCart()),
                     child: Row(children: [
                       Text('${_cart.count} cheezein', style: const TextStyle(fontWeight: FontWeight.w700)),
                       const Spacer(),
-                      Text('${rs(_cart.subtotal)}  ·  Aagay', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text('${rs(_cart.subtotal)}  ·  Cart dekhein', style: const TextStyle(fontWeight: FontWeight.w800)),
                     ]),
                   ),
                 ),
@@ -267,16 +273,6 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
           ]),
         ),
       );
-
-  Future<void> _checkout(Business b) async {
-    final id = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _CheckoutSheet(storeId: b.id, cart: _cart, color: hexColor(b.color)),
-    );
-    if (id != null && mounted) context.pushReplacement('/order/$id?new=1');
-  }
 }
 
 class _Stepper extends StatelessWidget {
@@ -309,96 +305,5 @@ class _Stepper extends StatelessWidget {
           icon: const Icon(Icons.add_circle),
           color: color),
     ]);
-  }
-}
-
-class _CheckoutSheet extends ConsumerStatefulWidget {
-  const _CheckoutSheet({required this.storeId, required this.cart, required this.color});
-  final String storeId;
-  final Cart cart;
-  final Color color;
-  @override
-  ConsumerState<_CheckoutSheet> createState() => _CheckoutSheetState();
-}
-
-class _CheckoutSheetState extends ConsumerState<_CheckoutSheet> {
-  final _note = TextEditingController();
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickAddress() async {
-    final cur = ref.read(deliveryAddressProvider);
-    final p = await context.push<PickedAddress>('/address', extra: cur);
-    if (p != null) ref.read(deliveryAddressProvider.notifier).state = p;
-  }
-
-  Future<void> _place() async {
-    final a = ref.read(deliveryAddressProvider);
-    if (a == null) return _pickAddress();
-    setState(() => _busy = true);
-    try {
-      final id = await ref
-          .read(marketRepositoryProvider)
-          .checkout(widget.storeId, address: a.text, lat: a.point.latitude, lng: a.point.longitude, note: _note.text.trim());
-      if (mounted) Navigator.of(context).pop(id);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final a = ref.watch(deliveryAddressProvider);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Order ki tasdeeq', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 10),
-        for (final l in widget.cart.lines)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(children: [
-              Expanded(child: Text('${l.name}${l.label.isEmpty ? '' : ' (${l.label})'} × ${l.qty}')),
-              Text(rs(l.qty * l.unitPrice)),
-            ]),
-          ),
-        const Divider(),
-        Row(children: [
-          const Expanded(child: Text('Saman', style: TextStyle(fontWeight: FontWeight.w700))),
-          Text(rs(widget.cart.subtotal), style: const TextStyle(fontWeight: FontWeight.w800)),
-        ]),
-        const Text('Delivery charges aur kul raqam order ke baad screen par nazar aayein gi.',
-            style: TextStyle(color: Colors.black54, fontSize: 12.5)),
-        const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.place_outlined),
-          title: Text(a?.text ?? 'Pata chunein', maxLines: 2, overflow: TextOverflow.ellipsis),
-          trailing: TextButton(onPressed: _pickAddress, child: Text(a == null ? 'Chunein' : 'Badlein')),
-        ),
-        TextField(
-            controller: _note,
-            maxLength: 200,
-            decoration: const InputDecoration(labelText: 'Dukaan ke liye note (ikhtiyari)', isDense: true)),
-        const SizedBox(height: 4),
-        const Row(children: [Icon(Icons.payments_outlined, size: 18), SizedBox(width: 6), Text('Payment: cash on delivery')]),
-        const SizedBox(height: 14),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: widget.color),
-          onPressed: _busy ? null : _place,
-          child: _busy
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-              : Text(a == null ? 'Pata chunein' : 'Order bhejein'),
-        ),
-      ]),
-    );
   }
 }

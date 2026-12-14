@@ -55,7 +55,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
   async requestPlatformRider(orderId: string, quiet = false) {
     const o = await this.db.one(
-      `SELECT o.id, o.status, o.store_id, o.payment_method, o.total_amount, o.rider_fee,
+      `SELECT o.id, o.status, o.store_id, o.payment_method, o.total_amount, o.rider_fee, o.rider_fee_solo, o.group_id,
               ST_X(s.location::geometry) AS s_lng, ST_Y(s.location::geometry) AS s_lat, s.store_name,
               ST_X(o.delivery_location::geometry) AS d_lng, ST_Y(o.delivery_location::geometry) AS d_lat,
               (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts,
@@ -66,9 +66,22 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
     const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
     let rider: { rider_id: string; distance_m: number } | null = null;
+    // One cart, several shops: the rider already holding another shop's pack of this order (not yet picked up)
+    // is asked first, so one rider collects from all the shops and comes to the customer once.
+    let sameTrip = false;
+    if (o.group_id) {
+      rider = await this.db.one(
+        `SELECT x.rider_id, ST_Distance(r.current_location, s.location)::int AS distance_m
+         FROM orders x JOIN riders r ON r.id = x.rider_id JOIN stores s ON s.id = $3
+         WHERE x.group_id = $1 AND x.id <> $2 AND x.status = 'rider_assigned' AND x.delivery_mode = 'platform_rider'
+           AND r.is_online
+           AND NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $2 AND d.rider_id = x.rider_id)
+         ORDER BY x.created_at LIMIT 1`, [o.group_id, orderId, o.store_id]);
+      if (rider) { sameTrip = true; rider.distance_m = Number(rider.distance_m ?? 0); }
+    }
     // Online test server: testers' rider phones may be in another city, so as a last step look anywhere.
     const steps = env.TEST_RIDER_ANY_DISTANCE ? [...RADIUS_STEPS_M, 3_000_000] : RADIUS_STEPS_M;
-    for (const radius of steps) {
+    for (const radius of sameTrip ? [] : steps) {
       rider = await this.db.one(
         `SELECT n.rider_id, n.distance_m FROM riders_near($1, $2, $3, $4, 10) n
          WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id
@@ -86,7 +99,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     this.rt.toRider(rider.rider_id, 'dispatch.offer', {
       offerId: offer.id, orderId, storeName: o.store_name, storeLat: o.s_lat, storeLng: o.s_lng,
       dropLat: o.d_lat, dropLng: o.d_lng, distanceToStoreM: rider.distance_m, codAmount: cod,
-      riderFee: Number(o.rider_fee), ttlSec: OFFER_TTL_SEC,
+      riderFee: Number(sameTrip || o.rider_fee_solo == null ? o.rider_fee : o.rider_fee_solo), ttlSec: OFFER_TTL_SEC,
+      sameTrip,
     });
     // + FCM push with the same payload so a backgrounded rider app still rings.
     await this.queue.add('offer-timeout', { offerId: offer.id, orderId }, { delay: OFFER_TTL_SEC * 1000, jobId: `ot-${offer.id}` });
@@ -106,7 +120,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       }
       if (off.order_status !== 'ready_for_pickup') throw new ConflictException('Yeh order ab kisi aur ko mil gaya.');
       await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
-      await this.db.query(`UPDATE orders SET rider_id = $2 WHERE id = $1`, [off.order_id, riderId], c);
+      // Multi-shop order: the small extra-stop share only when this rider also carries another shop's pack of
+      // the same order; a rider who comes just for this shop earns the normal (solo) fee.
+      await this.db.query(
+        `UPDATE orders o SET rider_id = $2,
+           rider_fee = CASE WHEN o.rider_fee_solo IS NULL OR EXISTS (
+                              SELECT 1 FROM orders x WHERE x.group_id = o.group_id AND x.id <> o.id AND x.rider_id = $2
+                                AND x.status IN ('rider_assigned','picked_up'))
+                            THEN o.rider_fee ELSE o.rider_fee_solo END
+         WHERE o.id = $1`, [off.order_id, riderId], c);
       await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
       const rider = await this.db.one(`SELECT user_id FROM riders WHERE id = $1`, [riderId], c);
       await this.orders.transition(off.order_id, 'rider_assigned', rider.user_id, undefined, c);

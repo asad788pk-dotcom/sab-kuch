@@ -4,9 +4,10 @@ import {
   OnModuleDestroy, OnModuleInit,
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
+import type { PoolClient } from 'pg';
 import type { PaymentMethod, PrescriptionExtraction, VerifiedLine } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
-import { OrdersService } from '../orders/orders.service';
+import { OrdersService, type GroupPart } from '../orders/orders.service';
 import { quoteDelivery, round2 } from '../orders/pricing';
 import { rxAcceptBy, rxQuoteBy } from '../orders/timers';
 import { env } from '../../config/env';
@@ -576,6 +577,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
               q.valid_until, q.created_at
        FROM quotations q JOIN prescription_requests r ON r.id = q.request_id
        WHERE r.customer_id = $1 AND r.status = 'quoted' AND q.status = 'sent' AND q.valid_until > NOW()
+         AND NOT EXISTS (SELECT 1 FROM basket_quotations bq WHERE bq.customer_id = $1 AND bq.request_id = r.id)
        ORDER BY q.created_at`, [customerId]);
     const changes = await this.db.query(
       `SELECT cr.id AS change_id, cr.order_id, o.order_number, partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name,
@@ -596,32 +598,44 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
 
   /** Customer accepts one quotation: others are closed, order is created atomically. */
   async acceptQuotation(customerId: string, quotationId: string, paymentMethod: PaymentMethod, edits?: { id: string; quantity: number }[]) {
-    const res = await this.db.tx(async (c) => {
-      const q = await this.db.one(
-        `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
-         WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
-      if (!q || q.customer_id !== customerId) throw new NotFoundException();
-      if (q.status === 'rejected') throw new ConflictException('Aap yeh bill rad kar chuke hain.');
-      if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Is qeemat ka waqt khatam ho gaya. Dobara nuskha bhejein.');
-      if (q.r_status !== 'quoted') throw new ConflictException('Yeh nuskha pehle hi band ho chuka.');
+    const res = await this.db.tx((c) => this.acceptQuotationTx(c, customerId, quotationId, paymentMethod, edits));
+    this.afterQuotationAccepted(res);
+    return { orderId: res.order.id, orderNumber: res.order.order_number, status: res.order.status };
+  }
 
-      await this.db.query(`UPDATE quotations SET status='accepted' WHERE id=$1`, [quotationId], c);
-      const others = await this.db.query(
-        `UPDATE quotations SET status='rejected' WHERE request_id=$1 AND id<>$2 AND status='sent' RETURNING store_id`,
-        [q.request_id, quotationId], c);
-      await this.db.query(
-        `UPDATE prescription_requests SET status='accepted', accepted_quotation_id=$2, updated_at=NOW() WHERE id=$1`,
-        [q.request_id, quotationId], c);
-      const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod, edits);
-      const notQuoted = await this.db.query(
-        `SELECT store_id FROM prescription_broadcasts WHERE request_id=$1 AND store_id<>$2`, [q.request_id, q.store_id], c);
-      return { order, q, closedStores: notQuoted.rows.map((x) => x.store_id) };
-    });
+  /**
+   * The accept itself, inside the caller's transaction. Also used by the one-cart checkout, which passes
+   * `group` so the medicine bill becomes one sub-order of the customer's multi-shop order (same rules).
+   */
+  async acceptQuotationTx(c: PoolClient, customerId: string, quotationId: string, paymentMethod: PaymentMethod,
+                          edits?: { id: string; quantity: number }[], group?: GroupPart) {
+    const q = await this.db.one(
+      `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
+       WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
+    if (!q || q.customer_id !== customerId) throw new NotFoundException();
+    if (q.status === 'rejected') throw new ConflictException('Aap yeh bill rad kar chuke hain.');
+    if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Is qeemat ka waqt khatam ho gaya. Dobara nuskha bhejein.');
+    if (q.r_status !== 'quoted') throw new ConflictException('Yeh nuskha pehle hi band ho chuka.');
 
-    this.rt.toStore(res.q.store_id, 'rx.quotation_accepted', { quotationId, orderId: res.order.id });
+    await this.db.query(`UPDATE quotations SET status='accepted' WHERE id=$1`, [quotationId], c);
+    await this.db.query(
+      `UPDATE quotations SET status='rejected' WHERE request_id=$1 AND id<>$2 AND status='sent' RETURNING store_id`,
+      [q.request_id, quotationId], c);
+    await this.db.query(
+      `UPDATE prescription_requests SET status='accepted', accepted_quotation_id=$2, updated_at=NOW() WHERE id=$1`,
+      [q.request_id, quotationId], c);
+    await this.db.query(`DELETE FROM basket_quotations WHERE customer_id=$1 AND request_id=$2`, [customerId, q.request_id], c);
+    const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod, edits, group);
+    const notQuoted = await this.db.query(
+      `SELECT store_id FROM prescription_broadcasts WHERE request_id=$1 AND store_id<>$2`, [q.request_id, q.store_id], c);
+    return { order, q, quotationId, closedStores: notQuoted.rows.map((x) => x.store_id as string) };
+  }
+
+  /** Call after COMMIT of acceptQuotationTx: tell the pharmacy, close the others, ring the store if payable. */
+  afterQuotationAccepted(res: Awaited<ReturnType<PrescriptionsService['acceptQuotationTx']>>) {
+    this.rt.toStore(res.q.store_id, 'rx.quotation_accepted', { quotationId: res.quotationId, orderId: res.order.id });
     for (const s of res.closedStores) this.rt.toStore(s, 'rx.request_closed', { requestId: res.q.request_id, reason: 'accepted_elsewhere' });
     this.orders.afterPlaced(res.order);
-    return { orderId: res.order.id, orderNumber: res.order.order_number, status: res.order.status };
   }
 }
 

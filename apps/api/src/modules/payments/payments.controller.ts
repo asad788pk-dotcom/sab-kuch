@@ -96,6 +96,28 @@ export class PaymentsController {
       txnRef, orderNumber: o.order_number, amount: Number(o.total_amount), customerPhone: o.phone }) };
   }
 
+  /**
+   * One cart, several shops: one online payment for the whole order (the group total). When it arrives every
+   * shop's part is marked paid and goes to its shop; each shop's account still gets only its own bill.
+   */
+  @Roles('customer') @Post('groups/:groupId/initiate')
+  async initiateGroup(@Param('groupId', ParseUUIDPipe) groupId: string, @CurrentUser() u: AuthUser) {
+    const g = await this.db.one(
+      `SELECT g.*, us.phone,
+              (SELECT COALESCE(sum(total_amount),0) FROM orders WHERE group_id = g.id AND status = 'pending_payment') AS due
+       FROM order_groups g JOIN users us ON us.id = g.customer_id WHERE g.id = $1`, [groupId]);
+    if (g?.customer_id !== u.sub) throw new ForbiddenException();
+    if (Number(g.due) <= 0) throw new BadRequestException('Is order ki payment pehle hi ho chuki ya zaroorat nahi.');
+    const gw = this.gateways[g.payment_method];
+    if (!gw) throw new BadRequestException(`${g.payment_method} not enabled yet`);
+    const txnRef = 'G' + Date.now().toString(36).toUpperCase() + randomBytes(4).toString('hex').toUpperCase();
+    const p = await this.db.one(
+      `INSERT INTO payments (group_id, method, amount, gateway_txn_ref) VALUES ($1,$2,$3,$4) RETURNING id`,
+      [groupId, g.payment_method, g.due, txnRef]);
+    return { paymentId: p.id, gateway: g.payment_method, payload: await gw.initiate({
+      txnRef, orderNumber: g.group_number, amount: Number(g.due), customerPhone: g.phone }) };
+  }
+
   /** Server-to-server callback (IPN). Idempotent. */
   @Public() @Post('callback/:gateway')
   async callback(@Param('gateway') gateway: string, @Body() body: Record<string, string>, @Req() req: Request) {
@@ -112,16 +134,25 @@ export class PaymentsController {
       if (!amountOk) securityEvent('payment.amount_mismatch', req.ip, `txn ${v.txnRef}`);
       const paid = v.success && amountOk;
       const pay = await this.db.one(
-        `UPDATE payments SET status = $2, gateway_response = $3, updated_at = NOW() WHERE id = $1 RETURNING order_id`,
+        `UPDATE payments SET status = $2, gateway_response = $3, updated_at = NOW() WHERE id = $1 RETURNING order_id, group_id`,
         [p.id, paid ? 'paid' : 'failed', body], c);
       if (!pay || !paid) return null;
-      await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [pay.order_id], c);
-      await this.orders.transition(pay.order_id, 'placed', null, 'payment received', c);
-      return this.db.one(
-        `SELECT id, order_number, status, total_amount, store_id AS "storeId", order_flow AS flow FROM orders WHERE id = $1`,
-        [pay.order_id], c);
+      // A whole multi-shop order paid at once: every shop's part still waiting for payment.
+      const ids: string[] = pay.group_id
+        ? (await this.db.query(`SELECT id FROM orders WHERE group_id = $1 AND status = 'pending_payment' ORDER BY created_at`,
+            [pay.group_id], c)).rows.map((r) => r.id)
+        : [pay.order_id];
+      if (pay.group_id) await this.db.query(`UPDATE order_groups SET payment_status = 'paid', updated_at = NOW() WHERE id = $1`, [pay.group_id], c);
+      const out = [];
+      for (const id of ids) {
+        await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [id], c);
+        await this.orders.transition(id, 'placed', null, 'payment received', c);
+        out.push(await this.db.one(
+          `SELECT id, order_number, status, total_amount, store_id AS "storeId", order_flow AS flow FROM orders WHERE id = $1`, [id], c));
+      }
+      return out;
     });
-    if (order) this.orders.afterPlaced(order);
+    for (const o of order ?? []) this.orders.afterPlaced(o);
     return { ok: true };
   }
 }

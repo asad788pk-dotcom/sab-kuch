@@ -18,6 +18,8 @@ import '../features/help/help_screen.dart';
 import '../features/market/presentation/booking_form_screen.dart';
 import '../features/market/presentation/booking_screen.dart';
 import '../features/market/presentation/business_screen.dart';
+import '../features/market/presentation/cart_screen.dart';
+import '../features/market/presentation/group_order_screen.dart';
 import '../features/market/presentation/module_screen.dart';
 import '../features/market/presentation/search_screen.dart';
 import 'providers.dart';
@@ -75,6 +77,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 child: RxChatScreen(requestId: s.pathParameters['id']!, storeId: s.pathParameters['storeId']!, storeName: s.extra as String?)),
           ),
           GoRoute(path: '/orders', builder: (_, __) => const FormPage(maxWidth: 900, child: MyOrdersScreen())),
+          GoRoute(path: '/cart', builder: (_, __) => const FormPage(maxWidth: 760, child: CartScreen())),
+          GoRoute(
+            path: '/group/:id',
+            builder: (_, s) => FormPage(
+                maxWidth: 900, child: GroupOrderScreen(id: s.pathParameters['id']!, justPlaced: s.uri.queryParameters['new'] == '1')),
+          ),
           GoRoute(path: '/help', builder: (_, __) => const FormPage(child: HelpScreen())),
           GoRoute(
             path: '/order/:id',
