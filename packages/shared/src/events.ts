@@ -17,6 +17,8 @@ export interface ServerToClientEvents {
   'rx.new_request': (p: {                       // -> store:{id}  (pharmacies within 3 km)
     requestId: string; distanceM: number; imageUrls: string[];
     extraction: PrescriptionExtraction | null; expiresAt: string;
+    /** Days of medicine the customer asked for; null = full course. Bills are capped to this. */
+    supplyDays?: number | null;
   }) => void;
   'rx.request_closed': (p: { requestId: string; reason: 'accepted_elsewhere' | 'expired' | 'cancelled' | 'rejected_by_customer' }) => void;
   'rx.quotation_received': (p: {                // -> user:{customerId}

@@ -108,7 +108,7 @@ export class OrdersController {
     let rx: unknown = null;
     if (o.prescription_request_id) {
       const r = await this.db.one(
-        `SELECT kind, image_urls, customer_items, customer_note FROM prescription_requests WHERE id = $1`, [o.prescription_request_id]);
+        `SELECT kind, supply_days, image_urls, customer_items, customer_note FROM prescription_requests WHERE id = $1`, [o.prescription_request_id]);
       if (r) rx = { ...r, image_urls: await Promise.all((r.image_urls ?? []).map((k: string) => this.storage.signedUrl(k))) };
     }
     const moves = await this.db.query(

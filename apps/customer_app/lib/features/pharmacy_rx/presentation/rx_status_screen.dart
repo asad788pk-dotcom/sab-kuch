@@ -82,13 +82,16 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
           }} #${widget.requestId.substring(0, 6).toUpperCase()}'),
           if (rx != null)
             Text(
-                switch (rx.status) {
-                  RxStatus.quoted => 'Qeematein aa gayi hain',
-                  RxStatus.accepted => 'Order ban gaya',
-                  RxStatus.expired => 'Waqt khatam',
-                  RxStatus.cancelled => 'Band',
-                  _ => 'Pharmacies ko bhej diya gaya',
-                },
+                [
+                  switch (rx.status) {
+                    RxStatus.quoted => 'Qeematein aa gayi hain',
+                    RxStatus.accepted => 'Order ban gaya',
+                    RxStatus.expired => 'Waqt khatam',
+                    RxStatus.cancelled => 'Band',
+                    _ => 'Pharmacies ko bhej diya gaya',
+                  },
+                  if (rx.supplyDays != null) SupplyChoice.describe(rx.supplyDays),
+                ].join(' · '),
                 style: const TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w400)),
         ]),
       ),

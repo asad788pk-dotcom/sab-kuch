@@ -30,6 +30,8 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
   final _note = TextEditingController();
   late RxKind _kind = widget.initialKind;
   final _rows = <_MedRow>[_MedRow()];
+  /// "Kitne din ki dawai" (prescription only). null = full course as written on the prescription.
+  int? _supplyDays;
   bool _busy = false;
   String? _error;
 
@@ -101,7 +103,8 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
     try {
       final id = await ref.read(rxRepositoryProvider).upload(_photos,
           lat: address.point.latitude, lng: address.point.longitude, addressText: address.text, note: _note.text.trim(),
-          kind: _kind, items: _kind == RxKind.medicineList ? items : const []);
+          kind: _kind, items: _kind == RxKind.medicineList ? items : const [],
+          supplyDays: _kind == RxKind.prescription ? _supplyDays : null);
       if (mounted) context.pushReplacement('/rx/$id');
     } catch (e) {
       setState(() => _error = friendlyError(e));
@@ -205,6 +208,10 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           padding: const EdgeInsets.only(top: 4),
           child: Text('${_photos.length}/$maxPhotos photos', style: t.bodySmall),
         ),
+        if (_kind == RxKind.prescription) ...[
+          const SizedBox(height: 14),
+          _supplyPicker(t),
+        ],
         ],
         const SizedBox(height: 16),
         Card(
@@ -254,6 +261,74 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
         ),
       ]),
     );
+  }
+
+  /// One tap: 1 / 3 / 7 days, 1 / 2 months, the full course, or any number of days.
+  /// The pharmacy is told the choice and cannot bill more medicine than that.
+  Widget _supplyPicker(TextTheme t) {
+    final presetDays = {for (final p in SupplyChoice.presets) p.days};
+    final custom = _supplyDays != null && !presetDays.contains(_supplyDays);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.calendar_month_outlined, color: SkColors.brand),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Dawai kitne din ki chahiye?', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          ]),
+          const SizedBox(height: 4),
+          Text('Pharmacy sirf itni hi dawai bhejegi, is se zyada nahi.', style: t.bodySmall?.copyWith(color: Colors.black54)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in SupplyChoice.presets)
+              ChoiceChip(
+                label: Text(p.label),
+                selected: !custom && _supplyDays == p.days,
+                onSelected: _busy ? null : (_) => setState(() => _supplyDays = p.days),
+              ),
+            ChoiceChip(
+              avatar: custom ? null : const Icon(Icons.edit_calendar_outlined, size: 18),
+              label: Text(custom ? 'Apni marzi: $_supplyDays din' : 'Apni marzi'),
+              selected: custom,
+              onSelected: _busy ? null : (_) => _askDays(),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text('Chuna: ${SupplyChoice.describe(_supplyDays)}', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: SkColors.ok)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _askDays() async {
+    final c = TextEditingController(text: _supplyDays?.toString() ?? '');
+    final days = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        void done() {
+          final n = int.tryParse(c.text.trim());
+          if (n != null && n >= 1 && n <= 365) Navigator.of(ctx).pop(n);
+        }
+        return AlertDialog(
+          title: const Text('Kitne din ki dawai?'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            maxLength: 3,
+            decoration: const InputDecoration(labelText: 'Din (1 se 365)', hintText: 'jaise: 10'),
+            onSubmitted: (_) => done(),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Wapas')),
+            FilledButton(onPressed: done, child: const Text('Theek hai')),
+          ],
+        );
+      },
+    );
+    if (days != null && mounted) setState(() => _supplyDays = days);
   }
 
   Widget _medRow(int i) {

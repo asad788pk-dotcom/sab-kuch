@@ -133,11 +133,15 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
         ]),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-        const Card(
+        Card(
           color: SkColors.okBg,
           child: Padding(
-            padding: EdgeInsets.all(14),
-            child: Text('Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.', style: TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
+            padding: const EdgeInsets.all(14),
+            child: Text(
+                q.supplyDays == null
+                    ? 'Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.'
+                    : 'Pharmacist ne aap ka nuskha check kar ke ${SupplyChoice.describe(q.supplyDays)} ka hisaab lagaya hai. Is se zyada dawai is bill mein nahi aa sakti.',
+                style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
           ),
         ),
         const Padding(

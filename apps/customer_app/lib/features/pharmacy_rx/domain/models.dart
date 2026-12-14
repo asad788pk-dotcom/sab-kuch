@@ -33,6 +33,31 @@ enum RxKind {
   static RxKind parse(String? s) => values.firstWhere((k) => k.api == s, orElse: () => prescription);
 }
 
+/// "Kitne din ki dawai": how much medicine the customer wants from a prescription.
+/// null = the full course on the prescription. The pharmacy cannot bill more than this many days.
+class SupplyChoice {
+  const SupplyChoice(this.days, this.label);
+  final int? days;
+  final String label;
+
+  /// One-tap choices under the prescription photo (custom days come from "Apni marzi").
+  static const presets = [
+    SupplyChoice(1, '1 din'),
+    SupplyChoice(3, '3 din'),
+    SupplyChoice(7, '7 din'),
+    SupplyChoice(30, '1 mahina'),
+    SupplyChoice(60, '2 mahine'),
+    SupplyChoice(null, 'Poori dawai (nuskhay ke mutabiq)'),
+  ];
+
+  /// "3 din ki dawai" / "1 mahine ki dawai" / "Nuskhay ke mutabiq poori dawai".
+  static String describe(int? days) {
+    if (days == null) return 'Nuskhay ke mutabiq poori dawai';
+    if (days % 30 == 0) return days == 30 ? '1 mahine ki dawai' : '${days ~/ 30} mahine ki dawai';
+    return '$days din ki dawai';
+  }
+}
+
 /// One medicine the customer typed: name + how many.
 class TypedMedicine {
   TypedMedicine(this.name, this.quantity, this.unit);
@@ -134,6 +159,7 @@ class Quotation {
       : id = j['id'] as String,
         storeId = j['store_id'] as String?,
         storeName = j['store_name'] as String? ?? 'Pharmacy',
+        supplyDays = _int(j['supply_days']),
         rating = j['rating_avg'] == null ? null : _num(j['rating_avg']),
         distanceM = _num(j['distance_m']),
         subtotal = _num(j['subtotal']),
@@ -146,6 +172,8 @@ class Quotation {
 
   final String id, storeName;
   final String? storeId;
+  /// Days of medicine the customer asked for (null = full course); the bill is capped to it.
+  final int? supplyDays;
   final double? rating;
   final double distanceM, subtotal, deliveryFee, total;
   final int? etaMinutes;
@@ -162,6 +190,7 @@ class RxRequest {
       : id = j['id'] as String,
         status = RxStatus.parse(j['status'] as String),
         kind = RxKind.parse(j['kind'] as String?),
+        supplyDays = _int(j['supply_days']),
         extraction = j['ai_extracted_data'] is Map ? Extraction.fromJson(Map<String, dynamic>.from(j['ai_extracted_data'] as Map)) : null,
         expiresAt = DateTime.tryParse('${j['expires_at']}')?.toLocal(),
         aiError = j['ai_error'] as String?,
@@ -174,6 +203,8 @@ class RxRequest {
   final String id;
   final RxStatus status;
   final RxKind kind;
+  /// Days of medicine asked for; null = full course on the prescription.
+  final int? supplyDays;
   final Extraction? extraction;
   final String? aiError;
   /// How many pharmacies got this request (0 + expired = none nearby).

@@ -4,7 +4,7 @@ import { DEMO } from '@/lib/api';
 import { getMe, requireApprovedStore } from '@/lib/me';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
-import { kindLabel, num, rupees, rxApi, rxName, type InboxRow, type RxDetail } from '@/lib/rx';
+import { kindLabel, num, rupees, rxApi, rxName, supplyLabel, type InboxRow, type RxDetail } from '@/lib/rx';
 import { Countdown, left, useNow } from '@/lib/timer';
 import { Shell } from './Shell';
 import { RxChat } from './RxChat';
@@ -132,6 +132,7 @@ export function RxWorkbench() {
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {conf != null && r.kind !== 'medicine_list' && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
                       {r.status === 'ocr_failed' && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Khud parhein</span>}
+                      {r.supply_days ? <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Sirf {supplyLabel(r.supply_days)}</span> : null}
                       {r.ai_flags?.includes('not_a_prescription') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">AI: nuskha nahi laga</span>}
                       {r.ai_flags?.includes('controlled_substance') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">Controlled dawai</span>}
                     </div>
