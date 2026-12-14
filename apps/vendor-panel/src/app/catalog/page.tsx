@@ -54,7 +54,7 @@ export default function CatalogPage() {
         <input className="h-11 w-full max-w-md rounded-xl border border-line bg-white px-3" placeholder="Saman dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
         {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
         <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-          <table className="w-full min-w-[640px] text-[15px]">
+          <table className="rtable w-full min-w-[640px] text-[15px]">
             <thead><tr className="text-left text-sm text-black/55">
               <th className="border-b border-line p-2">Saman</th><th className="border-b border-line p-2">Size aur qeemat</th><th className="border-b border-line p-2">Mojood</th>
             </tr></thead>

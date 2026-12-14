@@ -62,6 +62,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
   const [s, setS] = useState<AdminSession | null>(null);
   const [tab, setTab] = useState<Tab>(initial);
   const [pending, setPending] = useState(0);
+  const [menu, setMenu] = useState(false);
 
   useEffect(() => {
     const ses = getSession();
@@ -77,31 +78,65 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
   }, []);
 
   if (!s) return null;
-  const go = (t: Tab) => { setTab(t); history.replaceState(null, '', '#' + t); };
+  const go = (t: Tab) => { setTab(t); history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); };
+
+  const visible = TABS.filter((t) => allowed(t.perm));
+  const current = TABS.find((t) => t.id === tab);
+  const who = (
+    <span>{DEMO ? 'Demo mode · sample data' : (
+      <button className="underline" onClick={() => { void logout(s.refreshToken); }}>Logout {s.name ?? s.phone}</button>
+    )}</span>
+  );
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[230px_minmax(0,1fr)]">
-      <aside className="bg-plum text-white md:min-h-screen">
-        <div className="px-5 py-4 md:py-6">
+      {/* Phone: a slim bar on top with the page name and a Menu button that opens every tab as big buttons. */}
+      <header className="sticky top-0 z-40 flex items-center gap-3 bg-plum px-4 py-3 text-white md:hidden">
+        <div className="min-w-0 flex-1">
+          <div className="text-lg font-extrabold leading-tight tracking-tight">SAB KUCH</div>
+          <div className="truncate text-sm text-white/75">{current?.label ?? ''}</div>
+        </div>
+        {pending > 0 && <button onClick={() => go('applications')} className="rounded-full bg-brand px-2.5 py-1 text-[13px] font-bold">{pending} nayi</button>}
+        <button onClick={() => setMenu(true)} aria-expanded={menu} aria-label="Menu kholein" className="h-11 rounded-xl bg-white px-4 font-bold text-plum">Menu</button>
+      </header>
+      {menu && (
+        <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-50 overflow-y-auto bg-plum p-4 text-white md:hidden">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xl font-extrabold">SAB KUCH</div>
+              <div className="text-sm text-white/70">{ROLE_LABEL[s.role ?? ''] ?? 'Staff'} · Multan</div>
+            </div>
+            <button onClick={() => setMenu(false)} className="h-11 rounded-xl bg-white/15 px-4 font-bold">Band karein</button>
+          </div>
+          <nav className="grid grid-cols-2 gap-2">
+            {visible.map((t) => (
+              <button key={t.id} onClick={() => { go(t.id); setMenu(false); }}
+                className={`min-h-14 rounded-xl px-3 py-2 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'bg-white/10 text-white'}`}>
+                {t.label}
+                {t.id === 'applications' && pending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{pending}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-6 text-sm text-white/80">{who}</div>
+        </div>
+      )}
+      <aside className="hidden bg-plum text-white md:block md:min-h-screen">
+        <div className="px-5 py-6">
           <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
           <div className="text-sm text-white/70">{ROLE_LABEL[s.role ?? ''] ?? 'Staff'} · Multan</div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
-          {TABS.filter((t) => allowed(t.perm)).map((t) => (
+        <nav className="flex flex-col gap-1 px-3 pb-6">
+          {visible.map((t) => (
             <button key={t.id} onClick={() => go(t.id)}
-              className={`shrink-0 rounded-xl px-3 py-2.5 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
+              className={`rounded-xl px-3 py-2.5 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
               {t.label}
               {t.id === 'applications' && pending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{pending}</span>}
             </button>
           ))}
         </nav>
-        <div className="hidden px-5 text-sm text-white/70 md:block">
-          {DEMO ? 'Demo mode · sample data' : (
-            <button className="underline" onClick={() => { void logout(s.refreshToken); }}>Logout {s.name ?? s.phone}</button>
-          )}
-        </div>
+        <div className="px-5 text-sm text-white/70">{who}</div>
       </aside>
-      <main className="min-w-0 p-4 md:p-6">
+      <main className="min-w-0 p-3 sm:p-4 md:p-6">
         {tab === 'dashboard' && <Dashboard city={s.cityId} go={go} />}
         {tab === 'registry' && <Registry />}
         {tab === 'applications' && <Applications onCount={setPending} />}

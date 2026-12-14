@@ -9,6 +9,7 @@ if not exist "local-test\online\runtime\secrets.env" (
   exit /b 0
 )
 docker compose -p sabkuch-online --env-file .env --env-file local-test\online\runtime\secrets.env -f docker-compose.yml -f local-test\docker-compose.online.yml --profile full down
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0mobile-link.ps1" -Root "%CD%" -Mode stopped
 echo.
 echo  Online test server band ho gaya. Testers ka link ab nahi chalega.
 pause

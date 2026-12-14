@@ -68,3 +68,5 @@ else { Write-Host '  Internet se abhi jawab nahi aaya. 2 minute baad link browse
 Write-Host '  Yeh computer aur Docker Desktop on rahein: band hote hi testers ke liye server band.'
 Write-Host '  Computer restart ho to ONLINE-TEST.bat dobara chalayein: link NAYA banega, woh dobara bhejein.'
 try { Set-Clipboard -Value "SAB KUCH test: $($links.main)" } catch { }
+# Phone ka pakka link (MOBILE-LINK.bat): naye links aap ki website wale page par bhej dein.
+if (Test-Path (Join-Path $runtime 'mobile-link.txt')) { & (Join-Path $PSScriptRoot 'mobile-link.ps1') -Root $Root -Mode send }
