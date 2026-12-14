@@ -105,7 +105,7 @@ The admin panel no longer accepts an SMS code alone. Every staff member logs in 
 - Lost phone or forgotten password: the owner resets the person in the Staff tab. If the owner is locked out, run on the
   server: `node apps/api/scripts/staff-reset.js 03001234567` (then log in again with "Pehli dafa login").
 - Owner password without an SMS code (testing period with no SMS, or a locked-out owner): on the computer that runs the
-  server, `local-test/ADMIN-PASSWORD.bat` (Windows test servers) or `bash deploy/server/admin-password.sh` (rented
+  server, menu option 5 of `local-test/SAB-KUCH-CHALAEIN.bat` (Windows test servers; it runs `local-test/1-GHAR-OFFLINE/ADMIN-PASSWORD.bat` or `local-test/2-ONLINE-INTERNET/ADMIN-PASSWORD.bat`) or `bash deploy/server/admin-password.sh` (rented
   server). The password is typed hidden and piped as JSON on stdin to `apps/api/scripts/staff-password.js` inside the
   API container, which stores only the argon2id hash; it is never in `.env`, a file or the repository. It makes the
   number an owner if it isn't staff yet, clears the lockout, ends old staff sessions, and can reset the authenticator.
@@ -124,9 +124,9 @@ A WARN about a forged token is expected locally (the local kit uses a known secr
 
 ## Test server for outside testers
 
-Before going live, `local-test/ONLINE-TEST.bat` runs the whole system on the owner's Windows computer and reaches it from
+Before going live, menu option 3 of `local-test/SAB-KUCH-CHALAEIN.bat` (`local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat`) runs the whole system on the owner's Windows computer and reaches it from
 anywhere through free Cloudflare quick tunnels (no account, a new random `https://...trycloudflare.com` address on each start;
-see `local-test/ONLINE-PARHEIN.txt`). Testers open one start page (`local-test/online/start/`) with the Android apps, the server
+see `local-test/2-ONLINE-INTERNET/PARHEIN.txt`). Testers open one start page (`local-test/online/start/`) with the Android apps, the server
 address, the test numbers and code, and a problem form; reports appear in the admin panel under "Tester ki shikayatein".
 For a test server that stays on with a fixed address, use the Railway steps above with the three `TEST_*` variables set,
 `DEMO_DATA=true`, and the panels built with `NEXT_PUBLIC_API_URL=/v1` only if they sit behind the same address as the API.
@@ -143,7 +143,7 @@ For a test server that stays on with a fixed address, use the Railway steps abov
   give the newest build while the repo is public. Android builds carry `BUILD_NO` and show an update card when a newer
   release exists (`packages/flutter_core/lib/widgets/update_notice.dart`). With the `APK_KEY_PASSWORD` secret (16+ chars)
   one fixed test key, made once on `main` and kept AES-encrypted in `local-test/signing/`, signs every build so updates
-  install in place; without it each build gets a fresh debug key. Owner guide: `local-test/APK-LINK-PARHEIN.txt`.
+  install in place; without it each build gets a fresh debug key. Owner guide: `local-test/2-ONLINE-INTERNET/APK-LINK-PARHEIN.txt`.
 - Backups: `deploy/server/backup.sh` nightly at 03:30, `pg_dump` to `/root/sabkuch-backups`, 14 days kept.
 - Login codes while SMS is off: `deploy/server/codes.sh`.
 - The server starts in test mode (`TEST_LOGIN_CODE` set, `DEMO_DATA=true`, `TEST_RIDER_ANY_DISTANCE=true`). Before real customers: those three and `TEST_APP_PASSWORD` off, test data reset (SMS provider only if `APP_LOGIN=otp`), then `update.sh --force`.

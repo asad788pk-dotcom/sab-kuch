@@ -1,5 +1,5 @@
 # Local dev: `docker compose up -d postgres redis` (then run the API with pnpm).
-# Whole system on one computer (Windows: double-click local-test\START.bat):
+# Whole system on one computer (Windows: double-click local-test\1-GHAR-OFFLINE\1-GHAR-START.bat):
 #   docker compose --profile full up -d --build
 # API http://localhost:4000/v1 (health /v1/health), pharmacy panel :3001, admin panel :3002,
 # customer app :8081, rider app :8082 (the two Flutter web builds live in local-test/web/, see local-test/README).
@@ -42,7 +42,7 @@ services:
       # Long login for local testing (apps also renew it themselves with refresh tokens; live default 15m)
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-12h}
       # Testers log in again and again: near-unlimited codes here (live keeps the defaults in env.ts),
-      # and the codes are shown in local-test/OTP-DEKHEIN.bat via /v1/auth/dev/otp.
+      # and the codes are shown in local-test/1-GHAR-OFFLINE/2-LOGIN-CODES.bat via /v1/auth/dev/otp.
       OTP_RESEND_COOLDOWN_SEC: ${OTP_RESEND_COOLDOWN_SEC:-5}
       OTP_MAX_PER_PHONE_HOUR: ${OTP_MAX_PER_PHONE_HOUR:-1000}
       OTP_MAX_PER_PHONE_DAY: ${OTP_MAX_PER_PHONE_DAY:-10000}
@@ -81,13 +81,13 @@ services:
   customer:
     profiles: ["full"]
     image: nginx:1.27-alpine
-    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro", "./local-test/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
+    volumes: ["./local-test/web/customer:/usr/share/nginx/html:ro", "./local-test/system/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
     ports: ["127.0.0.1:8081:80"]
     restart: unless-stopped
   rider:
     profiles: ["full"]
     image: nginx:1.27-alpine
-    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro", "./local-test/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
+    volumes: ["./local-test/web/rider:/usr/share/nginx/html:ro", "./local-test/system/nginx-nocache.conf:/etc/nginx/conf.d/default.conf:ro"]
     ports: ["127.0.0.1:8082:80"]
     restart: unless-stopped
 volumes:

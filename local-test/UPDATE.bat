@@ -1,5 +1,12 @@
 @echo off
 title SAB KUCH - naya code lena
+rem  UPDATE.bat = GitHub se naya code. SAB-KUCH-CHALAEIN.bat ke menu mein 7 bhi yehi chalata hai.
+rem  Jo test chal raha ho, update ke baad wohi naye code se dobara chalta hai. Phir menu khud khul jata hai.
+rem  "--after-update" = sirf update ke baad wala hissa (purani UPDATE.bat ke baad START.bat isay chalati hai).
+if /i "%~1"=="--after-update" (
+  set "HERE=%~dp0."
+  goto after_update
+)
 rem This file is replaced by the update itself, so it runs from a temporary copy.
 if /i not "%~1"=="--copy" (
   copy /y "%~f0" "%TEMP%\sabkuch-update.bat" >nul
@@ -56,8 +63,38 @@ echo.
 echo  Naya code aa gaya:
 git log -1 --format="    %%s  (%%cd)" --date=format-local:"%%d-%%m-%%Y %%H:%%M"
 echo.
-echo  Ab sirf badle hue hisse dobara ban rahe hain (pehli dafa se bohat kam waqt)...
-call "%HERE%\START.bat"
+rem The old file name START.bat at the top is only for updating from the old layout (see that file). Not needed now.
+if exist "%HERE%\START.bat" del /q "%HERE%\START.bat" >nul 2>&1
+
+:after_update
+cd /d "%HERE%\.."
+rem Restart whichever test is running, so it uses the new code. Never both at once.
+set ONLINE_ON=
+set HOME_ON=
+for /f %%i in ('docker ps -q --filter "label=com.docker.compose.project=sabkuch-online" 2^>nul') do set ONLINE_ON=1
+for /f %%i in ('docker compose ps -q 2^>nul') do set HOME_ON=1
+set GMODE=
+for /f %%i in ('docker compose -f docker-compose.yml -f local-test/system/docker-compose.phone.yml ps -q apk 2^>nul') do set GMODE=wifi
+if defined GMODE set HOME_ON=1
+if defined ONLINE_ON (
+  echo  Internet wala test chal raha tha: naye code se dobara chal raha hai...
+  echo  ^(Sirf badle hue hisse dobara bante hain, pehli dafa se bohat kam waqt.^)
+  echo.
+  call "%HERE%\2-ONLINE-INTERNET\1-ONLINE-START.bat"
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
+  exit /b 0
+)
+if defined HOME_ON (
+  echo  Ghar ka test chal raha tha: naye code se dobara chal raha hai...
+  echo  ^(Sirf badle hue hisse dobara bante hain, pehli dafa se bohat kam waqt.^)
+  echo.
+  call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat" %GMODE%
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
+  exit /b 0
+)
+echo  Update mukammal. Ab SAB KUCH ka menu khul raha hai: wahan se test chalayein.
+timeout /t 3 /nobreak >nul
+start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
 exit /b 0
 
 :failed

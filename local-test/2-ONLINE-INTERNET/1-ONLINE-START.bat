@@ -1,14 +1,14 @@
 @echo off
 setlocal
-rem  ONLINE-TEST.bat = SAB KUCH ko internet par test server bana deta hai (muft, Cloudflare ke raaste).
+rem  1-ONLINE-START.bat = INTERNET WALA TEST: SAB KUCH ko internet par test server bana deta hai (muft, Cloudflare ke raaste).
 rem  Testers kahin se bhi (doosre shehar se bhi) apps aur panels chala sakte hain, jab tak yeh computer
-rem  aur Docker Desktop on hain. Ghar wala test (START.bat / WIFI-START.bat) alag rehta hai, us ka data alag.
-title SAB KUCH - online test server
-cd /d "%~dp0.."
+rem  aur Docker Desktop on hain. Ghar wala test (1-GHAR-OFFLINE) alag rehta hai, us ka data alag. Dono aik saath nahi chalte.
+title SAB KUCH - INTERNET WALA TEST (online)
+cd /d "%~dp0..\.."
 echo.
-echo  ===== SAB KUCH: internet par test server =====
+echo  ===== INTERNET WALA TEST (online): internet par test server =====
 echo.
-rem  "auto" = started by itself when the test-server computer turns on (TEST-SERVER-PC.bat): wait for Docker.
+rem  "auto" = started by itself when the test-server computer turns on (TEST-SERVER-PC.bat in this folder): wait for Docker.
 if /i "%~1"=="auto" (
   echo  Computer abhi on hua hai. Docker Desktop ke chalne ka intezar ^(10 minute tak^)...
   set /a dw=0
@@ -32,17 +32,33 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist ".env" (
-  copy "local-test\env-template.txt" ".env" >nul
+  copy "local-test\system\env-template.txt" ".env" >nul
   echo  Pehli baar: Notepad mein .env file khul rahi hai.
   echo  GEMINI_API_KEY= ke baad apni key paste karein, ADMIN_PHONE= ke baad apna number,
   echo  phir Save karke Notepad band karein.
   notepad ".env"
 )
+
+rem ---- Ghar wala test chal raha ho to pehle usay band karein (dono aik saath nahi).
+set HOME_ON=
+for /f %%i in ('docker compose ps -q 2^>nul') do set HOME_ON=1
+if not defined HOME_ON goto home_clear
+if /i "%~1"=="auto" goto home_stop
+echo  GHAR WALA TEST abhi chal raha hai (1-GHAR-OFFLINE).
+echo  Dono aik saath nahi chalte. Usay band kar ke internet wala test chalana hai?
+echo    - Haan: koi bhi button (jaise Enter) dabayein. Ghar wale test ka data mehfooz rahega.
+echo    - Nahi: yeh window band kar dein.
+pause >nul
+:home_stop
+call "%~dp0..\1-GHAR-OFFLINE\3-GHAR-STOP.bat" nopause
+title SAB KUCH - INTERNET WALA TEST (online)
+echo.
+:home_clear
 if not exist "local-test\online\runtime\secrets.env" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0online-secrets.ps1" -Path "%~dp0online\runtime\secrets.env"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\system\online-secrets.ps1" -Path "%~dp0..\online\runtime\secrets.env"
   if errorlevel 1 goto failed
 )
-set ONL=docker compose -p sabkuch-online --env-file .env --env-file local-test\online\runtime\secrets.env -f docker-compose.yml -f local-test\docker-compose.online.yml
+set ONL=docker compose -p sabkuch-online --env-file .env --env-file local-test\online\runtime\secrets.env -f docker-compose.yml -f local-test\system\docker-compose.online.yml
 
 echo  Server aur panels tayyar ho rahe hain. Pehli baar 10 se 20 minute lag sakte hain...
 echo.
@@ -70,16 +86,17 @@ timeout /t 5 /nobreak >nul
 goto wait
 
 :ready
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0online-links.ps1" -Root "%CD%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\system\online-links.ps1" -Root "%CD%"
 if errorlevel 1 goto failed
 echo.
 echo  Admin panel (owner): SMS code ki zaroorat nahi. Pehli dafa, ya password bhool jayein to,
-echo  local-test\ADMIN-PASSWORD.bat chala kar apna number aur password banayein.
-echo  (Owner ke banaye hue doosre staff ke pehli dafa wale codes ONLINE-CODES.bat mein aate hain.)
+echo  SAB-KUCH-CHALAEIN.bat mein 5 daba kar apna number aur password banayein.
+echo  (Owner ke banaye hue doosre staff ke pehli dafa wale codes menu ke 4 mein aate hain.)
 for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /b /c:"Testers ka page" "local-test\online\runtime\LINKS.txt"`) do set MAINLINK=%%B
 if defined MAINLINK start "" %MAINLINK%
 echo.
-echo  Band karna ho: ONLINE-STOP.bat  (data mehfooz rehta hai)
+echo  Link dobara dekhna ho: SAB-KUCH-CHALAEIN.bat mein 4
+echo  Band karna ho: SAB-KUCH-CHALAEIN.bat mein 6  (data mehfooz rehta hai)
 echo.
 pause
 exit /b 0
@@ -99,6 +116,6 @@ goto build_again
 :failed
 echo.
 echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
-echo  (Aksar internet ki wajah se hota hai: ONLINE-TEST.bat dobara chalayein, jo ban chuka hai woh dobara nahi banega.)
+echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein 3 dobara dabayein, jo ban chuka hai woh dobara nahi banega.)
 pause
 exit /b 1

@@ -1,11 +1,11 @@
-# Online test server on this computer (ONLINE-TEST.bat). Used together with the main file, under its own
+# Online test server on this computer (2-ONLINE-INTERNET\1-ONLINE-START.bat). Used together with the main file, under its own
 # project name, so it has its own database and never mixes with the home Wi-Fi test:
 #   docker compose -p sabkuch-online --env-file .env --env-file local-test/online/runtime/secrets.env \
-#     -f docker-compose.yml -f local-test/docker-compose.online.yml --profile full up -d
+#     -f docker-compose.yml -f local-test/system/docker-compose.online.yml --profile full up -d
 # What changes from the home test:
 #   - nothing is opened on the home network; three free Cloudflare quick tunnels give https addresses that
 #     work from any phone or computer, while this computer is on and Docker Desktop runs;
-#   - real random secrets (secrets.env, made once by ONLINE-TEST.bat), live login-code limits, no code inbox;
+#   - real random secrets (secrets.env, made once by 1-ONLINE-START.bat), live login-code limits, no code inbox;
 #   - no SMS: apps log in with mobile number + password (APP_LOGIN=password, test accounts: TEST_APP_PASSWORD);
 #   - test pharmacies, riders and shop (DEMO_DATA) are loaded so a tester can place an order at once.
 services:
@@ -17,10 +17,10 @@ services:
     ports: !reset []
     environment:
       DEV_OTP_INBOX: "false"
-      JWT_SECRET: ${ONLINE_JWT_SECRET:?run local-test/ONLINE-TEST.bat}
-      OTP_PEPPER: ${ONLINE_OTP_PEPPER:?run local-test/ONLINE-TEST.bat}
-      TOTP_ENC_KEY: ${ONLINE_TOTP_ENC_KEY:?run local-test/ONLINE-TEST.bat}
-      TEST_LOGIN_CODE: ${ONLINE_TEST_LOGIN_CODE:?run local-test/ONLINE-TEST.bat}
+      JWT_SECRET: ${ONLINE_JWT_SECRET:?run local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat}
+      OTP_PEPPER: ${ONLINE_OTP_PEPPER:?run local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat}
+      TOTP_ENC_KEY: ${ONLINE_TOTP_ENC_KEY:?run local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat}
+      TEST_LOGIN_CODE: ${ONLINE_TEST_LOGIN_CODE:?run local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat}
       # Testing period: no SMS. Apps and pharmacy panel log in with mobile number + password; the test accounts
       # (local-test/TEST-ACCOUNTS.txt) get TEST_APP_PASSWORD, and the office sets others in the admin panel.
       APP_LOGIN: ${APP_LOGIN:-password}

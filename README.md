@@ -63,11 +63,11 @@ pnpm --filter @sab/api dev      # http://localhost:4000/v1, health at /v1/health
 ```
 
 Whole system (API + both panels + customer/rider web apps + test data) in Docker: `docker compose --profile full up --build`.
-On Windows: double-click `local-test/START.bat` (see `local-test/PEHLE-PARHEIN.txt`). `local-test/UPDATE.bat` pulls the latest
-code of the test branch with git (only changed files) and rebuilds only what changed. The Flutter web builds in `local-test/web/`
+On Windows, the owner runs one file, `local-test/SAB-KUCH-CHALAEIN.bat`: a numbered menu (1 home test, 2 home test with phones on the same Wi-Fi, 3 online test, 4 links/codes, 5 admin password, 6 stop all, 7 update) that starts Docker Desktop if needed, stops the other test, runs the helpers below and tells the owner when GitHub has new code. The helpers sit in two hidden folders: `1-GHAR-OFFLINE/` (home test on this PC only: `1-GHAR-START.bat`, `2-LOGIN-CODES.bat`, `3-GHAR-STOP.bat`) and `2-ONLINE-INTERNET/` (online test for outside testers: `1-ONLINE-START.bat`, `2-ONLINE-LINKS.bat`, `3-ONLINE-STOP.bat`); the two never run together and keep separate data. Guide: `local-test/00-PEHLE-YEH-PARHEIN.txt`; helper scripts and compose overrides are in `local-test/system/`. `local-test/UPDATE.bat` pulls the latest
+code of the test branch with git (only changed files) and restarts whichever test was running (only changed parts are rebuilt). The Flutter web builds in `local-test/web/`
 are committed for this (no Flutter needed on the test PC); after changing a Flutter app, run `scripts/local-test/build-web.sh`
 and commit the result.
-Outside testers from anywhere (free, from the test PC): `local-test/ONLINE-TEST.bat` (see `local-test/ONLINE-PARHEIN.txt`). On a spare computer kept as the test server, `local-test/TEST-SERVER-PC.bat` stops sleep on mains power and starts the test server at sign-in.
+Outside testers from anywhere (free, from the test PC): `local-test/2-ONLINE-INTERNET/1-ONLINE-START.bat` (see `local-test/2-ONLINE-INTERNET/PARHEIN.txt`). On a spare computer kept as the test server, `local-test/2-ONLINE-INTERNET/TEST-SERVER-PC.bat` stops sleep on mains power and starts the test server at sign-in.
 Rented server (one Ubuntu VPS, automatic https and updates): `deploy/server/setup.sh` (see `deploy/server/SERVER-PARHEIN.txt`). Marketing texts: `docs/marketing/MARKETING-PARHEIN.txt`.
 Going live (Railway): see [docs/DEPLOY.md](docs/DEPLOY.md).
 
