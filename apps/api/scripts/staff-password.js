@@ -36,10 +36,12 @@ function readStdin() {
   if (!phone) fail('Mobile number theek nahi. 03xx xxxxxxx likhein.');
   const p = input.password;
   const digits = phone.replace(/\D/g, '').slice(-10);
-  if (typeof p !== 'string' || p.length < 10 || p.length > 128 || new Set(p).size < 5
-      || COMMON.some((c) => p.toLowerCase().includes(c)) || p.replace(/\D/g, '').includes(digits)) {
-    fail('Password kam az kam 10 harf ka ho, aam password (12345678, password, pakistan, admin) ya apna mobile number na ho.');
-  }
+  // Same rules as staff-auth.service.ts checkPassword; the message says which one failed (never the password).
+  if (typeof p !== 'string' || p.length < 10) fail('Password kam az kam 10 harf ka ho.');
+  if (p.length > 128) fail('Password 128 harf se chhota ho.');
+  if (new Set(p).size < 5) fail('Password mein kam az kam 5 alag alag harf ya hindse hon (jaise aaaa1111 nahi chalega).');
+  if (COMMON.some((c) => p.toLowerCase().includes(c))) fail(`Password mein yeh aam lafz ya hindse na hon: ${COMMON.join(', ')}.`);
+  if (p.replace(/\D/g, '').includes(digits)) fail('Password mein apna mobile number na ho.');
 
   const c = new Client({ connectionString: process.env.DATABASE_URL });
   await c.connect();

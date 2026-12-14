@@ -231,17 +231,17 @@ export class StaffAuthService {
     }
   }
 
-  /** 10+ characters, not a common or same-character password, not the phone number. */
+  /** 10+ characters, not a common or same-character password, not the phone number. Says which rule failed. */
   checkPassword(p: string, phone: string) {
     const digits = phone.replace(/\D/g, '').slice(-10);
-    const bad = typeof p !== 'string' || p.length < 10 || p.length > 128 || new Set(p).size < 5
-      || COMMON.some((c) => p.toLowerCase().includes(c)) || p.replace(/\D/g, '').includes(digits);
-    if (bad) {
-      throw new BadRequestException({
-        message: 'Password kam az kam 10 harf ka ho, aam password (12345678, password, pakistan) ya apna mobile number na ho.',
-        field: 'password',
-      });
-    }
+    let message = '';
+    if (typeof p !== 'string' || p.length < 10) message = 'Password kam az kam 10 harf ka ho.';
+    else if (p.length > 128) message = 'Password 128 harf se chhota ho.';
+    else if (new Set(p).size < 5) message = 'Password mein kam az kam 5 alag alag harf ya hindse hon (jaise aaaa1111 nahi chalega).';
+    else if (COMMON.some((c) => p.toLowerCase().includes(c))) {
+      message = `Password mein yeh aam lafz ya hindse na hon: ${COMMON.join(', ')}.`;
+    } else if (p.replace(/\D/g, '').includes(digits)) message = 'Password mein apna mobile number na ho.';
+    if (message) throw new BadRequestException({ message, field: 'password' });
   }
 
   private audit(userId: string, action: string, ip: string | undefined, after: object) {
