@@ -5,6 +5,7 @@ import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from './orders.service';
 import { applyCommission, commissionTerms, quoteDelivery, riderShare, round2 } from './pricing';
+import { supplyLabel } from '../prescriptions/supply';
 
 const SWEEP_EVERY_MS = 20_000;
 
@@ -131,6 +132,21 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       if (o.change_status === 'pending') throw new ConflictException('Pichli tabdeeli par customer ka jawab abhi baqi hai.');
       const old = await this.db.query(
         `SELECT product_name, variant_label, quantity, unit_price FROM order_items WHERE order_id = $1 ORDER BY id`, [orderId], c);
+      // "Kitne din ki dawai": on a limited-days prescription the new bill may not give more of a medicine
+      // than the accepted bill did. A substitute under another name may use other units (goli vs patta),
+      // so it is not counted here; the customer sees and approves every changed line.
+      const days = o.prescription_request_id ? (await this.db.one<{ supply_days: number | null }>(
+        `SELECT supply_days FROM prescription_requests WHERE id = $1`, [o.prescription_request_id], c))?.supply_days : null;
+      if (days) {
+        const key = (n: string) => n.toLowerCase().replace(/\s+/g, ' ').trim();
+        const was = new Map<string, number>();
+        for (const x of old.rows) was.set(key(x.product_name), (was.get(key(x.product_name)) ?? 0) + Number(x.quantity));
+        const over = clean.filter((l) => was.has(key(l.name)) && l.quantity > was.get(key(l.name))!);
+        if (over.length) {
+          throw new BadRequestException(`Customer ne sirf ${supplyLabel(days)} mangi hai: pehle bill se zyada tadaad nahi bhej sakte `
+            + `(${over.map((l) => `${l.name}: ${was.get(key(l.name))} se zyada`).join(', ')}).`);
+        }
+      }
       const subtotal = round2(clean.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
       const total = round2(subtotal - Number(o.discount_amount) + Number(o.delivery_fee));
       const cr = await this.db.one<{ id: string }>(

@@ -9,6 +9,8 @@ export interface InboxRow {
   id: string;
   status: string;
   kind?: RxKind;
+  /** Days of medicine the customer asked for; null = full course on the prescription. */
+  supply_days?: number | null;
   ai_flags: string[] | null;
   ai_overall_confidence: string | number | null;
   expires_at: string;
@@ -41,6 +43,8 @@ export interface RxDetail {
   id: string;
   status: string;
   kind?: RxKind;
+  /** Days of medicine the customer asked for; null = full course. The bill can't give more than that. */
+  supply_days?: number | null;
   customer_items?: { name: string; quantity: number; unit?: string }[] | null;
   image_urls: string[];
   ai_extracted_data: PrescriptionExtraction | null;
@@ -104,6 +108,37 @@ export const rxName = (id: string, kind?: RxKind) =>
 /** What the customer sent, in plain words. */
 export const kindLabel = (k?: RxKind) =>
   k === 'medicine_list' ? 'Customer ne dawaiyan khud likhi' : k === 'medicine_photo' ? 'Dawai ke dabbe/pattay ki photo' : 'Doctor ka nuskha';
+
+/** "3 din ki dawai" / "1 mahine ki dawai" / "Nuskhay ke mutabiq poori dawai" (same words as the API). */
+export const supplyLabel = (days?: number | null) =>
+  !days ? 'Nuskhay ke mutabiq poori dawai'
+    : days % 30 === 0 ? (days === 30 ? '1 mahine ki dawai' : `${days / 30} mahine ki dawai`)
+    : `${days} din ki dawai`;
+
+/** Most units for the chosen days (same formula as the API): ceil(days x per day / per unit), at least 1. */
+export const maxUnits = (days: number, perDay: number, perUnit: number) =>
+  Math.max(1, Math.ceil((days * perDay) / perUnit - 1e-6));
+
+/** Doses a day from the AI's reading: "1+0+1" -> 2, "BD" -> 2, "TDS" -> 3 (times "2 tab" if written). Null if unclear. */
+export function perDayFromAi(frequency?: string | null, dose?: string | null): number | null {
+  const f = (frequency ?? '').trim().toLowerCase();
+  if (!f) return null;
+  const plus = f.match(/^(\d+(?:\.\d+)?)(?:\s*[+-]\s*(\d+(?:\.\d+)?)){1,4}$/);
+  if (plus) return f.split(/[+-]/).reduce((a, x) => a + (Number(x.trim()) || 0), 0) || null;
+  const times = /\b(qid|4\s*times)\b/.test(f) ? 4 : /\b(tds|tid|thrice|3\s*times)\b/.test(f) ? 3
+    : /\b(bd|bid|twice|2\s*times)\b/.test(f) ? 2 : /\b(od|qd|once|daily|hs|at night|1\s*time)\b/.test(f) ? 1 : null;
+  if (times == null) return null;
+  const n = Number((dose ?? '').match(/^\s*(\d+(?:\.\d+)?)/)?.[1] ?? 1);
+  return n > 0 ? times * n : times;
+}
+
+/** Doses in one unit from its name: "strip of 10" / "patta (10)" -> 10, "goli" / "tablet" -> 1. Null if unclear. */
+export function perUnitFromLabel(label?: string | null): number | null {
+  const l = (label ?? '').toLowerCase();
+  const n = l.match(/(\d+)/)?.[1];
+  if (n && Number(n) >= 1) return Number(n);
+  return /\b(goli|tablet|tab|capsule|cap|adad|piece|injection|sachet|drip)\b/.test(l) ? 1 : null;
+}
 
 export const rupees = (n: number) => 'Rs ' + Math.round(n).toLocaleString('en-PK');
 export const num = (v: unknown) => (v == null ? 0 : Number(v) || 0);

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEMO } from '@/lib/api';
 import { ordersApi, type StoreOrder } from '@/lib/orders';
-import { kindLabel, rupees, rxApi, rxName, type InboxRow } from '@/lib/rx';
+import { kindLabel, rupees, rxApi, rxName, supplyLabel, type InboxRow } from '@/lib/rx';
 import { getSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { ding, left, useNow, used } from '@/lib/timer';
@@ -88,6 +88,7 @@ export function NewWorkAlert() {
           <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
             <span className="rounded-full bg-black/5 px-2.5 py-0.5">{(top.row.distance_m / 1000).toFixed(1)} km door</span>
             <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-sky-800">{kindLabel(top.row.kind)}</span>
+            {top.row.supply_days ? <span className="rounded-full bg-warnbg px-2.5 py-0.5 font-semibold text-warn">Sirf {supplyLabel(top.row.supply_days)}</span> : null}
             <span className="rounded-full bg-black/5 px-2.5 py-0.5">{top.row.ai_reading ? 'AI parh raha hai…' : top.row.ai_line_count ? `${top.row.ai_line_count} dawaiyan` : 'Photo khud parhein'}</span>
           </div>
         ) : (
