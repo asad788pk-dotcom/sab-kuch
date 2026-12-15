@@ -1,5 +1,6 @@
 import { friendlyMessage, OFFLINE_MESSAGE, parseBody } from './friendly';
 
+import { lang } from '@/lib/lang';
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
 
@@ -45,7 +46,7 @@ function renew(used: string | undefined): Promise<boolean> {
   renewing ??= (async () => {
     try {
       const r = await fetch(BASE + '/auth/refresh', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: s.refreshToken }),
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-lang': lang() }, body: JSON.stringify({ refreshToken: s.refreshToken }),
       });
       if (!r.ok) return getSession()?.accessToken !== used;
       const t = (await r.json()) as { accessToken: string; refreshToken: string };
@@ -66,7 +67,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
   try {
     res = await fetch(BASE + path, {
       ...init,
-      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-lang': lang(), ...init.headers },
     });
   } catch {
     throw new Error(OFFLINE_MESSAGE);

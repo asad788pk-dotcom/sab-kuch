@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { rupees } from '@/lib/admin';
 import { platformApi, publicLink, type BusinessInput, type BusinessRow, type Connection, type NewKey, type TypeRow } from '@/lib/platform';
 import { btn, btnMain, Field, inputCls, Modal, Panel, Pill, Table, td } from './ui';
+import { tx } from '@/lib/lang';
 
 const MULTAN = { lat: 30.1979, lng: 71.4725 };
 
@@ -26,21 +27,21 @@ export function Businesses({ city }: { city: number }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">Karobar</h1>
-          <p className="mt-1 max-w-[75ch] text-black/60">Har qisam ke register shuda karobar. Office yahan se seedha karobar daal sakta hai: malik ko mobile number aur password mil jata hai.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">{tx('Business', 'کاروبار')}</h1>
+          <p className="mt-1 max-w-[75ch] text-black/60">{tx('Registered businesses of every type. The office can add a business directly here: the owner gets a mobile number and password login.', 'ہر قسم کے رجسٹر شدہ کاروبار۔ دفتر یہاں سے سیدھا کاروبار ڈال سکتا ہے: مالک کو موبائل نمبر اور پاس ورڈ مل جاتا ہے۔')}</p>
         </div>
-        <button className={btnMain} onClick={() => setAdding(true)}>+ Naya karobar</button>
+        <button className={btnMain} onClick={() => setAdding(true)}>{tx('+ New business', '+ نیا کاروبار')}</button>
       </div>
       <div className="flex flex-wrap gap-2">
-        <select className={`${inputCls} max-w-xs`} value={type} onChange={(e) => setType(e.target.value)} aria-label="Qisam">
-          <option value="">Sab qismein</option>
+        <select className={`${inputCls} max-w-xs`} value={type} onChange={(e) => setType(e.target.value)} aria-label={tx('Type', 'قسم')}>
+          <option value="">{tx('All types', 'سب قسمیں')}</option>
           {types.map((t) => <option key={t.id} value={t.slug}>{t.name}</option>)}
         </select>
-        <input className={`${inputCls} max-w-sm`} placeholder="Naam, malik ya mobile se dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={`${inputCls} max-w-sm`} placeholder={tx('Search by name, owner or mobile', 'نام، مالک یا موبائل سے ڈھونڈیں')} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <Panel>
-        <Table head={['Karobar', 'Qisam', 'Malik', 'Commission', 'Website', '']}>
+        <Table head={[tx('Business', 'کاروبار'), tx('Type', 'قسم'), tx('Owner', 'مالک'), tx('Commission', 'کمیشن'), tx('Website', 'ویب سائٹ'), '']}>
           {(rows ?? []).map((b) => (
             <tr key={b.id}>
               <td className={td}>
@@ -49,22 +50,22 @@ export function Businesses({ city }: { city: number }) {
               </td>
               <td className={td}>
                 <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: b.color ?? '#999' }} />{b.type_name}</span>
-                <div className="mt-1">{b.kyc_status === 'approved' ? <Pill tone="ok">Manzoor</Pill> : <Pill tone="warn">{b.kyc_status}</Pill>}</div>
+                <div className="mt-1">{b.kyc_status === 'approved' ? <Pill tone="ok">{tx('Approved', 'منظور')}</Pill> : <Pill tone="warn">{b.kyc_status}</Pill>}</div>
               </td>
               <td className={td}>{b.owner_name ?? '—'}<div className="text-sm text-black/55">{b.owner_phone}</div></td>
-              <td className={td}>{b.commission_rate != null ? `${Number(b.commission_rate)}% (khaas)` : <span className="text-black/55">qisam wala</span>}</td>
-              <td className={td}>{b.website_keys > 0 ? <Pill tone="brand">Juda hua · {b.website_orders} orders</Pill> : <span className="text-black/45">—</span>}</td>
+              <td className={td}>{b.commission_rate != null ? tx(`${Number(b.commission_rate)}% (own)`, `${Number(b.commission_rate)}% (خاص)`) : <span className="text-black/55">{tx('type default', 'قسم والا')}</span>}</td>
+              <td className={td}>{b.website_keys > 0 ? <Pill tone="brand">{tx('Connected ·', 'جڑا ہوا ·')} {b.website_orders} {tx('orders', 'آرڈرز')}</Pill> : <span className="text-black/45">—</span>}</td>
               <td className={td}>
                 <div className="flex flex-wrap gap-1.5">
-                  {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setCatsFor(b)}>Qismein</button>}
-                  <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setRateFor(b)}>Commission</button>
-                  {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setConnFor(b)}>Website jorein</button>}
+                  {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setCatsFor(b)}>{tx('Categories', 'قسمیں')}</button>}
+                  <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setRateFor(b)}>{tx('Commission', 'کمیشن')}</button>
+                  {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setConnFor(b)}>{tx('Connect website', 'ویب سائٹ جوڑیں')}</button>}
                 </div>
               </td>
             </tr>
           ))}
         </Table>
-        {rows?.length === 0 && <p className="p-3 text-black/50">Koi karobar nahi mila.</p>}
+        {rows?.length === 0 && <p className="p-3 text-black/50">{tx('No businesses found.', 'کوئی کاروبار نہیں ملا۔')}</p>}
       </Panel>
       {adding && <AddBusiness types={types.filter((t) => t.kind !== 'rx')} onClose={() => setAdding(false)} onSaved={load} />}
       {rateFor && <Commission b={rateFor} onClose={() => setRateFor(null)} onSaved={() => { setRateFor(null); void load(); }} />}
@@ -101,40 +102,40 @@ function AddBusiness({ types, onClose, onSaved }: { types: TypeRow[]; onClose: (
   }
 
   if (done) return (
-    <Modal title="Karobar ban gaya">
-      <p className="text-black/70">{v.businessName} manzoor ho kar list mein aa gaya hai. Malik vendor panel mein is mobile number se login karega: <b>{v.ownerPhone}</b></p>
+    <Modal title={tx('Business created', 'کاروبار بن گیا')}>
+      <p className="text-black/70">{v.businessName} {tx('is approved and in the list. The owner logs in to the partner panel with this mobile number:', 'منظور ہو کر لسٹ میں آ گیا ہے۔ مالک پارٹنر پینل میں اس موبائل نمبر سے لاگ ان کرے گا:')} <b>{v.ownerPhone}</b></p>
       {done.password ? (
         <div className="mt-3 rounded-xl bg-warnbg p-3">
-          <div className="text-sm font-semibold text-warn">Password (sirf abhi dikhega, malik ko bata dein):</div>
+          <div className="text-sm font-semibold text-warn">{tx('Password (shown only now, tell the owner):', 'پاس ورڈ (صرف ابھی دکھے گا، مالک کو بتا دیں):')}</div>
           <div className="mt-1 select-all font-mono text-xl font-bold">{done.password}</div>
         </div>
-      ) : <p className="mt-3 text-black/60">Is number ka pehle se password hai, wohi chalega.</p>}
-      <div className="mt-4 flex justify-end"><button className={btnMain} onClick={onClose}>Theek hai</button></div>
+      ) : <p className="mt-3 text-black/60">{tx('This number already has a password; that one stays.', 'اس نمبر کا پہلے سے پاس ورڈ ہے، وہی چلے گا۔')}</p>}
+      <div className="mt-4 flex justify-end"><button className={btnMain} onClick={onClose}>{tx('OK', 'ٹھیک ہے')}</button></div>
     </Modal>
   );
 
   return (
-    <Modal title="Naya karobar daalein" wide>
+    <Modal title={tx('Add a new business', 'نیا کاروبار ڈالیں')} wide>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Qisam">
+        <Field label={tx('Type', 'قسم')}>
           <select className={inputCls} value={v.typeId} onChange={(e) => setV((o) => ({ ...o, typeId: Number(e.target.value), categoryIds: [] }))}>
             {types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </Field>
-        <Field label="Karobar ka naam"><input className={inputCls} value={v.businessName} onChange={(e) => set('businessName', e.target.value)} /></Field>
-        <Field label="Malik ka naam"><input className={inputCls} value={v.ownerName} onChange={(e) => set('ownerName', e.target.value)} /></Field>
-        <Field label="Malik ka mobile" hint="Isi number se login hoga"><input className={inputCls} inputMode="tel" placeholder="03xx xxxxxxx" value={v.ownerPhone} onChange={(e) => set('ownerPhone', e.target.value)} /></Field>
-        <Field label="Malik ka CNIC"><input className={inputCls} placeholder="36302-1234567-1" value={v.ownerCnic} onChange={(e) => set('ownerCnic', e.target.value)} /></Field>
-        <Field label="Dukaan ka number (agar alag ho)"><input className={inputCls} inputMode="tel" value={v.businessPhone} onChange={(e) => set('businessPhone', e.target.value)} /></Field>
-        <Field label="Pata" className="sm:col-span-2"><input className={inputCls} value={v.address} onChange={(e) => set('address', e.target.value)} /></Field>
-        <Field label="Jagah (lat, lng)" hint="Google Maps se jagah ka link ya '30.19, 71.47' paste karein" className="sm:col-span-2">
+        <Field label={tx('Business name', 'کاروبار کا نام')}><input className={inputCls} value={v.businessName} onChange={(e) => set('businessName', e.target.value)} /></Field>
+        <Field label={tx('Owner\'s name', 'مالک کا نام')}><input className={inputCls} value={v.ownerName} onChange={(e) => set('ownerName', e.target.value)} /></Field>
+        <Field label={tx('Owner\'s mobile', 'مالک کا موبائل')} hint={tx('Login uses this number', 'اسی نمبر سے لاگ ان ہو گا')}><input className={inputCls} inputMode="tel" placeholder="03xx xxxxxxx" value={v.ownerPhone} onChange={(e) => set('ownerPhone', e.target.value)} /></Field>
+        <Field label={tx('Owner\'s CNIC', 'مالک کا شناختی کارڈ')}><input className={inputCls} placeholder="36302-1234567-1" value={v.ownerCnic} onChange={(e) => set('ownerCnic', e.target.value)} /></Field>
+        <Field label={tx('Shop number (if different)', 'دکان کا نمبر (اگر الگ ہو)')}><input className={inputCls} inputMode="tel" value={v.businessPhone} onChange={(e) => set('businessPhone', e.target.value)} /></Field>
+        <Field label={tx('Address', 'پتہ')} className="sm:col-span-2"><input className={inputCls} value={v.address} onChange={(e) => set('address', e.target.value)} /></Field>
+        <Field label={tx('Location (lat, lng)', 'جگہ (lat, lng)')} hint={tx('Paste a Google Maps link or \'30.19, 71.47\'', 'گوگل میپس سے جگہ کا لنک یا \'30.19, 71.47\' پیسٹ کریں')} className="sm:col-span-2">
           <span className="flex gap-2">
-            <input className={inputCls} placeholder="Link ya lat, lng" onChange={(e) => pastePlace(e.target.value)} />
+            <input className={inputCls} placeholder={tx('Link or lat, lng', 'لنک یا lat, lng')} onChange={(e) => pastePlace(e.target.value)} />
             <span className="whitespace-nowrap self-center text-sm text-black/60">{v.lat.toFixed(5)}, {v.lng.toFixed(5)}</span>
           </span>
         </Field>
         {t && t.categories.length > 0 && (
-          <Field label="Kya kya karta hai / bechta hai" className="sm:col-span-2">
+          <Field label={tx('What it does / sells', 'کیا کیا کرتا ہے / بیچتا ہے')} className="sm:col-span-2">
             <span className="flex flex-wrap gap-2">
               {t.categories.filter((c) => c.is_active).map((c) => {
                 const on = v.categoryIds.includes(c.id);
@@ -144,19 +145,19 @@ function AddBusiness({ types, onClose, onSaved }: { types: TypeRow[]; onClose: (
             </span>
           </Field>
         )}
-        {t?.kind === 'service' && <Field label="Apni visit fee (Rs)" hint={`Khali = qisam wali Rs ${Number(t.visit_fee)}`}><input className={inputCls} inputMode="numeric" value={v.visitFee} onChange={(e) => set('visitFee', e.target.value === '' ? '' : Number(e.target.value))} /></Field>}
-        <Field label="Kitni door tak kaam (meter)"><input className={inputCls} inputMode="numeric" value={v.serviceRadiusM} onChange={(e) => set('serviceRadiusM', Number(e.target.value))} /></Field>
-        <Field label="Apni website (agar ho)"><input className={inputCls} placeholder="https://" value={v.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} /></Field>
-        <Field label="Registration / NTN (agar ho)"><input className={inputCls} value={v.regNo} onChange={(e) => set('regNo', e.target.value)} /></Field>
-        <Field label="Thori tafseel" className="sm:col-span-2"><textarea className="min-h-16 w-full rounded-xl border border-line p-3" value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
+        {t?.kind === 'service' && <Field label={tx('Own visit fee (Rs)', 'اپنی وزٹ فیس (روپے)')} hint={tx(`Empty = type default Rs ${Number(t.visit_fee)}`, `خالی = قسم والی Rs ${Number(t.visit_fee)}`)}><input className={inputCls} inputMode="numeric" value={v.visitFee} onChange={(e) => set('visitFee', e.target.value === '' ? '' : Number(e.target.value))} /></Field>}
+        <Field label={tx('Works up to (metres)', 'کتنی دور تک کام (میٹر)')}><input className={inputCls} inputMode="numeric" value={v.serviceRadiusM} onChange={(e) => set('serviceRadiusM', Number(e.target.value))} /></Field>
+        <Field label={tx('Own website (if any)', 'اپنی ویب سائٹ (اگر ہو)')}><input className={inputCls} placeholder="https://" value={v.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} /></Field>
+        <Field label={tx('Registration / NTN (if any)', 'رجسٹریشن / NTN (اگر ہو)')}><input className={inputCls} value={v.regNo} onChange={(e) => set('regNo', e.target.value)} /></Field>
+        <Field label={tx('Short description', 'تھوڑی تفصیل')} className="sm:col-span-2"><textarea className="min-h-16 w-full rounded-xl border border-line p-3" value={v.description} onChange={(e) => set('description', e.target.value)} /></Field>
       </div>
       {t?.kind === 'shop' && (
-        <label className="mt-3 flex items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={v.hasOwnRiders} onChange={(e) => set('hasOwnRiders', e.target.checked)} /> Apne delivery wale hain</label>
+        <label className="mt-3 flex items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={v.hasOwnRiders} onChange={(e) => set('hasOwnRiders', e.target.checked)} /> {tx('Has own delivery staff', 'اپنے ڈیلیوری والے ہیں')}</label>
       )}
       {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button className={btn} onClick={onClose}>Wapas</button>
-        <button className={btnMain} disabled={saving || !v.typeId} onClick={save}>{saving ? 'Ban raha hai…' : 'Karobar banayein'}</button>
+        <button className={btn} onClick={onClose}>{tx('Back', 'واپس')}</button>
+        <button className={btnMain} disabled={saving || !v.typeId} onClick={save}>{saving ? tx('Creating…', 'بن رہا ہے…') : tx('Create business', 'کاروبار بنائیں')}</button>
       </div>
     </Modal>
   );
@@ -167,18 +168,18 @@ function Commission({ b, onClose, onSaved }: { b: BusinessRow; onClose: () => vo
   const [err, setErr] = useState<string | null>(null);
   async function save(useType: boolean) {
     const n = Number(text.trim());
-    if (!useType && !(text.trim() !== '' && n >= 0 && n <= 50)) { setErr('0 se 50 ke darmiyan likhein'); return; }
+    if (!useType && !(text.trim() !== '' && n >= 0 && n <= 50)) { setErr(tx('Enter between 0 and 50', '0 سے 50 کے درمیان لکھیں')); return; }
     try { await platformApi.businessCommission(b.id, useType ? null : Math.round(n * 100) / 100); onSaved(); } catch (e) { setErr((e as Error).message); }
   }
   return (
-    <Modal title={`${b.store_name}: khaas commission`}>
-      <p className="text-black/65">Sirf is karobar ke naye orders/bookings par. Khali chhorein to {b.type_name} ka commission lagega.</p>
-      <Field label="Commission %" className="mt-3"><input className={inputCls} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+    <Modal title={tx(`${b.store_name}: own commission`, `${b.store_name}: خاص کمیشن`)}>
+      <p className="text-black/65">{tx('Only for this business\'s new orders/bookings. Leave empty to use the', 'صرف اس کاروبار کے نئے آرڈرز/بکنگز پر۔ خالی چھوڑیں تو')} {b.type_name} {tx('commission.', 'کا کمیشن لگے گا۔')}</p>
+      <Field label={tx('Commission %', 'کمیشن %')} className="mt-3"><input className={inputCls} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></Field>
       {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <button className={btn} onClick={onClose}>Wapas</button>
-        <button className={btn} onClick={() => save(true)}>Qisam wala lagayein</button>
-        <button className={btnMain} onClick={() => save(false)}>Mehfooz karein</button>
+        <button className={btn} onClick={onClose}>{tx('Back', 'واپس')}</button>
+        <button className={btn} onClick={() => save(true)}>{tx('Use type default', 'قسم والا لگائیں')}</button>
+        <button className={btnMain} onClick={() => save(false)}>{tx('Save', 'محفوظ کریں')}</button>
       </div>
     </Modal>
   );
@@ -188,7 +189,7 @@ function BusinessCats({ b, type, onClose, onSaved }: { b: BusinessRow; type?: Ty
   const [ids, setIds] = useState<number[]>(b.category_ids ?? []);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <Modal title={`${b.store_name}: kya kya karta hai`}>
+    <Modal title={tx(`${b.store_name}: what it does`, `${b.store_name}: کیا کیا کرتا ہے`)}>
       <div className="flex flex-wrap gap-2">
         {(type?.categories ?? []).filter((c) => c.is_active).map((c) => {
           const on = ids.includes(c.id);
@@ -196,11 +197,11 @@ function BusinessCats({ b, type, onClose, onSaved }: { b: BusinessRow; type?: Ty
             className={`rounded-full border px-3 py-1 ${on ? 'border-plum bg-plum text-white' : 'border-line'}`}>{c.name}</button>;
         })}
       </div>
-      <p className="mt-2 text-sm text-black/50">Service ki booking sirf unhi karobar ko jati hai jin ke paas woh qisam ho.</p>
+      <p className="mt-2 text-sm text-black/50">{tx('A service booking goes only to businesses that have that category.', 'سروس کی بکنگ صرف انہی کاروبار کو جاتی ہے جن کے پاس وہ قسم ہو۔')}</p>
       {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <div className="mt-4 flex justify-end gap-2">
-        <button className={btn} onClick={onClose}>Wapas</button>
-        <button className={btnMain} onClick={async () => { try { await platformApi.editBusiness(b.id, { categoryIds: ids }); onSaved(); } catch (e) { setErr((e as Error).message); } }}>Mehfooz karein</button>
+        <button className={btn} onClick={onClose}>{tx('Back', 'واپس')}</button>
+        <button className={btnMain} onClick={async () => { try { await platformApi.editBusiness(b.id, { categoryIds: ids }); onSaved(); } catch (e) { setErr((e as Error).message); } }}>{tx('Save', 'محفوظ کریں')}</button>
       </div>
     </Modal>
   );
@@ -229,65 +230,64 @@ export function WebsiteConnection({ b, onClose, load = platformApi.connection, c
   async function act(f: () => Promise<unknown>) { setErr(null); try { await f(); await reload(); } catch (e) { setErr((e as Error).message); } }
 
   return (
-    <Modal title={`${b.store_name}: website se jorein`} wide>
-      {!c && !err && <p className="text-black/50">Load ho raha hai…</p>}
+    <Modal title={tx(`${b.store_name}: connect a website`, `${b.store_name}: ویب سائٹ سے جوڑیں`)} wide>
+      {!c && !err && <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p>}
       {c && (
         <div className="space-y-5">
           <section>
-            <h3 className="font-bold">1. Aasaan tareeqa: order ka page</h3>
-            <p className="text-[15px] text-black/60">Yeh link karobar apni website, Facebook ya WhatsApp par laga de. Customer wahan se order/booking kare to seedha yahan aata hai.</p>
-            <div className="mt-2 flex gap-2"><input readOnly className={inputCls} value={pageLink} /><button className={btn} onClick={() => copy(pageLink, 'link')}>{copied === 'link' ? 'Copy ho gaya' : 'Copy'}</button></div>
-            <p className="mt-2 text-sm text-black/55">Website ke andar dikhana ho to yeh code:</p>
-            <div className="mt-1 flex gap-2"><input readOnly className={`${inputCls} font-mono text-sm`} value={embed} /><button className={btn} onClick={() => copy(embed, 'embed')}>{copied === 'embed' ? 'Copy ho gaya' : 'Copy'}</button></div>
+            <h3 className="font-bold">{tx('1. Easy way: an order page', '1۔ آسان طریقہ: آرڈر کا صفحہ')}</h3>
+            <p className="text-[15px] text-black/60">{tx('The business puts this link on its website, Facebook or WhatsApp. Orders/bookings made there come straight here.', 'یہ لنک کاروبار اپنی ویب سائٹ، فیس بک یا واٹس ایپ پر لگا دے۔ کسٹمر وہاں سے آرڈر/بکنگ کرے تو سیدھا یہاں آتا ہے۔')}</p>
+            <div className="mt-2 flex gap-2"><input readOnly className={inputCls} value={pageLink} /><button className={btn} onClick={() => copy(pageLink, 'link')}>{copied === 'link' ? tx('Copied', 'کاپی ہو گیا') : tx('Copy', 'کاپی')}</button></div>
+            <p className="mt-2 text-sm text-black/55">{tx('To show it inside a website, use this code:', 'ویب سائٹ کے اندر دکھانا ہو تو یہ کوڈ:')}</p>
+            <div className="mt-1 flex gap-2"><input readOnly className={`${inputCls} font-mono text-sm`} value={embed} /><button className={btn} onClick={() => copy(embed, 'embed')}>{copied === 'embed' ? tx('Copied', 'کاپی ہو گیا') : tx('Copy', 'کاپی')}</button></div>
           </section>
 
           <section>
-            <h3 className="font-bold">2. Developer wala tareeqa: API key</h3>
+            <h3 className="font-bold">{tx('2. Developer way: API key', '2۔ ڈیویلپر والا طریقہ: API کی')}</h3>
             <p className="text-[15px] text-black/60">
-              Website ka developer apne checkout se order <span className="font-mono">{apiBase}/orders</span> par bhej de (header <span className="font-mono">x-api-key</span>).
-              Order ka status badlay to hum unke webhook link par signed khabar bhejte hain. Poori tafseel guide mein hai.
+              {tx('The website developer sends orders from their checkout to', 'ویب سائٹ کا ڈیویلپر اپنے چیک آؤٹ سے آرڈر')} <span className="font-mono">{apiBase}/orders</span> {tx('(header', 'پر بھیج دے (ہیڈر')} <span className="font-mono">x-api-key</span>{tx('). When an order\'s status changes we send a signed message to their webhook link. Full details are in the guide.', ')۔ آرڈر کا اسٹیٹس بدلے تو ہم ان کے ویب ہک لنک پر دستخط شدہ خبر بھیجتے ہیں۔ پوری تفصیل گائیڈ میں ہے۔')}
             </p>
             <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
               {c.keys.map((k) => (
                 <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
                     <span className="font-semibold">{k.label}</span> <span className="font-mono text-sm text-black/55">{k.key_prefix}…</span>
-                    <div className="truncate text-sm text-black/55">{k.webhook_url ? `Webhook: ${k.webhook_url}` : 'Webhook nahi'} · {k.last_used_at ? `aakhri istemal ${new Date(k.last_used_at).toLocaleString('en-PK')}` : 'abhi istemal nahi hui'}</div>
+                    <div className="truncate text-sm text-black/55">{k.webhook_url ? tx(`Webhook: ${k.webhook_url}`, `ویب ہک: ${k.webhook_url}`) : tx('No webhook', 'ویب ہک نہیں')} · {k.last_used_at ? tx(`last used ${new Date(k.last_used_at).toLocaleString('en-PK')}`, `آخری استعمال ${new Date(k.last_used_at).toLocaleString('en-PK')}`) : tx('not used yet', 'ابھی استعمال نہیں ہوئی')}</div>
                   </div>
-                  {k.revoked_at ? <Pill>Band</Pill> : (
+                  {k.revoked_at ? <Pill>{tx('Closed', 'بند')}</Pill> : (
                     <span className="flex gap-1.5">
-                      <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => { const u = window.prompt('Webhook link (https://…), khali = hata dein', k.webhook_url ?? ''); if (u !== null) void act(() => edit(b.id, k.id, u.trim() || null)); }}>Webhook</button>
-                      <button className="rounded-lg border border-red-200 px-2 py-1 text-sm font-semibold text-red-700" onClick={() => { if (window.confirm('Yeh key band karein? Website ke orders is key se ruk jayenge.')) void act(() => revoke(b.id, k.id)); }}>Band karein</button>
+                      <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => { const u = window.prompt(tx('Webhook link (https://…), empty = remove', 'ویب ہک لنک (https://…)، خالی = ہٹا دیں'), k.webhook_url ?? ''); if (u !== null) void act(() => edit(b.id, k.id, u.trim() || null)); }}>{tx('Webhook', 'ویب ہک')}</button>
+                      <button className="rounded-lg border border-red-200 px-2 py-1 text-sm font-semibold text-red-700" onClick={() => { if (window.confirm(tx('Turn off this key? Website orders using it will stop.', 'یہ کی بند کریں؟ ویب سائٹ کے آرڈرز اس کی سے رک جائیں گے۔'))) void act(() => revoke(b.id, k.id)); }}>{tx('Close', 'بند کریں')}</button>
                     </span>
                   )}
                 </li>
               ))}
-              {c.keys.length === 0 && <li className="p-3 text-black/50">Abhi koi key nahi.</li>}
+              {c.keys.length === 0 && <li className="p-3 text-black/50">{tx('No keys yet.', 'ابھی کوئی کی نہیں۔')}</li>}
             </ul>
             {fresh ? (
               <div className="mt-3 rounded-xl bg-warnbg p-3">
-                <div className="text-sm font-semibold text-warn">Nayi key aur webhook secret sirf abhi dikhenge. Developer ko mehfooz tareeqe se dein, chat ya group mein na daalein.</div>
-                <div className="mt-2 text-sm">API key</div><div className="select-all break-all font-mono font-bold">{fresh.apiKey}</div>
-                <div className="mt-2 text-sm">Webhook secret</div><div className="select-all break-all font-mono">{fresh.webhookSecret}</div>
-                <button className={`${btn} mt-3`} onClick={() => setFresh(null)}>Maine save kar li</button>
+                <div className="text-sm font-semibold text-warn">{tx('The new key and webhook secret are shown only now. Give them to the developer safely; don\'t post them in a chat or group.', 'نئی کی اور ویب ہک سیکرٹ صرف ابھی دکھیں گے۔ ڈیویلپر کو محفوظ طریقے سے دیں، چیٹ یا گروپ میں نہ ڈالیں۔')}</div>
+                <div className="mt-2 text-sm">{tx('API key', 'API کی')}</div><div className="select-all break-all font-mono font-bold">{fresh.apiKey}</div>
+                <div className="mt-2 text-sm">{tx('Webhook secret', 'ویب ہک سیکرٹ')}</div><div className="select-all break-all font-mono">{fresh.webhookSecret}</div>
+                <button className={`${btn} mt-3`} onClick={() => setFresh(null)}>{tx('I\'ve saved it', 'میں نے محفوظ کر لی')}</button>
               </div>
             ) : (
               <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                <input className={inputCls} placeholder="Naam, jaise website" value={label} onChange={(e) => setLabel(e.target.value)} />
-                <input className={inputCls} placeholder="Webhook link (optional) https://…" value={hook} onChange={(e) => setHook(e.target.value)} />
-                <button className={btnMain} onClick={() => act(async () => { setFresh(await create(b.id, { label: label || undefined, webhookUrl: hook || undefined })); setLabel(''); setHook(''); })}>Nayi key</button>
+                <input className={inputCls} placeholder={tx('Name, e.g. website', 'نام، جیسے ویب سائٹ')} value={label} onChange={(e) => setLabel(e.target.value)} />
+                <input className={inputCls} placeholder={tx('Webhook link (optional) https://…', 'ویب ہک لنک (اختیاری) https://…')} value={hook} onChange={(e) => setHook(e.target.value)} />
+                <button className={btnMain} onClick={() => act(async () => { setFresh(await create(b.id, { label: label || undefined, webhookUrl: hook || undefined })); setLabel(''); setHook(''); })}>{tx('New key', 'نئی کی')}</button>
               </div>
             )}
           </section>
 
           {c.recentOrders.length > 0 && (
             <section>
-              <h3 className="font-bold">Website se aaye orders</h3>
+              <h3 className="font-bold">{tx('Orders from the website', 'ویب سائٹ سے آئے آرڈرز')}</h3>
               <ul className="mt-2 text-[15px]">
                 {c.recentOrders.map((o) => (
                   <li key={o.id} className="flex flex-wrap justify-between gap-2 border-b border-line py-1.5">
                     <span>{o.order_number} {o.external_ref && <span className="text-black/50">({o.external_ref})</span>}</span>
-                    <span>{rupees(o.total_amount)} · {o.status}{o.webhook_status && <span className="text-black/50"> · webhook {o.webhook_status}</span>}</span>
+                    <span>{rupees(o.total_amount)} · {o.status}{o.webhook_status && <span className="text-black/50"> {tx('· webhook', '· ویب ہک')} {o.webhook_status}</span>}</span>
                   </li>
                 ))}
               </ul>
@@ -296,7 +296,7 @@ export function WebsiteConnection({ b, onClose, load = platformApi.connection, c
         </div>
       )}
       {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
-      <div className="mt-5 flex justify-end"><button className={btn} onClick={onClose}>Band karein</button></div>
+      <div className="mt-5 flex justify-end"><button className={btn} onClick={onClose}>{tx('Close', 'بند کریں')}</button></div>
     </Modal>
   );
 }

@@ -22,32 +22,34 @@ import { Commission } from './Commission';
 import { Ledgers } from './Ledgers';
 import { Tickets } from './Tickets';
 import { Sheets } from './Sheets';
+import { tx } from '@/lib/lang';
 
+import { LangSwitch } from '@/components/Lang';
 export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account' | 'commission' | 'ledgers' | 'tickets' | 'sheets';
 /** Each tab shows only for roles allowed to use it (the API checks every call again). 'a|b' = either permission. */
 const allowed = (perm: string) => perm.split('|').some((p) => hasPerm(p));
 const TABS: { id: Tab; label: string; perm: string }[] = [
-  { id: 'dashboard', label: 'Aaj ka haal', perm: 'dashboard.view' },
-  { id: 'registry', label: 'Registration', perm: 'people.view' },
-  { id: 'applications', label: 'Nayi darkhwastein', perm: 'people.view' },
-  { id: 'customers', label: 'Customers', perm: 'people.view' },
-  { id: 'prescriptions', label: 'Nuskhay', perm: 'rx.view' },
-  { id: 'orders', label: 'Orders', perm: 'orders.view' },
-  { id: 'verticals', label: 'Karobar ki qismein', perm: 'settings.manage' },
-  { id: 'businesses', label: 'Karobar', perm: 'people.view' },
-  { id: 'bookings', label: 'Service bookings', perm: 'orders.view' },
-  { id: 'stores', label: 'Stores', perm: 'people.view' },
-  { id: 'riders', label: 'Riders', perm: 'people.view' },
-  { id: 'tickets', label: 'Shikayatein', perm: 'tickets.view' },
-  { id: 'ledgers', label: 'Hisaab (ledger)', perm: 'ledger.view' },
-  { id: 'commission', label: 'Commission', perm: 'finance.view' },
-  { id: 'payouts', label: 'Payouts', perm: 'finance.view' },
-  { id: 'sheets', label: 'Sheets aur darwazay', perm: 'export.run|integrations.manage' },
-  { id: 'zones', label: 'Zones', perm: 'zones.manage' },
-  { id: 'audit', label: 'Audit log', perm: 'audit.view' },
-  { id: 'feedback', label: 'Tester ki shikayatein', perm: 'audit.view' },
-  { id: 'staff', label: 'Staff', perm: 'staff.manage' },
-  { id: 'account', label: 'Mera account', perm: 'dashboard.view' },
+  { id: 'dashboard', label: tx('Today', 'آج کا حال'), perm: 'dashboard.view' },
+  { id: 'registry', label: tx('Registration', 'رجسٹریشن'), perm: 'people.view' },
+  { id: 'applications', label: tx('New applications', 'نئی درخواستیں'), perm: 'people.view' },
+  { id: 'customers', label: tx('Customers', 'کسٹمرز'), perm: 'people.view' },
+  { id: 'prescriptions', label: tx('Prescriptions', 'نسخے'), perm: 'rx.view' },
+  { id: 'orders', label: tx('Orders', 'آرڈرز'), perm: 'orders.view' },
+  { id: 'verticals', label: tx('Business types', 'کاروبار کی قسمیں'), perm: 'settings.manage' },
+  { id: 'businesses', label: tx('Businesses', 'کاروبار'), perm: 'people.view' },
+  { id: 'bookings', label: tx('Service bookings', 'سروس بکنگز'), perm: 'orders.view' },
+  { id: 'stores', label: tx('Stores', 'اسٹورز'), perm: 'people.view' },
+  { id: 'riders', label: tx('Riders', 'رائیڈرز'), perm: 'people.view' },
+  { id: 'tickets', label: tx('Complaints', 'شکایات'), perm: 'tickets.view' },
+  { id: 'ledgers', label: tx('Ledgers', 'حساب (لیجر)'), perm: 'ledger.view' },
+  { id: 'commission', label: tx('Commission', 'کمیشن'), perm: 'finance.view' },
+  { id: 'payouts', label: tx('Payouts', 'ادائیگیاں'), perm: 'finance.view' },
+  { id: 'sheets', label: tx('Sheets and links', 'شیٹس اور رابطے'), perm: 'export.run|integrations.manage' },
+  { id: 'zones', label: tx('Zones', 'زونز'), perm: 'zones.manage' },
+  { id: 'audit', label: tx('Audit log', 'آڈٹ لاگ'), perm: 'audit.view' },
+  { id: 'feedback', label: tx('Tester reports', 'ٹیسٹر کی شکایات'), perm: 'audit.view' },
+  { id: 'staff', label: tx('Staff', 'اسٹاف'), perm: 'staff.manage' },
+  { id: 'account', label: tx('My account', 'میرا اکاؤنٹ'), perm: 'dashboard.view' },
 ];
 
 async function logout(refreshToken?: string) {
@@ -83,21 +85,21 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
     <div className="min-h-screen md:grid md:grid-cols-[230px_minmax(0,1fr)]">
       <aside className="bg-plum text-white md:min-h-screen">
         <div className="px-5 py-4 md:py-6">
-          <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
-          <div className="text-sm text-white/70">{ROLE_LABEL[s.role ?? ''] ?? 'Staff'} · Multan</div>
+          <div className="flex items-center justify-between gap-2"><div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div><LangSwitch className="text-white" /></div>
+          <div className="text-sm text-white/70">{ROLE_LABEL[s.role ?? ''] ?? tx('Staff', 'اسٹاف')} {tx('· Multan', '· ملتان')}</div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
           {TABS.filter((t) => allowed(t.perm)).map((t) => (
             <button key={t.id} onClick={() => go(t.id)}
-              className={`shrink-0 rounded-xl px-3 py-2.5 text-left text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
+              className={`shrink-0 rounded-xl px-3 py-2.5 text-start text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
               {t.label}
               {t.id === 'applications' && pending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{pending}</span>}
             </button>
           ))}
         </nav>
         <div className="hidden px-5 text-sm text-white/70 md:block">
-          {DEMO ? 'Demo mode · sample data' : (
-            <button className="underline" onClick={() => { void logout(s.refreshToken); }}>Logout {s.name ?? s.phone}</button>
+          {DEMO ? tx('Demo mode · sample data', 'ڈیمو موڈ · نمونہ ڈیٹا') : (
+            <button className="underline" onClick={() => { void logout(s.refreshToken); }}>{tx('Log out', 'لاگ آؤٹ')} {s.name ?? s.phone}</button>
           )}
         </div>
       </aside>

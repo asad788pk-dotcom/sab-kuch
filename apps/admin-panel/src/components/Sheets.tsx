@@ -4,16 +4,17 @@ import { hasPerm } from '@/lib/api';
 import { adminApi, rupees, type PersonRow } from '@/lib/admin';
 import { daysAgo, downloadSheet, office, pkTime, today, type Row } from '@/lib/office';
 import { btn, Panel, Pill, Table, td, Toggle } from './ui';
+import { tx } from '@/lib/lang';
 
 const SHEETS: [string, string, string][] = [
-  ['riders', 'Sab riders', 'Naam, gaari, deliveries, kamai, cash'],
-  ['businesses', 'Sab karobar / pharmacies', 'Qisam, license, orders, commission, balance'],
-  ['customers', 'Sab customers', 'Naam, orders, kharcha'],
-  ['staff', 'Sab staff', 'Role, aakhri login'],
-  ['orders', 'Sab orders', 'Har order: karobar, rider, bill, commission'],
-  ['bookings', 'Service bookings', 'Har kaam: provider, bill, commission'],
-  ['tickets', 'Shikayatein', 'Har shikayat: halat, kis ke paas, kab hal hui'],
-  ['commission', 'Commission ki aamdani', 'Har karobar ka commission'],
+  ['riders', tx('All riders', 'سب رائیڈرز'), tx('Name, vehicle, deliveries, earnings, cash', 'نام، گاڑی، ڈیلیوریز، کمائی، کیش')],
+  ['businesses', tx('All businesses / pharmacies', 'سب کاروبار / فارمیسیاں'), tx('Type, license, orders, commission, balance', 'قسم، لائسنس، آرڈرز، کمیشن، بیلنس')],
+  ['customers', tx('All customers', 'سب کسٹمرز'), tx('Name, orders, spending', 'نام، آرڈرز، خرچہ')],
+  ['staff', tx('All staff', 'سب اسٹاف'), tx('Role, last login', 'رول، آخری لاگ ان')],
+  ['orders', tx('All orders', 'سب آرڈرز'), tx('Each order: business, rider, bill, commission', 'ہر آرڈر: کاروبار، رائیڈر، بل، کمیشن')],
+  ['bookings', tx('Service bookings', 'سروس بکنگز'), tx('Each job: provider, bill, commission', 'ہر کام: فراہم کنندہ، بل، کمیشن')],
+  ['tickets', tx('Complaints', 'شکایات'), tx('Each complaint: status, assigned to, when resolved', 'ہر شکایت: حالت، کس کے پاس، کب حل ہوئی')],
+  ['commission', tx('Commission income', 'کمیشن کی آمدنی'), tx('Commission per business', 'ہر کاروبار کا کمیشن')],
 ];
 
 /** One click: a sheet for everyone of a kind, or one person's whole file. */
@@ -27,13 +28,13 @@ export function Sheets() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-3xl font-extrabold tracking-tight">Sheets (Excel)</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{tx('Sheets (Excel)', 'شیٹس (ایکسل)')}</h1>
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       {hasPerm('export.run') && (
-        <Panel title="Aik click mein sheet"
+        <Panel title={tx('One-click sheets', 'ایک کلک میں شیٹ')}
           right={<span className="flex flex-wrap items-center gap-2">
-            <input type="date" className="h-10 rounded-lg border border-line px-2" value={p.from} onChange={(e) => setP({ ...p, from: e.target.value })} aria-label="Kab se" />
-            <input type="date" className="h-10 rounded-lg border border-line px-2" value={p.to} onChange={(e) => setP({ ...p, to: e.target.value })} aria-label="Kab tak" />
+            <input type="date" className="h-10 rounded-lg border border-line px-2" value={p.from} onChange={(e) => setP({ ...p, from: e.target.value })} aria-label={tx('From', 'کب سے')} />
+            <input type="date" className="h-10 rounded-lg border border-line px-2" value={p.to} onChange={(e) => setP({ ...p, to: e.target.value })} aria-label={tx('To', 'کب تک')} />
           </span>}>
           <div className="grid gap-2 md:grid-cols-2">
             {SHEETS.map(([k, label, hint]) => (
@@ -42,24 +43,24 @@ export function Sheets() {
               </button>
             ))}
           </div>
-          <p className="mt-2 text-sm text-black/50">Har sheet nikalna audit log mein likha jata hai. Call center ki sheet mein phone number chhupe hote hain.</p>
+          <p className="mt-2 text-sm text-black/50">{tx('Every sheet download is written to the audit log. Phone numbers are hidden in call center sheets.', 'ہر شیٹ نکالنا آڈٹ لاگ میں لکھا جاتا ہے۔ کال سینٹر کی شیٹ میں فون نمبر چھپے ہوتے ہیں۔')}</p>
         </Panel>
       )}
 
-      <Panel title="Kisi aik shakhs ki poori file">
+      <Panel title={tx('One person\'s full file', 'کسی ایک شخص کی پوری فائل')}>
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); adminApi.people(q || undefined).then(setPeople).catch((x) => setErr((x as Error).message)); }}>
-          <input className="h-11 min-w-[240px] rounded-xl border border-line px-3" placeholder="Naam ya mobile" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Naam ya mobile" />
-          <button className={btn}>Talash</button>
+          <input className="h-11 min-w-[240px] rounded-xl border border-line px-3" placeholder={tx('Name or mobile', 'نام یا موبائل')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('Name or mobile', 'نام یا موبائل')} />
+          <button className={btn}>{tx('Search', 'تلاش')}</button>
         </form>
         {people && (
           <div className="mt-3">
-            <Table head={['Naam', 'Mobile', 'Qisam', '']}>
+            <Table head={[tx('Name', 'نام'), tx('Mobile', 'موبائل'), tx('Type', 'قسم'), '']}>
               {people.slice(0, 30).map((x) => (
                 <tr key={x.id}>
                   <td className={td}>{x.full_name ?? '—'}</td><td className={td}>{x.phone}</td><td className={td}>{x.role}</td>
                   <td className={`${td} whitespace-nowrap text-sm`}>
-                    <button className="underline" onClick={() => office.personFile(x.id).then(setFile).catch((e) => setErr((e as Error).message))}>File dekhein</button>
-                    {hasPerm('export.run') && <> · <button className="underline" onClick={() => dl(office.personFilePath(x.id), 'person')}>Sheet</button></>}
+                    <button className="underline" onClick={() => office.personFile(x.id).then(setFile).catch((e) => setErr((e as Error).message))}>{tx('View file', 'فائل دیکھیں')}</button>
+                    {hasPerm('export.run') && <> · <button className="underline" onClick={() => dl(office.personFilePath(x.id), 'person')}>{tx('Sheet', 'شیٹ')}</button></>}
                   </td>
                 </tr>
               ))}
@@ -86,20 +87,20 @@ function PersonFile({ f }: { f: Row }) {
   return (
     <div className="mt-4 rounded-xl border border-line p-4">
       <h2 className="text-xl font-bold">{f.person.full_name ?? '—'} <Pill>{f.person.role}</Pill></h2>
-      <p className="text-sm text-black/60">{f.person.phone} · {f.person.city ?? ''} · bana {pkTime(f.person.created_at)} · aakhri login {pkTime(f.person.last_login_at)}</p>
-      {list('Orders', f.orders, [['order_number', 'Order'], ['status', 'Halat'], ['business', 'Karobar'], ['total', 'Bill'], ['created_at', 'Kab']])}
-      {list('Bookings', f.bookings, [['booking_number', 'Booking'], ['status', 'Halat'], ['provider', 'Provider'], ['amount', 'Bill'], ['created_at', 'Kab']])}
-      {list('Deliveries', f.deliveries, [['order_number', 'Order'], ['pickup_from', 'Kahan se'], ['picked_up_at', 'Uthaya'], ['delivered_at', 'Pohnchaya'], ['earning', 'Kamai'], ['cash', 'Cash']])}
-      {list('Karobar', f.businesses, [['store_name', 'Naam'], ['business_type', 'Qisam'], ['delivered_orders', 'Orders'], ['commission_total', 'Commission'], ['balance_now', 'Balance']])}
-      {list('Shikayatein', f.complaints, [['ticket_number', 'Number'], ['status', 'Halat'], ['subject', 'Baat'], ['created_at', 'Kab']])}
+      <p className="text-sm text-black/60">{f.person.phone} · {f.person.city ?? ''} {tx('· created', '· بنا')} {pkTime(f.person.created_at)} {tx('· last login', '· آخری لاگ ان')} {pkTime(f.person.last_login_at)}</p>
+      {list(tx('Orders', 'آرڈرز'), f.orders, [['order_number', tx('Order', 'آرڈر')], ['status', tx('Status', 'حالت')], ['business', tx('Business', 'کاروبار')], ['total', tx('Bill', 'بل')], ['created_at', tx('When', 'کب')]])}
+      {list(tx('Bookings', 'بکنگز'), f.bookings, [['booking_number', tx('Booking', 'بکنگ')], ['status', tx('Status', 'حالت')], ['provider', tx('Provider', 'فراہم کنندہ')], ['amount', tx('Bill', 'بل')], ['created_at', tx('When', 'کب')]])}
+      {list(tx('Deliveries', 'ڈیلیوریز'), f.deliveries, [['order_number', tx('Order', 'آرڈر')], ['pickup_from', tx('From', 'کہاں سے')], ['picked_up_at', tx('Picked up', 'اٹھایا')], ['delivered_at', tx('Delivered', 'پہنچایا')], ['earning', tx('Earnings', 'کمائی')], ['cash', tx('Cash', 'کیش')]])}
+      {list(tx('Business', 'کاروبار'), f.businesses, [['store_name', tx('Name', 'نام')], ['business_type', tx('Type', 'قسم')], ['delivered_orders', tx('Orders', 'آرڈرز')], ['commission_total', tx('Commission', 'کمیشن')], ['balance_now', tx('Balance', 'بیلنس')]])}
+      {list(tx('Complaints', 'شکایات'), f.complaints, [['ticket_number', tx('Number', 'نمبر')], ['status', tx('Status', 'حالت')], ['subject', tx('Message', 'بات')], ['created_at', tx('When', 'کب')]])}
     </div>
   );
 }
 
-const SERVICE: Record<string, string> = { email: 'Email', facebook: 'Facebook page', whatsapp: 'WhatsApp Business', sms: 'SMS' };
+const SERVICE: Record<string, string> = { email: tx('Email', 'ای میل'), facebook: tx('Facebook page', 'فیس بک پیج'), whatsapp: tx('WhatsApp Business', 'واٹس ایپ بزنس'), sms: 'SMS' };
 const EVENT: Record<string, string> = {
-  'ticket.created': 'Nayi shikayat', 'ticket.resolved': 'Shikayat hal', 'order.delivered': 'Order pohncha', 'payout.paid': 'Payout ho gaya',
-  'business_type.launched': 'Nayi qisam shuru', 'promotion.posted': 'Promotion post',
+  'ticket.created': tx('New complaint', 'نئی شکایت'), 'ticket.resolved': tx('Complaint resolved', 'شکایت حل'), 'order.delivered': tx('Order delivered', 'آرڈر پہنچا'), 'payout.paid': tx('Payout made', 'ادائیگی ہو گئی'),
+  'business_type.launched': tx('New type launched', 'نئی قسم شروع'), 'promotion.posted': tx('Promotion post', 'پروموشن پوسٹ'),
 };
 
 /**
@@ -112,15 +113,15 @@ function Integrations({ onErr }: { onErr: (m: string) => void }) {
   useEffect(() => { void load(); }, []);
   const set = (key: string, b: { enabled?: boolean; events?: string[] }) => office.setIntegration(key, b).then(load).catch((e) => onErr((e as Error).message));
   return (
-    <Panel title="Email, Facebook, WhatsApp (aainda ke liye)">
-      <p className="mb-3 text-sm text-black/60">Sab band hain. On karne par system yeh khabrein qatar mein rakhta hai; asal bhejna tab shuru hoga jab us service ka account jora jaye.</p>
-      {!d ? <p className="text-black/50">Load ho raha hai…</p> : (
+    <Panel title={tx('Email, Facebook, WhatsApp (for later)', 'ای میل، فیس بک، واٹس ایپ (آئندہ کے لیے)')}>
+      <p className="mb-3 text-sm text-black/60">{tx('All are off. When on, the system queues these updates; real sending starts once that service\'s account is connected.', 'سب بند ہیں۔ آن کرنے پر سسٹم یہ خبریں قطار میں رکھتا ہے؛ اصل بھیجنا تب شروع ہو گا جب اس سروس کا اکاؤنٹ جوڑا جائے۔')}</p>
+      {!d ? <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p> : (
         <div className="space-y-3">
           {d.integrations.map((i) => (
             <div key={i.key} className="rounded-xl border border-line p-3">
               <div className="flex items-center justify-between gap-2">
-                <div><b>{SERVICE[i.key] ?? i.key}</b> <span className="text-sm text-black/55">· qatar mein {i.pending} · kul {i.total}</span></div>
-                <Toggle on={i.enabled} label={`${i.key} on/off`} onChange={(v) => { void set(i.key, { enabled: v }); }} />
+                <div><b>{SERVICE[i.key] ?? i.key}</b> <span className="text-sm text-black/55">{tx('· queued', '· قطار میں')} {i.pending} {tx('· total', '· کل')} {i.total}</span></div>
+                <Toggle on={i.enabled} label={tx(`${i.key} on/off`, `${i.key} آن/آف`)} onChange={(v) => { void set(i.key, { enabled: v }); }} />
               </div>
               <div className="mt-2 flex flex-wrap gap-3 text-sm">
                 {d.events.map((ev) => (

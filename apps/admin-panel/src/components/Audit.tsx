@@ -4,27 +4,28 @@ import { DEMO } from '@/lib/api';
 import { adminApi, rupees, type AuditRow } from '@/lib/admin';
 import { entityName } from '@/lib/demo-data';
 import { Panel, Table, td } from './ui';
+import { tx } from '@/lib/lang';
 
 const KINDS: { id: string; label: string }[] = [
-  { id: '', label: 'Sab' }, { id: 'zone', label: 'Zones' }, { id: 'store', label: 'Stores' }, { id: 'rider', label: 'Riders' },
-  { id: 'city_vertical', label: 'Khaanay' }, { id: 'payout', label: 'Payouts' },
+  { id: '', label: tx('All', 'سب') }, { id: 'zone', label: tx('Zones', 'زونز') }, { id: 'store', label: tx('Stores', 'اسٹورز') }, { id: 'rider', label: tx('Riders', 'رائیڈرز') },
+  { id: 'city_vertical', label: tx('Sections', 'خانے') }, { id: 'payout', label: tx('Payouts', 'ادائیگیاں') },
 ];
 
 const ACTION: Record<string, string> = {
-  'zone.create': 'Naya zone banaya', 'zone.update': 'Zone badla', 'zone.toggle': 'Zone on/off kiya',
-  'store.verify': 'Store tasdeeq', 'rider.verify': 'Rider tasdeeq', 'city_vertical.update': 'Khaana on/off / settings',
-  'payout.approve': 'Payout manzoor kiya', 'payout.paid': 'Payout bhej diya',
+  'zone.create': tx('Created a new zone', 'نیا زون بنایا'), 'zone.update': tx('Changed a zone', 'زون بدلا'), 'zone.toggle': tx('Turned a zone on/off', 'زون آن/آف کیا'),
+  'store.verify': tx('Store verified', 'اسٹور کی تصدیق'), 'rider.verify': tx('Rider verified', 'رائیڈر کی تصدیق'), 'city_vertical.update': tx('Section on/off / settings', 'خانہ آن/آف / سیٹنگز'),
+  'payout.approve': tx('Approved a payout', 'ادائیگی منظور کی'), 'payout.paid': tx('Sent a payout', 'ادائیگی بھیج دی'),
 };
 const FIELD: Record<string, string> = {
-  is_active: 'Chal raha', is_verified: 'Tasdeeq', name: 'Naam', base_delivery_fee: 'Pehle 2 km', per_km_fee: 'Fee/km', area_km2: 'Raqba km²',
-  status: 'Haal', net_amount: 'Raqam', transfer_ref: 'Transfer ref', search_radius_m: 'Daira (m)', commission_rate: 'Commission %', min_order_amount: 'Kam az kam order',
+  is_active: tx('Active', 'چل رہا'), is_verified: tx('Verified', 'تصدیق'), name: tx('Name', 'نام'), base_delivery_fee: tx('First 2 km', 'پہلے 2 کلومیٹر'), per_km_fee: tx('Fee/km', 'فیس/کلومیٹر'), area_km2: tx('Area km²', 'رقبہ km²'),
+  status: tx('Status', 'حال'), net_amount: tx('Amount', 'رقم'), transfer_ref: tx('Transfer ref', 'ٹرانسفر حوالہ'), search_radius_m: tx('Radius (m)', 'دائرہ (میٹر)'), commission_rate: tx('Commission %', 'کمیشن %'), min_order_amount: tx('Minimum order', 'کم از کم آرڈر'),
 };
 const SKIP = new Set(['id', 'city_id', 'vertical_id', 'boundary', 'stores', 'orders_today', 'updated_at', 'updated_by', 'launched_at', 'created_at']);
-const STATUS: Record<string, string> = { draft: 'Draft', approved: 'Manzoor', processing: 'Process mein', paid: 'Bhej diya' };
+const STATUS: Record<string, string> = { draft: tx('Draft', 'مسودہ'), approved: tx('Approved', 'منظور'), processing: tx('Processing', 'کارروائی میں'), paid: tx('Sent', 'بھیج دیا') };
 
 function show(k: string, v: unknown): string {
   if (v === null || v === undefined) return '—';
-  if (typeof v === 'boolean') return v ? 'Haan' : 'Nahi';
+  if (typeof v === 'boolean') return v ? tx('Yes', 'ہاں') : tx('No', 'نہیں');
   if (k === 'status' && typeof v === 'string') return STATUS[v] ?? v;
   if (['base_delivery_fee', 'per_km_fee', 'net_amount', 'min_order_amount'].includes(k)) return rupees(v as number);
   return String(v);
@@ -41,7 +42,7 @@ function changes(r: AuditRow) {
 const when = (iso: string) => {
   const d = new Date(iso);
   const min = Math.round((Date.now() - d.getTime()) / 60_000);
-  const rel = min < 1 ? 'abhi' : min < 60 ? `${min} min pehle` : min < 24 * 60 ? `${Math.round(min / 60)} ghantay pehle` : `${Math.round(min / 1440)} din pehle`;
+  const rel = min < 1 ? 'abhi' : min < 60 ? tx(`${min} min ago`, `${min} منٹ پہلے`) : min < 24 * 60 ? tx(`${Math.round(min / 60)} hours ago`, `${Math.round(min / 60)} گھنٹے پہلے`) : tx(`${Math.round(min / 1440)} days ago`, `${Math.round(min / 1440)} دن پہلے`);
   return { rel, abs: d.toLocaleString('en-PK', { timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short' }) };
 };
 
@@ -76,10 +77,9 @@ export function Audit() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-3xl font-extrabold tracking-tight">Audit log: kis ne kya badla</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{tx('Audit log: who changed what', 'آڈٹ لاگ: کس نے کیا بدلا')}</h1>
       <p className="max-w-[72ch] text-black/60">
-        Admin panel ki har tabdeeli yahan khud likhi jati hai: zone, fee, store ya rider ki tasdeeq, khaanay on/off, payouts.
-        Yeh record koi badal ya mita nahi sakta.
+        {tx('Every change in the admin panel is recorded here automatically: zones, fees, store or rider verification, sections on/off, payouts. No one can change or delete this record.', 'ایڈمن پینل کی ہر تبدیلی یہاں خود لکھی جاتی ہے: زون، فیس، اسٹور یا رائیڈر کی تصدیق، خانے آن/آف، ادائیگیاں۔ یہ ریکارڈ کوئی بدل یا مٹا نہیں سکتا۔')}
       </p>
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <Panel>
@@ -90,18 +90,18 @@ export function Audit() {
               {k.label}
             </button>
           ))}
-          <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Kis ne? naam ya phone"
+          <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder={tx('By whom? name or phone', 'کس نے؟ نام یا فون')}
             className="ml-auto h-9 w-full rounded-xl border border-line px-3 sm:w-60" />
         </div>
-        {!rows ? <p className="text-black/50">Load ho raha hai…</p> : rows.length === 0 ? <p className="py-6 text-center text-black/50">Is filter mein koi record nahi.</p> : (
-          <Table head={['Kab', 'Kis ne', 'Kya kiya', 'Kis par', 'Tabdeeli']}>
+        {!rows ? <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p> : rows.length === 0 ? <p className="py-6 text-center text-black/50">{tx('No records for this filter.', 'اس فلٹر میں کوئی ریکارڈ نہیں۔')}</p> : (
+          <Table head={[tx('When', 'کب'), tx('By whom', 'کس نے'), tx('Action', 'کیا کیا'), tx('On what', 'کس پر'), tx('Change', 'تبدیلی')]}>
             {rows.map((r) => {
               const w = when(r.created_at);
               const name = DEMO ? entityName(r.entity_type, r.entity_id) : (r.after?.name as string | undefined) ?? (r.before?.name as string | undefined);
               return (
                 <tr key={r.id}>
                   <td className={`${td} whitespace-nowrap`} title={w.abs}>{w.rel}<div className="text-sm text-black/45">{w.abs}</div></td>
-                  <td className={td}>{r.actor_name ?? 'System'}<div className="text-sm text-black/45">{r.actor_phone ?? ''}</div></td>
+                  <td className={td}>{r.actor_name ?? tx('System', 'سسٹم')}<div className="text-sm text-black/45">{r.actor_phone ?? ''}</div></td>
                   <td className={`${td} font-semibold`}>{ACTION[r.action] ?? r.action}</td>
                   <td className={td}>{name ?? `${r.entity_type} ${r.entity_id.slice(0, 8)}`}</td>
                   <td className={td}>
@@ -122,7 +122,7 @@ export function Audit() {
         )}
         {next && (
           <button onClick={loadMore} disabled={more} className="mt-3 h-10 w-full rounded-xl border border-line font-semibold disabled:opacity-50">
-            {more ? 'Load ho raha…' : 'Aur purane records'}
+            {more ? tx('Loading…', 'لوڈ ہو رہا ہے…') : tx('Older records', 'مزید پرانے ریکارڈ')}
           </button>
         )}
       </Panel>
