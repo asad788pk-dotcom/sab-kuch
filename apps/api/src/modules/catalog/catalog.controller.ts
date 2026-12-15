@@ -50,6 +50,8 @@ export class CatalogController {
               ) ORDER BY v.display_order) FILTER (WHERE v.id IS NOT NULL), '[]') AS variants
        FROM products p LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_available
        WHERE p.store_id = $1 AND p.is_available
+         -- A shop the admin has not checked yet shows nothing to the public.
+         AND EXISTS (SELECT 1 FROM stores st WHERE st.id = p.store_id AND st.is_verified)
          -- An item with sizes shows while one size is on; an item with no size at all is "qeemat poochein".
          AND (v.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))
          AND ($2::int IS NULL OR p.category_id = $2)

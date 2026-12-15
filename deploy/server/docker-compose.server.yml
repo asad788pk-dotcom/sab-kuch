@@ -42,6 +42,13 @@ services:
       RIDER_FEE_SHARE_PCT: ${RIDER_FEE_SHARE_PCT:-80}
       MULTI_SHOP_STOP_FEE: ${MULTI_SHOP_STOP_FEE:-50}
       MULTI_SHOP_MAX_SHOPS: ${MULTI_SHOP_MAX_SHOPS:-6}
+      # Locks bank / wallet numbers in the database. Set once in .env, never change (old numbers would not open).
+      PII_ENC_KEY: ${PII_ENC_KEY:-}
+      # Company helpline shown in the customer app (Madad), rider app and shop panel.
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
+      SUPPORT_HOURS: ${SUPPORT_HOURS:-9am - 11pm}
+      SELF_SIGNUP: ${SELF_SIGNUP:-true}
   pharmacy:
     ports: !reset []
     build:

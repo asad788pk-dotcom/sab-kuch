@@ -29,3 +29,6 @@ local-test/online/runtime/*
 deploy/server/.env.server
 deploy/server/runtime/*
 !deploy/server/runtime/.gitkeep
+
+# Local Redis snapshot
+dump.rdb

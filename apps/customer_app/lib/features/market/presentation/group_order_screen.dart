@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +11,18 @@ import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
 
-final _groupProvider = FutureProvider.autoDispose.family<OrderGroup, String>((ref, id) => ref.watch(marketRepositoryProvider).orderGroup(id));
+const _closed = {'delivered', 'cancelled', 'rejected', 'returned'};
+
+/// The group page re-reads itself every 10 seconds while any shop's order is still moving,
+/// so bills, rider and delivery codes appear without the customer pulling down.
+final _groupProvider = FutureProvider.autoDispose.family<OrderGroup, String>((ref, id) async {
+  final g = await ref.watch(marketRepositoryProvider).orderGroup(id);
+  if (g.bills.any((b) => !_closed.contains(b.status))) {
+    final t = Timer(const Duration(seconds: 10), ref.invalidateSelf);
+    ref.onDispose(t.cancel);
+  }
+  return g;
+});
 
 /// One order with several shops: one number and one total, and every shop's own bill under it.
 class GroupOrderScreen extends ConsumerWidget {

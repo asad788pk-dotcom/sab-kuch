@@ -80,17 +80,21 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
         _poll?.cancel();
         _live?.cancel();
       }
-      _fit();
+      // Zoom to fit only when the map opens or the step changes, so a customer who zoomed in keeps their view.
+      if (_fittedFor != o.status) _fit();
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
   }
+
+  OrderStatus? _fittedFor;
 
   void _fit() {
     final o = _o;
     if (o == null || !_mapReady) return;
     final pts = [o.store, o.drop, _rider].whereType<LatLng>().toList();
     if (pts.length < 2) return;
+    _fittedFor = o.status;
     _map.fitCamera(CameraFit.coordinates(
         coordinates: pts, padding: const EdgeInsets.fromLTRB(48, 48, 48, 48)));
   }
@@ -101,7 +105,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Order cancel karein?'),
         content: const Text(
-            'Pharmacy ne abhi order qabool nahi kiya, is liye cancel ho sakta hai.'),
+            'Dukaan ne abhi order qabool nahi kiya, is liye cancel ho sakta hai.'),
         actions: [
           TextButton(onPressed: () => c.pop(false), child: const Text('Nahi')),
           FilledButton(
@@ -183,14 +187,16 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
                   if (widget.justPlaced && o.status == OrderStatus.placed)
-                    const Card(
+                    Card(
                       color: SkColors.okBg,
                       child: ListTile(
-                        leading: Icon(Icons.check_circle,
+                        leading: const Icon(Icons.check_circle,
                             color: SkColors.ok, size: 32),
-                        title: Text('Order lag gaya!',
+                        title: const Text('Order lag gaya!',
                             style: TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('Pharmacy ko bhej diya gaya hai.'),
+                        subtitle: Text(o.isMedicine
+                            ? 'Pharmacy ko bhej diya gaya hai.'
+                            : 'Dukaan ko bhej diya gaya hai.'),
                       ),
                     ),
                   Text(o.status.label,
@@ -258,7 +264,9 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                           markers: [
                             if (o.store != null)
                               skPin(o.store!,
-                                  icon: Icons.local_pharmacy,
+                                  icon: o.isMedicine
+                                      ? Icons.local_pharmacy
+                                      : Icons.storefront,
                                   color: SkColors.plum),
                             skPin(o.drop!,
                                 icon: Icons.home, color: SkColors.ok),
@@ -300,8 +308,10 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                                   ),
                               ]),
                           const SizedBox(height: 6),
-                          const Text(
-                              'Code sirf dawai haath mein milne par batayein.',
+                          Text(
+                              o.isMedicine
+                                  ? 'Code sirf dawai haath mein milne par batayein.'
+                                  : 'Code sirf saman haath mein milne par batayein.',
                               style: TextStyle(
                                   color: Colors.black54, fontSize: 13)),
                           const SizedBox(height: 10),
@@ -310,11 +320,17 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                             child: Text('Code batane se pehle check karein:',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
-                          for (final t in const [
-                            'Packet band (sealed) hai',
-                            'Dawaiyan bill ke mutabiq hain',
-                            'Expiry date sahi hai',
-                          ])
+                          for (final t in o.isMedicine
+                              ? const [
+                                  'Packet band (sealed) hai',
+                                  'Dawaiyan bill ke mutabiq hain',
+                                  'Expiry date sahi hai',
+                                ]
+                              : const [
+                                  'Packet band (sealed) hai',
+                                  'Saman bill ke mutabiq hai',
+                                  'Koi cheez tooti ya kharab nahi',
+                                ])
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Row(children: [

@@ -9,13 +9,13 @@ LatLng? _pt(Object? lat, Object? lng) =>
 enum OrderStatus {
   pendingPayment('pending_payment', 'Payment ka intezar'),
   placed('placed', 'Order process mein hai'),
-  accepted('accepted', 'Pharmacy pack kar rahi hai'),
+  accepted('accepted', 'Dukaan pack kar rahi hai'),
   readyForPickup('ready_for_pickup', 'Pack ho gaya, rider dhoonda ja raha hai'),
-  riderAssigned('rider_assigned', 'Rider pharmacy ja raha hai'),
+  riderAssigned('rider_assigned', 'Rider dukaan ja raha hai'),
   pickedUp('picked_up', 'Rider raastay mein hai'),
   delivered('delivered', 'Pohanch gaya'),
   cancelled('cancelled', 'Cancel ho gaya'),
-  rejected('rejected', 'Maazrat, dawai nahi mil saki'),
+  rejected('rejected', 'Maazrat, saman nahi mil saka'),
   returned('returned', 'Wapas chala gaya');
 
   const OrderStatus(this.api, this.label);
@@ -60,7 +60,10 @@ class OrderDetail {
         deliveryFee = _num(j['delivery_fee']),
         paymentMethod = '${j['payment_method']}',
         otp = j['delivery_otp'] as String?,
-        storeName = j['store_name'] as String? ?? 'Pharmacy',
+        storeName = j['store_name'] as String? ?? 'Dukaan',
+        isMedicine = j['type_slug'] == 'pharmacy' ||
+            j['order_flow'] == 'prescription_quote' ||
+            j['prescription_id'] != null,
         storePhone = j['store_phone'] as String?,
         riderName = j['rider_name'] as String?,
         riderPhone = j['rider_phone'] as String?,
@@ -84,6 +87,9 @@ class OrderDetail {
         ];
 
   final String id, number, paymentMethod, storeName, address;
+
+  /// Medicine order (pharmacy): the screens say "dawai" and "pharmacy"; other shops get plain words.
+  final bool isMedicine;
   final OrderStatus status;
   final double total, deliveryFee;
   final String? otp, storePhone, riderName, riderPhone, riderVehicle;

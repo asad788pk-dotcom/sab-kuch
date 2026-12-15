@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -167,13 +168,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: 16),
         ],
         TextField(
-          controller: _name,
+          controller: _name, inputFormatters: [LengthLimitingTextInputFormatter(80)],
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(labelText: 'Poora naam *', prefixIcon: Icon(Icons.person_outline)),
         ),
         const SizedBox(height: 12),
         TextField(
-          controller: _email,
+          controller: _email, inputFormatters: [LengthLimitingTextInputFormatter(120)],
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(labelText: 'Email (zaroori nahi)', prefixIcon: Icon(Icons.mail_outline)),
         ),
@@ -187,7 +188,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         Text('Ghar ka pata *', style: t.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         TextField(
-          controller: _line,
+          controller: _line, inputFormatters: [LengthLimitingTextInputFormatter(200)],
           decoration: const InputDecoration(labelText: 'Ghar no., gali, mohalla *', hintText: 'House 12, Street 4, Gulgasht Colony', prefixIcon: Icon(Icons.home_outlined)),
         ),
         const SizedBox(height: 8),
@@ -216,7 +217,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
         const SizedBox(height: 12),
         TextField(
-          controller: _landmark,
+          controller: _landmark, inputFormatters: [LengthLimitingTextInputFormatter(120)],
           decoration: const InputDecoration(labelText: 'Qareebi nishani (jaise: Masjid ke saath)', prefixIcon: Icon(Icons.place_outlined)),
         ),
         const SizedBox(height: 8),
@@ -233,10 +234,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             subtitle: const Text('Walid ka naam, CNIC, doosra/WhatsApp number, refund ka account'),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
-              TextField(controller: _father, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Walid ka naam')),
+              TextField(controller: _father, inputFormatters: [LengthLimitingTextInputFormatter(80)], textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Walid ka naam')),
               const SizedBox(height: 10),
               TextField(
-                controller: _cnic,
+                controller: _cnic, inputFormatters: [LengthLimitingTextInputFormatter(15)],
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                     labelText: 'Shanakhti card (CNIC) number',
@@ -244,9 +245,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     helperText: (me.valueOrNull?.hasCnic ?? false) ? 'Pehle diya hua: ${me.valueOrNull!.cnicMasked} (badalna ho to naya likhein)' : 'Mehfooz rakha jata hai, kisi dukaan ko nazar nahi aata'),
               ),
               const SizedBox(height: 10),
-              TextField(controller: _alt, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Doosra mobile number', hintText: '03xx xxxxxxx')),
+              TextField(controller: _alt, inputFormatters: [LengthLimitingTextInputFormatter(15)], keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Doosra mobile number', hintText: '03xx xxxxxxx')),
               const SizedBox(height: 10),
-              TextField(controller: _whatsapp, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp number', hintText: '03xx xxxxxxx')),
+              TextField(controller: _whatsapp, inputFormatters: [LengthLimitingTextInputFormatter(15)], keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp number', hintText: '03xx xxxxxxx')),
               const SizedBox(height: 14),
               Align(alignment: Alignment.centerLeft, child: Text('Refund ke liye account', style: t.titleSmall!.copyWith(fontWeight: FontWeight.w700))),
               if (me.valueOrNull?.bank != null)
@@ -261,13 +262,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ]),
               if (_bankMethod == 'bank') ...[
                 const SizedBox(height: 10),
-                TextField(controller: _bankName, decoration: const InputDecoration(labelText: 'Bank ka naam', hintText: 'HBL, Meezan, UBL …')),
+                TextField(controller: _bankName, inputFormatters: [LengthLimitingTextInputFormatter(60)], decoration: const InputDecoration(labelText: 'Bank ka naam', hintText: 'HBL, Meezan, UBL …')),
               ],
               const SizedBox(height: 10),
-              TextField(controller: _bankTitle, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Account kis naam par hai')),
+              TextField(controller: _bankTitle, inputFormatters: [LengthLimitingTextInputFormatter(80)], textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Account kis naam par hai')),
               const SizedBox(height: 10),
               TextField(
-                controller: _bankNumber,
+                controller: _bankNumber, inputFormatters: [LengthLimitingTextInputFormatter(34)],
                 keyboardType: _bankMethod == 'bank' ? TextInputType.text : TextInputType.phone,
                 autocorrect: false,
                 enableSuggestions: false,

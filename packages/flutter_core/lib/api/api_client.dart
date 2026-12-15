@@ -84,20 +84,42 @@ class ApiClient {
   final Future<String?> Function()? onUnauthorized;
 }
 
+/// English text from the server framework; never shown to a customer as is.
+final _english = RegExp(
+    r'^(validation failed|forbidden|not found|unauthorized|internal server error|bad request|conflict|too many requests|thrott|http \d+|cannot (get|post|put|patch|delete) )',
+    caseSensitive: false);
+
 /// Turns any API failure into a short message a customer can read.
 String friendlyError(Object e) {
   if (e is DioException) {
-    if (e.type == DioExceptionType.connectionError ||
-        e.type == DioExceptionType.connectionTimeout) {
-      return 'Internet ya server se rabta nahi ho saka. Dobara koshish karein.';
+    switch (e.type) {
+      case DioExceptionType.connectionError:
+      case DioExceptionType.connectionTimeout:
+        return 'Internet ya server se rabta nahi ho saka. Dobara koshish karein.';
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return 'Jawab aane mein der ho gayi. Internet check kar ke dobara koshish karein.';
+      default:
+        break;
     }
+    final status = e.response?.statusCode ?? 0;
     final data = e.response?.data;
-    final msg = data is Map && data['message'] is String ? data['message'] as String : null;
+    final m = data is Map ? data['message'] : null;
+    final msg = m is String ? m : (m is List && m.isNotEmpty ? m.join(', ') : null);
     final isAuthCall = e.requestOptions.path.contains('/auth/');
-    if (e.response?.statusCode == 401 && !isAuthCall) return 'Aap ka login purana ho gaya. Dobara bhejein, ya login dobara karein.';
-    if (msg == 'Validation failed') return 'Jo likha hai woh poora ya theek nahi. Dobara check karein.';
-    if (msg != null) return msg;
-    return 'Kuch ghalat ho gaya (${e.response?.statusCode ?? 'network'}).';
+    if (status == 401 && !isAuthCall) return 'Aap ka login purana ho gaya. Dobara bhejein, ya login dobara karein.';
+    if (msg != null && msg.toLowerCase().startsWith('validation failed') || (status == 400 && msg == null)) {
+      return 'Jo likha hai woh poora ya theek nahi. Dobara check karein.';
+    }
+    if (msg != null && msg.isNotEmpty && !_english.hasMatch(msg)) return msg;
+    if (status == 401) return 'Number ya password ghalat hai.';
+    if (status == 403) return 'Is kaam ki ijazat nahi.';
+    if (status == 404) return 'Yeh cheez nahi mili. Shayad hata di gayi. Safha taaza karein.';
+    if (status == 409) return 'Yeh pehle hi badal chuka hai. Safha taaza kar ke dekhein.';
+    if (status == 413) return 'Tasveer ya file bohat bari hai. Choti chunein.';
+    if (status == 429) return 'Bohat zyada koshishen. Thori der baad dobara karein.';
+    if (status >= 500) return 'Server abhi jawab nahi de raha. Thori der baad dobara koshish karein.';
+    return 'Kuch ghalat ho gaya. Dobara koshish karein.';
   }
   final t = e.toString();
   return t.startsWith('Exception: ') ? t.substring(11) : t;

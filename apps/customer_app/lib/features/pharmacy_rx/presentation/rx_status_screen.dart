@@ -30,6 +30,11 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
   final _fresh = <String>{};
   bool _firstLoad = true;
 
+  /// Bills on this screen are quiet once the customer has seen them (they ring once on arrival);
+  /// leaving the screen without answering makes them ring again, as on the bill screen.
+  late final AnswerBell _bell = ref.read(answerBellProvider.notifier);
+  final _quiet = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +45,12 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    final keys = {..._quiet};
+    Future.microtask(() {
+      for (final k in keys) {
+        _bell.unview(k);
+      }
+    });
     super.dispose();
   }
 
@@ -51,6 +62,9 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
         for (final q in rx.quotations)
           if (!_seen.contains(q.id)) q
       ];
+      for (final q in rx.quotations) {
+        if (_seen.contains(q.id) && _quiet.add('q:${q.id}')) _bell.view('q:${q.id}');
+      }
       setState(() {
         _rx = rx;
         _error = null;

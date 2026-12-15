@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +32,14 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
   /// The qisam chip picked inside this shop (null = everything).
   int? _cat;
 
+  /// A big shop (more than the first 180 items): more pages load on request, and a search asks the server,
+  /// so nothing in the shop stays out of reach.
+  bool get _big => _products.length >= 180 && _products.length % 30 == 0;
+  bool _moreDone = false, _moreBusy = false;
+  List<Product>? _hits;
+  String _hitsFor = '';
+  Timer? _searchWait;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +48,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
 
   @override
   void dispose() {
+    _searchWait?.cancel();
     _filter.dispose();
     super.dispose();
   }
@@ -53,11 +64,47 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
         products = await repo.products(widget.id);
         cart = await repo.cart(widget.id);
       }
-      if (mounted) setState(() => (_b = b, _products = products, _cart = cart));
+      if (mounted) setState(() => (_b = b, _products = products, _cart = cart, _moreDone = false, _hits = null));
+      if (_filter.text.trim().length >= 2) _onSearch(_filter.text);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _onSearch(String text) {
+    setState(() {});
+    final q = text.trim();
+    _searchWait?.cancel();
+    if (!_big || q.length < 2) {
+      if (_hits != null) setState(() => _hits = null);
+      return;
+    }
+    _searchWait = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final r = await ref.read(marketRepositoryProvider).searchProducts(widget.id, q);
+        if (mounted && _filter.text.trim() == q) setState(() => (_hits = r, _hitsFor = q));
+      } catch (_) {/* the shop's loaded items still show */}
+    });
+  }
+
+  Future<void> _loadMore() async {
+    if (_moreBusy) return;
+    setState(() => _moreBusy = true);
+    try {
+      final next = await ref.read(marketRepositoryProvider).productsPage(widget.id, _products.length ~/ 30 + 1);
+      final have = {for (final p in _products) p.id};
+      if (mounted) {
+        setState(() {
+          _products = [..._products, for (final p in next) if (!have.contains(p.id)) p];
+          _moreDone = next.length < 30;
+        });
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    } finally {
+      if (mounted) setState(() => _moreBusy = false);
     }
   }
 
@@ -177,8 +224,11 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
     final c = hexColor(b.color);
     final w = context.screenWidth;
     final f = _filter.text.trim().toLowerCase();
-    final shown =
-        _products.where((p) => (_cat == null || p.categoryId == _cat) && (f.isEmpty || p.name.toLowerCase().contains(f))).toList();
+    final hits = _hits != null && _hitsFor == _filter.text.trim() ? _hits! : null;
+    final shown = [
+      for (final p in hits ?? _products)
+        if ((_cat == null || p.categoryId == _cat) && (hits != null || f.isEmpty || p.name.toLowerCase().contains(f))) p
+    ];
     // Phone: one card per row. Laptop: as many columns as fit (each about 320 wide).
     final inner = (w > Breaks.maxContent ? Breaks.maxContent : w) - 2 * pagePadding(w);
     final cols = (inner / 320).floor().clamp(1, 4);
@@ -198,7 +248,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
               constraints: const BoxConstraints(maxWidth: 560),
               child: TextField(
                 controller: _filter,
-                onChanged: (_) => setState(() {}),
+                onChanged: _onSearch,
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Is dukaan mein dhoondein', isDense: true),
               ),
             ),
@@ -230,6 +280,19 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
             Wrap(spacing: gap, runSpacing: gap, children: [
               for (final p in shown) SizedBox(width: cardW, child: _productCard(p, c, b.isOpen, margin: EdgeInsets.zero)),
             ]),
+          if (_big && !_moreDone && hits == null && f.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Center(
+                child: OutlinedButton.icon(
+                  onPressed: _moreBusy ? null : _loadMore,
+                  icon: _moreBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.expand_more),
+                  label: const Text('Aur saman dekhein'),
+                ),
+              ),
+            ),
         ]),
       ),
       bottomNavigationBar: _cart.count == 0
