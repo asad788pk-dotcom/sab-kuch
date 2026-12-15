@@ -15,6 +15,9 @@ import { forgetUser } from '../../common/auth/active-users';
 import { can, isStaffRole } from '../../common/auth/permissions';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
+import { env } from '../../config/env';
+import { maskCnic, scrubPii } from '../../common/security/pii';
+import { BankFields, BankService, readBank, type BankOwner } from './bank';
 
 /**
  * Sign-up forms.
@@ -32,6 +35,9 @@ const cnic = z.string().trim().regex(/^\d{5}-?\d{7}-?\d$/, 'CNIC 13 hindsay ka h
 const phone = z.string().transform((v, ctx) => {
   try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: 'Mobile number theek nahi (03xx xxxxxxx)' }); return z.NEVER; }
 });
+const optPhone = z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional());
+const optCnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), cnic.optional());
+const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh theek nahi').optional());
 const lat = z.coerce.number().min(23).max(38);
 const lng = z.coerce.number().min(60).max(78);
 
@@ -44,26 +50,41 @@ const Address = z.object({
 
 const CustomerProfile = z.object({
   fullName: trim(120).min(3, 'Poora naam likhein'),
+  fatherName: optional(120),
   email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email('Email theek nahi').optional()),
-  gender: z.enum(['male', 'female', 'other']).optional(),
-  altPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
+  gender: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.enum(['male', 'female', 'other']).optional()),
+  /** Customers: optional unless CUSTOMER_CNIC_REQUIRED. Left empty later = the saved one stays. */
+  cnic: optCnic,
+  cnicExpiry: optDate,
+  altPhone: optPhone,
+  whatsappPhone: optPhone,
   address: Address.optional(),
-});
+}).merge(BankFields);
 
 const RiderApplication = z.object({
   fullName: trim(120).min(3, 'Poora naam likhein'),
+  fatherName: optional(120),
   cnic,
+  cnicExpiry: optDate,
+  whatsappPhone: optPhone,
   vehicleType: z.enum(['motorbike', 'bicycle', 'car']).default('motorbike'),
   vehicleRegNo: optional(20),
   drivingLicenseNo: optional(30),
   emergencyPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
   citySlug: z.string().default('multan'),
-});
+}).merge(BankFields);
 
 const StoreApplication = z.object({
   storeName: trim(150).min(3, 'Store ka naam likhein'),
   ownerName: trim(120).min(3, 'Malik ka naam likhein'),
-  ownerCnic: cnic,
+  ownerFatherName: optional(120),
+  /** Needed, unless this account already gave its CNIC (then empty keeps it). */
+  ownerCnic: optCnic,
+  ownerCnicExpiry: optDate,
+  ownerAltPhone: optPhone,
+  whatsappPhone: optPhone,
+  ntnNo: optional(30),
+  timingsText: optional(120),
   licenseNo: trim(100).min(3, 'Drug Sale License number likhein'),
   licenseExpiry: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
   storePhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
@@ -78,7 +99,7 @@ const StoreApplication = z.object({
   pharmacistRegNo: trim(60).min(3, 'Pharmacist ka registration number likhein'),
   citySlug: z.string().default('multan'),
   verticalSlug: z.string().default('pharmacy'),
-});
+}).merge(BankFields);
 
 const AdminCustomer = z.object({
   phone,
@@ -96,6 +117,9 @@ const UserEdit = z.object({
   cnic: z.preprocess((v) => (v === '' ? null : v), cnic.nullable().optional()),
   altPhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
+  fatherName: z.preprocess((v) => (v === '' ? null : v), trim(120).nullable().optional()),
+  whatsappPhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
+  cnicExpiry: z.preprocess((v) => (v === '' ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh YYYY-MM-DD likhein').nullable().optional()),
   /** false = login closed (they can't sign in; open sessions end). */
   isActive: z.boolean().optional(),
   address: Address.optional(),
@@ -139,7 +163,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
 export class RegistrationController {
   constructor(
     private db: DatabaseService, private auth: AuthService, private storage: StorageService, private rt: RealtimeService,
-    private passwords: AppPasswordService,
+    private passwords: AppPasswordService, private bank: BankService,
   ) {}
 
   // ------------------------------------------------------------------ everyone
@@ -147,39 +171,85 @@ export class RegistrationController {
   @Get('me')
   async me(@CurrentUser() u: AuthUser) {
     const user = await this.db.one(
-      `SELECT id, phone, full_name, email, role, city_id, cnic, alt_phone, gender, registered_at, created_at FROM users WHERE id = $1`, [u.sub]);
+      `SELECT id, phone, full_name, father_name, email, role, city_id, cnic, cnic_expiry, alt_phone, whatsapp_phone, gender,
+              is_phone_verified, signup_source, registered_at, created_at FROM users WHERE id = $1`, [u.sub]);
     if (!user) throw new NotFoundException();
     const addresses = await this.addresses(u.sub);
     const rider = await this.db.one(
       `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, kyc_note, applied_at
        FROM riders WHERE user_id = $1`, [u.sub]);
+    const bank = await this.bank.masked('customer', u.sub);
     const stores = await this.db.query(
       `SELECT s.id, s.store_name, s.address, s.is_verified, s.is_open, s.kyc_status, s.kyc_note, s.applied_at, v.slug AS vertical,
               v.kind AS vertical_kind, v.name AS vertical_name, v.name_ur AS vertical_name_ur, s.category_ids, s.public_code
        FROM stores s JOIN verticals v ON v.id = s.vertical_id
        WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1 AND is_active)
        ORDER BY s.created_at`, [u.sub]);
-    return { ...user, is_registered: !!user.registered_at, addresses, rider, stores: stores.rows };
+    const storesWithBank = await Promise.all(stores.rows.map(async (s) => ({ ...s, bank: await this.bank.masked('store', s.id) })));
+    // The whole CNIC is never sent back to an app: a lost phone or a shared computer shows only 36302-*******-1.
+    return {
+      ...user, cnic: maskCnic(user.cnic), has_cnic: !!user.cnic, cnic_required: env.CUSTOMER_CNIC_REQUIRED,
+      is_registered: !!user.registered_at, addresses, bank,
+      rider: rider ? { ...rider, bank: await this.bank.masked('rider', rider.id) } : null,
+      stores: storesWithBank,
+    };
   }
 
   /** Customer sign-up form (also used later to edit the profile). An address, if given, becomes the default. */
   @Put('me/profile')
   async saveProfile(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const p = parse(CustomerProfile, body);
+    const bank = readBank(p, false);
     await this.db.tx(async (c) => {
+      const cur = await this.db.one(`SELECT role::text AS role, cnic, phone FROM users WHERE id = $1 FOR UPDATE`, [u.sub], c);
+      if (env.CUSTOMER_CNIC_REQUIRED && !p.cnic && !cur?.cnic) throw new BadRequestException({ message: 'Shanakhti card (CNIC) number likhein', field: 'cnic' });
+      // A shop owner's or rider's CNIC was checked by the office: only the office changes it.
+      if (p.cnic && cur?.cnic && p.cnic !== cur.cnic && cur.role !== 'customer') {
+        throw new ConflictException({ message: 'CNIC badalne ke liye SAB KUCH office se rabta karein.', field: 'cnic' });
+      }
+      if (p.altPhone && p.altPhone === cur?.phone) throw new BadRequestException({ message: 'Doosra number apne login number se alag likhein', field: 'altPhone' });
       try {
         await this.db.query(
           `UPDATE users SET full_name = $2, email = COALESCE($3, email), gender = COALESCE($4, gender), alt_phone = COALESCE($5, alt_phone),
+             father_name = COALESCE($6, father_name), cnic = COALESCE($7, cnic), cnic_expiry = COALESCE($8::date, cnic_expiry),
+             whatsapp_phone = COALESCE($9, whatsapp_phone),
              city_id = COALESCE(city_id, (SELECT id FROM cities WHERE slug = 'multan')),
              registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
-          [u.sub, p.fullName, p.email ?? null, p.gender ?? null, p.altPhone ?? null], c);
+          [u.sub, p.fullName, p.email ?? null, p.gender ?? null, p.altPhone ?? null, p.fatherName ?? null, p.cnic ?? null,
+           p.cnicExpiry ?? null, p.whatsappPhone ?? null], c);
       } catch (e: any) {
         if (e.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
         throw e;
       }
       if (p.address) await this.insertAddress(u.sub, { ...p.address, makeDefault: true }, c);
+      if (bank) await this.bank.save(c, 'customer', u.sub, bank, u.sub);
     });
     return this.me(u);
+  }
+
+  /**
+   * Change one's own payout / refund account: for: 'me' (customer refunds), 'rider', or 'store' with storeId (owner only).
+   * A change clears the office's "checked" mark and tells the admin panel, so a payout never goes to a new account unseen.
+   */
+  @Put('me/bank')
+  async saveMyBank(@Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const b = parse(BankFields.extend({ for: z.enum(['me', 'rider', 'store']).default('me'), storeId: z.string().uuid().optional() }), body);
+    const bank = readBank(b, true)!;
+    let kind: BankOwner = 'customer'; let ownerId = u.sub; let city: number | null = null;
+    if (b.for === 'rider') {
+      const r = await this.db.one(`SELECT id, city_id FROM riders WHERE user_id = $1`, [u.sub]);
+      if (!r) throw new NotFoundException('Aap rider nahi hain.');
+      kind = 'rider'; ownerId = r.id; city = r.city_id;
+    } else if (b.for === 'store') {
+      const s = b.storeId ? await this.db.one(
+        `SELECT id, city_id FROM stores WHERE id = $1 AND (owner_user_id = $2
+           OR id IN (SELECT store_id FROM store_staff WHERE user_id = $2 AND role = 'owner' AND is_active))`, [b.storeId, u.sub]) : null;
+      if (!s) throw new ForbiddenException('Sirf karobar ka malik bank account badal sakta hai.');
+      kind = 'store'; ownerId = s.id; city = s.city_id;
+    }
+    const out = await this.db.tx((c) => this.bank.save(c, kind, ownerId, bank, u.sub));
+    if (out.changed && city) this.rt.emit(`admin:city:${city}`, 'admin.bank_changed', { kind, id: ownerId });
+    return this.bank.masked(kind, ownerId);
   }
 
   @Get('me/addresses')
@@ -199,6 +269,7 @@ export class RegistrationController {
   @UseInterceptors(docsInterceptor)
   async applyRider(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(RiderApplication, body);
+    const bank = readBank(a, false);
     if (isStaffRole(u.role) || u.role === 'vendor') {
       throw new ConflictException('Yeh number pehle se store/admin account hai. Rider ke liye alag number use karein.');
     }
@@ -211,8 +282,9 @@ export class RegistrationController {
       const city = await this.city(a.citySlug, c);
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = $3, alt_phone = COALESCE($4, alt_phone), role = 'rider', city_id = $5,
+           father_name = COALESCE($6, father_name), cnic_expiry = COALESCE($7::date, cnic_expiry), whatsapp_phone = COALESCE($8, whatsapp_phone),
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
-        [u.sub, a.fullName, a.cnic, a.emergencyPhone ?? null, city], c);
+        [u.sub, a.fullName, a.cnic, a.emergencyPhone ?? null, city, a.fatherName ?? null, a.cnicExpiry ?? null, a.whatsappPhone ?? null], c);
       const r = await this.db.one(
         `INSERT INTO riders (user_id, rider_type, city_id, vehicle_type, vehicle_reg_no, driving_license_no, doc_urls,
            is_verified, kyc_status, kyc_note, applied_at)
@@ -223,6 +295,7 @@ export class RegistrationController {
            is_verified = FALSE, kyc_status = 'pending', kyc_note = NULL, applied_at = NOW()
          RETURNING id`,
         [u.sub, city, a.vehicleType, a.vehicleRegNo ?? null, a.drivingLicenseNo ?? null, docs], c);
+      if (bank) await this.bank.save(c, 'rider', r.id, bank, u.sub);
       await this.audit(c, u.sub, 'rider.apply', 'rider', r.id, null, { ...a, docs: docs.length });
       return { id: r.id as string, city };
     });
@@ -238,6 +311,8 @@ export class RegistrationController {
     const a = parse(StoreApplication, body);
     if (u.role === 'rider') throw new ConflictException('Yeh number rider account hai. Store ke liye alag number use karein.');
     if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    await this.needCnic(u.sub, a.ownerCnic, 'ownerCnic');
+    const bank = readBank(a, true);
     const pending = await this.db.one(
       `SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
     if (pending) throw new ConflictException('Aap ki darkhwast pehle se jama hai. Admin ke faislay ka intezar karein.');
@@ -248,11 +323,13 @@ export class RegistrationController {
       if (!vertical) throw new BadRequestException('Category theek nahi');
       // Admins keep their role (owner testing); anyone else becomes a store account.
       await this.db.query(
-        `UPDATE users SET full_name = $2, cnic = $3, city_id = COALESCE(city_id, $4),
+        `UPDATE users SET full_name = $2, cnic = COALESCE($3, cnic), city_id = COALESCE(city_id, $4),
+           father_name = COALESCE($5, father_name), cnic_expiry = COALESCE($6::date, cnic_expiry), alt_phone = COALESCE($7, alt_phone),
            role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END,
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
-        [u.sub, a.ownerName, a.ownerCnic, city], c);
+        [u.sub, a.ownerName, a.ownerCnic ?? null, city, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const s = await this.insertStore(c, u.sub, city, vertical.id, a, docs, false);
+      if (bank) await this.bank.save(c, 'store', s, bank, u.sub);
       await this.audit(c, u.sub, 'store.apply', 'store', s, null, { ...a, docs: docs.length });
       return { id: s, city };
     });
@@ -267,7 +344,8 @@ export class RegistrationController {
     const want = ['pending', 'approved', 'rejected'].includes(status) ? status : null;
     const city = cityId && /^\d+$/.test(cityId) ? Number(cityId) : null;
     const riders = await this.db.query(
-      `SELECT r.id, 'rider' AS kind, u.full_name, u.phone, u.cnic, u.alt_phone AS emergency_phone, r.vehicle_type, r.vehicle_reg_no,
+      `SELECT r.id, 'rider' AS kind, u.full_name, u.father_name, u.phone, u.cnic, u.cnic_expiry, u.alt_phone AS emergency_phone,
+              u.whatsapp_phone, u.is_phone_verified, u.signup_source, r.vehicle_type, r.vehicle_reg_no,
               r.driving_license_no, r.doc_urls, r.kyc_status, r.kyc_note, r.applied_at, r.is_verified
        FROM riders r JOIN users u ON u.id = r.user_id
        WHERE ($1::text IS NULL OR r.kyc_status = $1) AND ($2::int IS NULL OR r.city_id = $2)
@@ -276,7 +354,9 @@ export class RegistrationController {
       `SELECT s.id, 'store' AS kind, s.store_name, s.address, s.phone AS store_phone, s.license_or_reg_no, s.license_expiry,
               s.is_24_hours, s.has_own_riders, s.doc_urls, s.kyc_status, s.kyc_note, s.applied_at, s.is_verified,
               ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng,
-              u.full_name AS owner_name, u.phone AS owner_phone, u.cnic AS owner_cnic, v.name AS vertical, v.kind AS vertical_kind,
+              u.full_name AS owner_name, u.father_name AS owner_father_name, u.phone AS owner_phone, u.alt_phone AS owner_alt_phone,
+              u.cnic AS owner_cnic, u.cnic_expiry AS owner_cnic_expiry, u.is_phone_verified AS owner_phone_verified, u.signup_source,
+              s.whatsapp_phone, s.ntn_no, s.timings_text, v.name AS vertical, v.kind AS vertical_kind,
               s.description, (SELECT array_agg(c.name ORDER BY c.display_order) FROM categories c WHERE c.id = ANY (s.category_ids)) AS category_names,
               (SELECT json_agg(json_build_object('name', pu.full_name, 'phone', pu.phone, 'reg_no', st.pharmacist_reg_no))
                  FROM store_staff st JOIN users pu ON pu.id = st.user_id WHERE st.store_id = s.id AND st.role = 'pharmacist') AS pharmacists
@@ -285,6 +365,7 @@ export class RegistrationController {
        ORDER BY s.applied_at DESC NULLS LAST, s.created_at DESC LIMIT 200`, [want, city]);
     const withDocs = (rows: any[]) => Promise.all(rows.map(async (r) => ({
       ...r, doc_urls: await Promise.all((r.doc_urls ?? []).map((k: string) => this.storage.signedUrl(k, 3600))),
+      bank: await this.bank.masked(r.kind as BankOwner, r.id),
     })));
     return { riders: await withDocs(riders.rows), stores: await withDocs(stores.rows) };
   }
@@ -328,6 +409,7 @@ export class RegistrationController {
   async customers(@Param('cityId', ParseIntPipe) cityId: number, @Query('q') q?: string) {
     const r = await this.db.query(
       `SELECT u.id, u.full_name, u.phone, u.email, u.registered_at, u.created_at, u.last_login_at, u.is_active,
+              u.signup_source, u.is_phone_verified,
               (SELECT address_line FROM user_addresses a WHERE a.user_id = u.id ORDER BY is_default DESC, created_at DESC LIMIT 1) AS address,
               (SELECT count(*) FROM orders o WHERE o.customer_id = u.id)::int AS orders,
               (SELECT count(*) FROM orders o WHERE o.customer_id = u.id AND o.status = 'delivered')::int AS delivered,
@@ -343,12 +425,17 @@ export class RegistrationController {
   @Perm('people.edit') @Post('admin/riders')
   async adminAddRider(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(RiderApplication.extend({ phone }), body);
+    const bank = readBank(a, false);
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
     return this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const user = await this.userFor(c, a.phone, a.fullName, 'rider', city);
       if (isStaffRole(user.role) || user.role === 'vendor') throw new ConflictException('Yeh number store/admin account hai.');
-      await this.db.query(`UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider' WHERE id = $1`,
-        [user.id, a.cnic, a.emergencyPhone ?? null], c);
+      await this.db.query(
+        `UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider', father_name = COALESCE($4, father_name),
+           cnic_expiry = COALESCE($5::date, cnic_expiry), whatsapp_phone = COALESCE($6, whatsapp_phone), signup_source = COALESCE(signup_source, 'office')
+         WHERE id = $1`,
+        [user.id, a.cnic, a.emergencyPhone ?? null, a.fatherName ?? null, a.cnicExpiry ?? null, a.whatsappPhone ?? null], c);
       const r = await this.db.one(
         `INSERT INTO riders (user_id, rider_type, city_id, vehicle_type, vehicle_reg_no, driving_license_no, is_verified, kyc_status, applied_at)
          VALUES ($1, 'platform', $2, $3, $4, $5, TRUE, 'approved', NOW())
@@ -356,6 +443,7 @@ export class RegistrationController {
            driving_license_no = EXCLUDED.driving_license_no, is_verified = TRUE, kyc_status = 'approved', kyc_note = NULL
          RETURNING id`, [user.id, city, a.vehicleType, a.vehicleRegNo ?? null, a.drivingLicenseNo ?? null], c);
       await this.db.query(`INSERT INTO wallets (owner_type, owner_id) VALUES ('rider', $1) ON CONFLICT DO NOTHING`, [r.id], c);
+      if (bank) await this.bank.save(c, 'rider', r.id, bank, u.sub);
       await this.audit(c, u.sub, 'rider.create', 'rider', r.id, null, { phone: a.phone, name: a.fullName });
       return { riderId: r.id, userId: user.id };
     });
@@ -366,16 +454,25 @@ export class RegistrationController {
   async adminAddStore(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(StoreApplication.extend({ ownerPhone: phone }), body);
     if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    const bank = readBank(a, false);
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
     return this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const vertical = await this.db.one(`SELECT id FROM verticals WHERE slug = $1`, [a.verticalSlug], c);
       if (!vertical) throw new BadRequestException('Category theek nahi');
       const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
       if (owner.role === 'rider') throw new ConflictException('Yeh number rider account hai.');
+      if (!a.ownerCnic) {
+        const has = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [owner.id], c);
+        if (!has?.cnic) throw new BadRequestException({ message: 'Malik ka CNIC likhein', field: 'ownerCnic' });
+      }
       await this.db.query(
-        `UPDATE users SET cnic = $2, role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END WHERE id = $1`,
-        [owner.id, a.ownerCnic], c);
+        `UPDATE users SET cnic = COALESCE($2, cnic), father_name = COALESCE($3, father_name), cnic_expiry = COALESCE($4::date, cnic_expiry),
+           alt_phone = COALESCE($5, alt_phone), signup_source = COALESCE(signup_source, 'office'),
+           role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END WHERE id = $1`,
+        [owner.id, a.ownerCnic ?? null, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const s = await this.insertStore(c, owner.id, city, vertical.id, a, [], true);
+      if (bank) await this.bank.save(c, 'store', s, bank, u.sub);
       await this.audit(c, u.sub, 'store.create', 'store', s, null, { name: a.storeName, ownerPhone: a.ownerPhone });
       return { storeId: s, ownerUserId: owner.id };
     });
@@ -413,14 +510,15 @@ export class RegistrationController {
   @Perm('people.view') @Get('admin/users/:id')
   async adminUser(@Param('id', ParseUUIDPipe) id: string) {
     const user = await this.db.one(
-      `SELECT id, phone, full_name, email, role, cnic, alt_phone, gender, is_active, registered_at, created_at, last_login_at FROM users WHERE id = $1`, [id]);
+      `SELECT id, phone, full_name, father_name, email, role, cnic, cnic_expiry, alt_phone, whatsapp_phone, gender, is_active,
+              is_phone_verified, signup_source, registered_at, created_at, last_login_at FROM users WHERE id = $1`, [id]);
     if (!user) throw new NotFoundException();
     const rider = await this.db.one(
       `SELECT id, vehicle_type, vehicle_reg_no, driving_license_no, doc_urls, is_verified, kyc_status, kyc_note, cod_limit::float AS cod_limit
        FROM riders WHERE user_id = $1`, [id]);
     const stores = await this.db.query(
       `SELECT s.id, s.store_name, s.license_or_reg_no, s.license_expiry, s.phone AS store_phone, s.address, s.is_24_hours, s.has_own_riders,
-              s.is_open, s.is_verified, s.kyc_status, s.kyc_note, s.doc_urls, s.service_radius_m,
+              s.is_open, s.is_verified, s.kyc_status, s.kyc_note, s.doc_urls, s.service_radius_m, s.whatsapp_phone, s.ntn_no, s.timings_text,
               ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng
        FROM stores s WHERE s.owner_user_id = $1 OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = $1) ORDER BY s.created_at`, [id]);
     const signed = (keys: string[] | null) => Promise.all((keys ?? []).map((k) => this.storage.signedUrl(k, 3600)));
@@ -428,9 +526,33 @@ export class RegistrationController {
       ...user,
       login: await this.passwords.status(id),
       addresses: await this.addresses(id),
-      rider: rider ? { ...rider, doc_urls: await signed(rider.doc_urls) } : null,
-      stores: await Promise.all(stores.rows.map(async (s) => ({ ...s, doc_urls: await signed(s.doc_urls) }))),
+      bank: await this.bank.masked('customer', id),
+      rider: rider ? { ...rider, doc_urls: await signed(rider.doc_urls), bank: await this.bank.masked('rider', rider.id) } : null,
+      stores: await Promise.all(stores.rows.map(async (s) => ({ ...s, doc_urls: await signed(s.doc_urls), bank: await this.bank.masked('store', s.id) }))),
     };
+  }
+
+  /** The whole account number of one customer / store / rider (owner, admins, accounts). Every look is logged. */
+  @Perm('bank.view') @Get('admin/bank/:kind/:id')
+  revealBank(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.bank.reveal(this.bankKind(kind), id, u.sub);
+  }
+
+  /** Office sets or corrects a payout account (e.g. from a cheque or bank letter the business brought). */
+  @Perm('bank.view') @Put('admin/bank/:kind/:id')
+  async adminSetBank(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const k = this.bankKind(kind);
+    const table = k === 'customer' ? 'users' : k === 'store' ? 'stores' : 'riders';
+    if (!(await this.db.one(`SELECT id FROM ${table} WHERE id = $1`, [id]))) throw new NotFoundException();
+    const bank = readBank(parse(BankFields, body), true)!;
+    await this.db.tx((c) => this.bank.save(c, k, id, bank, u.sub));
+    return this.bank.masked(k, id);
+  }
+
+  /** Office checked the account (e.g. a Rs 1 test transfer reached the right name). */
+  @Perm('kyc.decide') @Post('admin/bank/:kind/:id/checked')
+  bankChecked(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.bank.markChecked(this.bankKind(kind), id, u.sub);
   }
 
   /**
@@ -459,6 +581,7 @@ export class RegistrationController {
       const sets: string[] = []; const vals: unknown[] = [id];
       const put = (col: string, v: unknown) => { if (v !== undefined) { vals.push(v); sets.push(`${col} = $${vals.length}`); } };
       put('full_name', e.fullName); put('email', e.email); put('cnic', e.cnic); put('alt_phone', e.altPhone); put('gender', e.gender); put('is_active', e.isActive);
+      put('father_name', e.fatherName); put('whatsapp_phone', e.whatsappPhone); put('cnic_expiry', e.cnicExpiry);
       if (sets.length) {
         try {
           await this.db.query(`UPDATE users SET ${sets.join(', ')}, registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`, vals, c);
@@ -592,12 +715,13 @@ export class RegistrationController {
                             a: z.infer<typeof StoreApplication>, docs: string[], approved: boolean): Promise<string> {
     const s = await this.db.one(
       `INSERT INTO stores (owner_user_id, vertical_id, city_id, zone_id, store_name, license_or_reg_no, license_expiry, doc_urls, phone,
-          address, location, is_24_hours, has_own_riders, is_verified, is_open, kyc_status, applied_at)
+          address, location, is_24_hours, has_own_riders, is_verified, is_open, kyc_status, applied_at, whatsapp_phone, ntn_no, timings_text)
        VALUES ($1,$2,$3,(SELECT id FROM zones WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint($11,$12),4326)::geography) LIMIT 1),
-          $4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($11,$12),4326)::geography,$10,$13,$14,FALSE,$15,NOW())
+          $4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($11,$12),4326)::geography,$10,$13,$14,FALSE,$15,NOW(),$16,$17,$18)
        RETURNING id`,
       [ownerId, verticalId, city, a.storeName, a.licenseNo, a.licenseExpiry ?? null, docs, a.storePhone ?? null, a.address,
-       a.is24Hours, a.lng, a.lat, a.hasOwnRiders, approved, approved ? 'approved' : 'pending'], c);
+       a.is24Hours, a.lng, a.lat, a.hasOwnRiders, approved, approved ? 'approved' : 'pending',
+       a.whatsappPhone ?? null, a.ntnNo ?? null, a.timingsText ?? null], c);
     if (a.ownerIsPharmacist) {
       await this.db.query(
         `INSERT INTO store_staff (store_id, user_id, role, pharmacist_reg_no) VALUES ($1,$2,'pharmacist',$3)`, [s.id, ownerId, a.pharmacistRegNo], c);
@@ -645,9 +769,22 @@ export class RegistrationController {
     return out;
   }
 
+  /** CNIC and account numbers never go into audit_logs: only that they were given. */
   private audit(c: PoolClient, actor: string, action: string, type: string, id: string, before: unknown, after: unknown) {
     return this.db.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [actor, action, type, id, before, after], c);
+      [actor, action, type, id, scrubPii(before), scrubPii(after)], c);
+  }
+
+  /** A shop / pharmacy form needs the owner's CNIC, unless this account already gave it. */
+  private async needCnic(userId: string, given: string | undefined, field: string) {
+    if (given) return;
+    const r = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [userId]);
+    if (!r?.cnic) throw new BadRequestException({ message: 'Malik ka shanakhti card (CNIC) number likhein', field });
+  }
+
+  private bankKind(kind: string): BankOwner {
+    if (kind === 'customer' || kind === 'store' || kind === 'rider') return kind;
+    throw new NotFoundException();
   }
 }

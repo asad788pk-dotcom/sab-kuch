@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_core/flutter_core.dart';
 
 abstract class AuthRepository {
@@ -9,6 +10,9 @@ abstract class AuthRepository {
 
   /// Mobile number + password (when the server says so in [OtpSent.usesPassword]).
   Future<AuthTokens> passwordLogin(String phone, String password);
+
+  /// New account: name + number + own password (number + password servers). Fails with 409 if the number has one.
+  Future<AuthTokens> signup(String phone, String password, String fullName);
 }
 
 class ApiAuthRepository implements AuthRepository {
@@ -32,6 +36,17 @@ class ApiAuthRepository implements AuthRepository {
     final r = await _api.dio.post('/auth/password/login', data: {'phone': phone, 'password': password});
     return AuthTokens.fromJson(r.data as Map);
   }
+
+  @override
+  Future<AuthTokens> signup(String phone, String password, String fullName) async {
+    final r = await _api.dio.post('/auth/signup', data: {
+      'phone': phone,
+      'password': password,
+      'fullName': fullName,
+      'source': kIsWeb ? 'web' : 'app',
+    });
+    return AuthTokens.fromJson(r.data as Map);
+  }
 }
 
 /// Demo mode: any 6-digit code works.
@@ -51,4 +66,7 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AuthTokens> passwordLogin(String phone, String password) => verifyOtp(phone, password);
+
+  @override
+  Future<AuthTokens> signup(String phone, String password, String fullName) => verifyOtp(phone, password);
 }

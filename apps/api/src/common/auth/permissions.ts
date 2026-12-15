@@ -33,6 +33,7 @@ export const PERMISSIONS = [
   'tickets.act',      // open, reply, assign, close tickets; see one phone number for a call (logged)
   'export.run',       // one-click sheets (CSV / Excel)
   'integrations.manage', // email, Facebook page, WhatsApp, SMS switches
+  'bank.view',        // whole bank / wallet account numbers (payout sheet, "Poora number"), set a payout account; every look is logged
 ] as const;
 export type Perm = (typeof PERMISSIONS)[number];
 
@@ -52,7 +53,7 @@ export const ROLE_PERMS: Record<StaffRole, readonly Perm[]> = {
         'ledger.view', 'tickets.view', 'tickets.act', 'export.run'],
   support: ['dashboard.view', 'orders.view', 'orders.act', 'rx.view', 'people.view', 'tickets.view', 'tickets.act'],
   accounts: ['dashboard.view', 'orders.view', 'people.view', 'finance.view', 'finance.act', 'commission.manage',
-             'ledger.view', 'export.run', 'tickets.view'],
+             'ledger.view', 'export.run', 'tickets.view', 'bank.view'],
   logistics: ['dashboard.view', 'orders.view', 'orders.act', 'people.view', 'zones.manage', 'ledger.view',
               'tickets.view', 'tickets.act', 'export.run'],
   marketing: ['dashboard.view', 'integrations.manage'],
@@ -60,6 +61,8 @@ export const ROLE_PERMS: Record<StaffRole, readonly Perm[]> = {
 
 /** Roles whose answers show phone / CNIC numbers masked (0300****567) and no identity documents. */
 export const MASKED_ROLES: readonly Role[] = ['support', 'marketing'];
+/** Staff who see whole CNIC numbers (they check and approve registrations). Every other staff role sees them masked. */
+export const CNIC_FULL_ROLES: readonly Role[] = ['super_admin', 'admin', 'ops'];
 
 /**
  * True only for a staff login made with password + authenticator code (amr = 'mfa').

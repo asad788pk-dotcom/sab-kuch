@@ -52,6 +52,13 @@ class _RiderSignupScreenState extends ConsumerState<RiderSignupScreen> {
   final _bike = TextEditingController();
   final _license = TextEditingController();
   final _emergency = TextEditingController();
+  final _father = TextEditingController();
+  final _whatsapp = TextEditingController();
+  final _bankName = TextEditingController();
+  final _accTitle = TextEditingController();
+  final _accNo = TextEditingController();
+  String _method = 'easypaisa'; // where earnings are paid
+  DateTime? _cnicExpiry;
   String _vehicle = 'motorbike';
   final _docs = <(String, Uint8List, String)>[];
   bool _busy = false;
@@ -69,6 +76,14 @@ class _RiderSignupScreenState extends ConsumerState<RiderSignupScreen> {
     if (_name.text.trim().length < 3) return setState(() => _error = 'Apna poora naam likhein (CNIC wala).');
     if (cnic.length != 13) return setState(() => _error = 'CNIC ke 13 hindsay likhein.');
     if (_vehicle != 'bicycle' && _bike.text.trim().length < 3) return setState(() => _error = 'Bike/gaari ka number likhein.');
+    final accNo = _accNo.text.replaceAll(RegExp(r'[\s-]'), '');
+    final hasBank = accNo.isNotEmpty || _accTitle.text.trim().isNotEmpty;
+    if (hasBank) {
+      if (_accTitle.text.trim().length < 3) return setState(() => _error = 'Account kis naam par hai (account title) likhein.');
+      if (accNo.length < 10) return setState(() => _error = 'Account / mobile wallet number poora likhein.');
+      if (_method == 'bank' && _bankName.text.trim().length < 2) return setState(() => _error = 'Bank ka naam likhein.');
+    }
+    final exp = _cnicExpiry;
     setState(() {
       _busy = true;
       _error = null;
@@ -81,6 +96,16 @@ class _RiderSignupScreenState extends ConsumerState<RiderSignupScreen> {
         'vehicleRegNo': _bike.text.trim(),
         'drivingLicenseNo': _license.text.trim(),
         'emergencyPhone': _emergency.text.trim(),
+        'fatherName': _father.text.trim(),
+        'whatsappPhone': _whatsapp.text.trim(),
+        if (exp != null)
+          'cnicExpiry': '${exp.year}-${exp.month.toString().padLeft(2, '0')}-${exp.day.toString().padLeft(2, '0')}',
+        if (hasBank) ...{
+          'bankMethod': _method,
+          'bankName': _method == 'bank' ? _bankName.text.trim() : '',
+          'accountTitle': _accTitle.text.trim(),
+          'accountNumber': accNo,
+        },
         'docs': [for (final d in _docs) MultipartFile.fromBytes(d.$2, filename: d.$1, contentType: DioMediaType.parse(d.$3))],
       });
       final r = (await ref.read(apiClientProvider).dio.post('/register/rider', data: form)).data as Map;
@@ -130,6 +155,33 @@ class _RiderSignupScreenState extends ConsumerState<RiderSignupScreen> {
                   TextField(controller: _cnic, keyboardType: TextInputType.number,
                       decoration: const InputDecoration(labelText: 'CNIC number *', hintText: '36302-1234567-1', prefixIcon: Icon(Icons.badge_outlined))),
                   const SizedBox(height: 12),
+                  TextField(controller: _father, textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(labelText: 'Walid ka naam', prefixIcon: Icon(Icons.family_restroom))),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: _busy
+                        ? null
+                        : () async {
+                            final now = DateTime.now();
+                            final d = await showDatePicker(
+                                context: context,
+                                initialDate: _cnicExpiry ?? DateTime(now.year + 5),
+                                firstDate: DateTime(now.year - 1),
+                                lastDate: DateTime(now.year + 15),
+                                helpText: 'CNIC kab tak hai (expiry)');
+                            if (d != null) setState(() => _cnicExpiry = d);
+                          },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(labelText: 'CNIC ki expiry tareekh', prefixIcon: Icon(Icons.event)),
+                      child: Text(_cnicExpiry == null
+                          ? 'Chunein'
+                          : '${_cnicExpiry!.day}-${_cnicExpiry!.month}-${_cnicExpiry!.year}'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(controller: _whatsapp, keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(labelText: 'WhatsApp number (agar alag hai)', hintText: '03xx xxxxxxx', prefixIcon: Icon(Icons.chat_outlined))),
+                  const SizedBox(height: 12),
                   Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     const Text('Sawari:'),
                     for (final (v, l) in const [('motorbike', 'Motorbike'), ('bicycle', 'Cycle'), ('car', 'Gaari')])
@@ -144,6 +196,28 @@ class _RiderSignupScreenState extends ConsumerState<RiderSignupScreen> {
                   const SizedBox(height: 12),
                   TextField(controller: _emergency, keyboardType: TextInputType.phone,
                       decoration: const InputDecoration(labelText: 'Ghar walon ka number (emergency)', hintText: '03xx xxxxxxx', prefixIcon: Icon(Icons.call_outlined))),
+                  const SizedBox(height: 16),
+                  Text('Kamai kahan aaye (account)', style: t.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
+                  Text('Apne naam ka account. Baad mein badalna ho to SAB KUCH office se rabta karein. Poora number sirf office ko dikhta hai.',
+                      style: t.bodySmall!.copyWith(color: Colors.black54)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, children: [
+                    for (final (v, l) in const [('easypaisa', 'Easypaisa'), ('jazzcash', 'JazzCash'), ('bank', 'Bank'), ('raast', 'Raast')])
+                      ChoiceChip(label: Text(l), selected: _method == v, onSelected: (_) => setState(() => _method = v)),
+                  ]),
+                  if (_method == 'bank') ...[
+                    const SizedBox(height: 12),
+                    TextField(controller: _bankName, textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(labelText: 'Bank ka naam', hintText: 'HBL, Meezan, UBL...', prefixIcon: Icon(Icons.account_balance))),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(controller: _accTitle, textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(labelText: 'Account kis naam par hai', prefixIcon: Icon(Icons.person_pin_outlined))),
+                  const SizedBox(height: 12),
+                  TextField(controller: _accNo, keyboardType: _method == 'bank' ? TextInputType.text : TextInputType.number,
+                      decoration: InputDecoration(
+                          labelText: _method == 'bank' ? 'Account number ya IBAN' : 'Account / mobile number',
+                          prefixIcon: const Icon(Icons.numbers))),
                   const SizedBox(height: 16),
                   Text('Documents ki photos (CNIC aagay/peechay, license)', style: t.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),

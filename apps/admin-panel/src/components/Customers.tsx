@@ -1,4 +1,5 @@
 'use client';
+import { SignupBadge } from './BankBox';
 import { useEffect, useState } from 'react';
 import { adminApi, type CustomerRow } from '@/lib/admin';
 import { Panel, Pill, Table, td } from './ui';
@@ -27,7 +28,7 @@ export function Customers({ city }: { city: number }) {
           <Table head={['Customer', 'Pata', 'Orders', 'Nuskhay/lists', 'Register', 'Aakhri login']}>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className={`${td} font-semibold`}>{r.full_name ?? <Pill tone="warn">Form nahi bhara</Pill>}<div className="text-sm font-normal text-black/50">{r.phone}{r.email ? ` · ${r.email}` : ''}</div></td>
+                <td className={`${td} font-semibold`}>{r.full_name ?? <Pill tone="warn">Form nahi bhara</Pill>}<div className="text-sm font-normal text-black/50">{r.phone}{r.email ? ` · ${r.email}` : ''}</div><SignupBadge source={r.signup_source} verified={r.is_phone_verified} /></td>
                 <td className={`${td} max-w-[280px] text-sm`}>{r.address ?? '—'}</td>
                 <td className={`${td} tabular-nums`}>{r.orders} <span className="text-sm text-black/50">({r.delivered} delivered)</span></td>
                 <td className={`${td} tabular-nums`}>{r.requests}</td>

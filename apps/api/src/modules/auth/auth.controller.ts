@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Post, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env';
 import { z } from 'zod';
@@ -8,6 +8,11 @@ import { AppPasswordService } from './app-password.service';
 
 const RequestOtp = z.object({ phone: z.string().max(20) });
 const PasswordLogin = z.object({ phone: z.string().max(20), password: z.string().min(1).max(128), deviceId: z.string().max(200).optional() });
+const SignUp = z.object({
+  phone: z.string().max(20), password: z.string().min(1).max(128), fullName: z.string().max(120),
+  code: z.string().regex(/^\d{6}$/).optional(), source: z.enum(['app', 'web', 'partner', 'rider']).optional(),
+  deviceId: z.string().max(200).optional(),
+});
 const VerifyOtp = z.object({ phone: z.string().max(20), code: z.string().regex(/^\d{6}$/), deviceId: z.string().max(200).optional() });
 
 @Controller('auth')
@@ -43,6 +48,14 @@ export class AuthController {
   passwordLogin(@Body() body: unknown, @Req() req: Request) {
     const b = PasswordLogin.parse(body);
     return this.passwords.login(b.phone, b.password, b.deviceId, req.ip?.replace(/^::ffff:/, ''));
+  }
+
+  /** New account: number + name + password (+ SMS code when the server sends codes). Then the full form in the app. */
+  @Public() @Post('signup')
+  signup(@Body() body: unknown, @Req() req: Request) {
+    const r = SignUp.safeParse(body);
+    if (!r.success) throw new BadRequestException({ message: 'Number, naam aur password likhein', field: String(r.error.issues[0]?.path[0] ?? '') });
+    return this.passwords.signup(r.data, req.ip?.replace(/^::ffff:/, ''));
   }
 
   @Public() @Post('refresh')

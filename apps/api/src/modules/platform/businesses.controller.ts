@@ -14,6 +14,9 @@ import { AppPasswordService } from '../auth/app-password.service';
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
+import { BankFields, BankService, readBank } from '../registration/bank';
+import { can } from '../../common/auth/permissions';
+import { scrubPii } from '../../common/security/pii';
 import {
   assertPublicWebhookUrl, bool, lat, lng, money, newApiKey, newPublicCode, newWebhookSecret, nullable, optional, parse, phone, trim,
 } from './platform.util';
@@ -25,6 +28,9 @@ const ids = z.preprocess((v) => {
   if (typeof v === 'string') return v.split(',').filter(Boolean).map(Number);
   return v;
 }, z.array(z.number().int().positive()).max(40).default([]));
+const optPhone = z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional());
+const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh YYYY-MM-DD likhein').optional());
 const website = z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Website ka poora address likhein (https://...)').max(300).nullable().optional());
 
 /** Any business: shop, wholesaler, plumber, electrician ... (not pharmacy, which has its own form). */
@@ -34,6 +40,12 @@ const Business = z.object({
   businessName: trim(150).min(3, 'Karobar ka naam likhein'),
   ownerName: trim(120).min(3, 'Malik ka naam likhein'),
   ownerCnic: cnic,
+  ownerFatherName: optional(120),
+  ownerCnicExpiry: optDate,
+  ownerAltPhone: optPhone,
+  whatsappPhone: optPhone,
+  ntnNo: optional(40),
+  timingsText: optional(120),
   regNo: optional(100),                       // NTN / trade licence / anything the business has (optional)
   businessPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
   address: trim(300).min(5, 'Pata likhein'),
@@ -46,7 +58,7 @@ const Business = z.object({
   is24Hours: bool.default(false),
   serviceRadiusM: z.coerce.number().int().min(500).max(50000).default(10000),
   citySlug: z.string().default('multan'),
-});
+}).merge(BankFields);
 
 const AdminBusiness = Business.extend({
   ownerPhone: phone,
@@ -83,7 +95,7 @@ const docsInterceptor = FilesInterceptor('docs', 4, { limits: { fileSize: 8 * 10
 export class BusinessesController {
   constructor(
     private db: DatabaseService, private passwords: AppPasswordService, private auth: AuthService,
-    private storage: StorageService, private rt: RealtimeService,
+    private storage: StorageService, private rt: RealtimeService, private bank: BankService,
   ) {}
 
   // ------------------------------------------------------------------ self sign-up (partner panel)
@@ -94,6 +106,11 @@ export class BusinessesController {
     if (u.role === 'rider') throw new ConflictException('Yeh number rider account hai. Karobar ke liye alag number use karein.');
     const pending = await this.db.one(`SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
     if (pending) throw new ConflictException('Aap ki darkhwast pehle se jama hai. Admin ke faislay ka intezar karein.');
+    if (!a.ownerCnic) {
+      const me = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [u.sub]);
+      if (!me?.cnic) throw new BadRequestException({ message: 'Malik ka shanakhti card (CNIC) number likhein', field: 'ownerCnic' });
+    }
+    const bank = readBank(a, true);
     const docs: string[] = [];
     for (const f of files ?? []) {
       if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(f.mimetype)) {
@@ -106,10 +123,12 @@ export class BusinessesController {
       const city = await this.city(c, a.citySlug);
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = COALESCE($3, cnic), city_id = COALESCE(city_id, $4),
+           father_name = COALESCE($5, father_name), cnic_expiry = COALESCE($6::date, cnic_expiry), alt_phone = COALESCE($7, alt_phone),
            role = CASE WHEN role::text IN ('super_admin','admin','ops','support','accounts','logistics','marketing') THEN role ELSE 'vendor' END,
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
-        [u.sub, a.ownerName, a.ownerCnic ?? null, city], c);
+        [u.sub, a.ownerName, a.ownerCnic ?? null, city, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const id = await this.insert(c, u.sub, city, t, a, docs, false);
+      if (bank) await this.bank.save(c, 'store', id, bank, u.sub);
       await this.audit(c, u.sub, 'business.apply', id, null, { ...a, docs: docs.length });
       return { id, city };
     });
@@ -141,6 +160,8 @@ export class BusinessesController {
   @Perm('people.edit') @Post('admin/businesses')
   async adminCreate(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(AdminBusiness, body);
+    const bank = readBank(a, false);
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
     const out = await this.db.tx(async (c) => {
       const t = await this.type(c, a);
       const city = await this.city(c, a.citySlug);
@@ -151,7 +172,12 @@ export class BusinessesController {
          RETURNING id, role::text AS role`, [a.ownerPhone, a.ownerName, city, a.ownerCnic ?? null], c))!;
       if (owner.role === 'rider') throw new ConflictException({ message: 'Yeh number rider account hai.', field: 'ownerPhone' });
       if (owner.role === 'customer') await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [owner.id], c);
+      await this.db.query(
+        `UPDATE users SET father_name = COALESCE($2, father_name), cnic_expiry = COALESCE($3::date, cnic_expiry),
+           alt_phone = COALESCE($4, alt_phone), signup_source = COALESCE(signup_source, 'office') WHERE id = $1`,
+        [owner.id, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const id = await this.insert(c, owner.id, city, t, a, [], true);
+      if (bank) await this.bank.save(c, 'store', id, bank, u.sub);
       await this.audit(c, u.sub, 'business.create', id, null, { name: a.businessName, ownerPhone: a.ownerPhone, type: t.slug });
       return { storeId: id, ownerUserId: owner.id, ownerRole: owner.role };
     });
@@ -395,14 +421,15 @@ export class BusinessesController {
     const s = await this.db.one(
       `INSERT INTO stores (owner_user_id, vertical_id, city_id, zone_id, store_name, license_or_reg_no, doc_urls, phone,
           address, location, is_24_hours, has_own_riders, is_verified, is_open, kyc_status, applied_at,
-          category_ids, description, visit_fee, website_url, service_radius_m, public_code)
+          category_ids, description, visit_fee, website_url, service_radius_m, public_code, whatsapp_phone, ntn_no, timings_text)
        VALUES ($1,$2,$3,(SELECT id FROM zones WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint($10,$11),4326)::geography) LIMIT 1),
           $4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($10,$11),4326)::geography,$9,$12,$13,$13,$14,NOW(),
-          $15,$16,$17,$18,$19,$20)
+          $15,$16,$17,$18,$19,$20,$21,$22,$23)
        RETURNING id`,
       [ownerId, t.id, city, a.businessName, a.regNo ?? null, docs, a.businessPhone ?? null, a.address, a.is24Hours,
        a.lng, a.lat, t.kind === 'service' ? false : a.hasOwnRiders, approved, approved ? 'approved' : 'pending',
-       a.categoryIds, a.description ?? null, a.visitFee ?? null, a.websiteUrl ?? null, a.serviceRadiusM, code], c);
+       a.categoryIds, a.description ?? null, a.visitFee ?? null, a.websiteUrl ?? null, a.serviceRadiusM, code,
+       a.whatsappPhone ?? null, a.ntnNo ?? null, a.timingsText ?? null], c);
     await this.db.query(
       `INSERT INTO store_staff (store_id, user_id, role) VALUES ($1,$2,'owner') ON CONFLICT DO NOTHING`, [s.id, ownerId], c);
     if (approved) await this.db.query(`INSERT INTO wallets (owner_type, owner_id) VALUES ('store', $1) ON CONFLICT DO NOTHING`, [s.id], c);
@@ -412,6 +439,6 @@ export class BusinessesController {
   private audit(c: PoolClient, actor: string, action: string, id: string, before: unknown, after: unknown) {
     return this.db.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,$2,'store',$3,$4,$5)`,
-      [actor, action, id, before, after], c);
+      [actor, action, id, scrubPii(before), scrubPii(after)], c);
   }
 }

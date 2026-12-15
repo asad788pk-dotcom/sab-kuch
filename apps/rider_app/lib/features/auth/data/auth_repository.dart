@@ -27,6 +27,19 @@ class RiderAuth {
     return _riderOnly(r.data as Map);
   }
 
+  /// New account by the rider themselves (server must allow self sign-up; code mode needs the SMS code).
+  Future<AuthTokens> signup(String phone, String password, String fullName, {String? code}) async {
+    if (demoMode) return const AuthTokens('demo-token', null);
+    final r = await _api.dio.post('/auth/signup', data: {
+      'phone': phone,
+      'password': password,
+      'fullName': fullName,
+      'source': 'rider',
+      if (code != null && code.isNotEmpty) 'code': code,
+    });
+    return _riderOnly(r.data as Map);
+  }
+
   AuthTokens _riderOnly(Map m) {
     final role = (m['user'] as Map?)?['role'];
     if (role == 'vendor' || role == 'admin' || role == 'super_admin') {

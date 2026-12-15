@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, type Person, type PersonRow, type PersonStore } from '@/lib/admin';
 import { AddForm, Docs, LocationPicker } from './Applications';
+import { BankBox, SignupBadge } from './BankBox';
 import { Panel, Pill, Table, Toggle } from './ui';
 
 type Kind = 'customer' | 'rider' | 'store';
@@ -192,12 +193,20 @@ function PasswordBox({ p, onDone }: { p: Person; onDone: () => void }) {
 type Run = (label: string, fn: () => Promise<Person>) => Promise<void>;
 
 function ProfileForm({ p, run }: { p: Person; run: Run }) {
-  const { f, setF, input } = useForm({ fullName: p.full_name ?? '', email: p.email ?? '', cnic: p.cnic ?? '', altPhone: p.alt_phone ? local(p.alt_phone) : '', gender: p.gender ?? '' });
+  const { f, setF, input } = useForm({ fullName: p.full_name ?? '', fatherName: p.father_name ?? '', email: p.email ?? '', cnic: p.cnic ?? '',
+    cnicExpiry: p.cnic_expiry ? p.cnic_expiry.slice(0, 10) : '', altPhone: p.alt_phone ? local(p.alt_phone) : '',
+    whatsappPhone: p.whatsapp_phone ? local(p.whatsapp_phone) : '', gender: p.gender ?? '' });
+  // A login that sees the CNIC masked (36302-*******-1) must not send it back: only a changed CNIC is saved.
+  const save = () => {
+    const { cnic, ...rest } = f;
+    return adminApi.editPerson(p.id, { ...rest, ...(cnic !== (p.cnic ?? '') ? { cnic } : {}), gender: f.gender || null, cnicExpiry: f.cnicExpiry || null });
+  };
   return (
-    <Panel title="Zaati maloomat">
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run('Record save ho gaya.', () => adminApi.editPerson(p.id, { ...f, gender: f.gender || null })); }}>
+    <Panel title="Zaati maloomat" right={<SignupBadge source={p.signup_source} verified={p.is_phone_verified} />}>
+      <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run('Record save ho gaya.', save); }}>
         <label className="block text-sm font-semibold">Mobile (login number)<input aria-label="Mobile" disabled value={local(p.phone)} className={`${field} bg-black/5`} /></label>
-        {input('fullName', 'Poora naam')}{input('cnic', 'CNIC', '36302-1234567-1')}{input('email', 'Email')}{input('altPhone', 'Doosra number')}
+        {input('fullName', 'Poora naam')}{input('fatherName', 'Walid ka naam')}{input('cnic', 'CNIC', '36302-1234567-1')}{input('cnicExpiry', 'CNIC expiry (YYYY-MM-DD)', '2030-12-31')}
+        {input('email', 'Email')}{input('altPhone', 'Doosra number')}{input('whatsappPhone', 'WhatsApp number')}
         <label className="block text-sm font-semibold">Jins
           <select aria-label="Jins" value={f.gender} onChange={(e) => setF((x) => ({ ...x, gender: e.target.value }))} className={field}>
             <option value="">—</option><option value="male">Mard</option><option value="female">Aurat</option><option value="other">Other</option>
@@ -205,6 +214,7 @@ function ProfileForm({ p, run }: { p: Person; run: Run }) {
         </label>
         <button className="h-11 rounded-xl bg-brand font-bold text-white md:col-span-2">Save karein</button>
       </form>
+      {p.role === 'customer' && <div className="mt-3"><div className="mb-1 text-sm font-semibold">Refund ke liye account</div><BankBox kind="customer" id={p.id} bank={p.bank} /></div>}
     </Panel>
   );
 }
@@ -254,6 +264,7 @@ function RiderForm({ p, run }: { p: Person; run: Run }) {
         {input('vehicleRegNo', 'Bike number')}{input('drivingLicenseNo', 'License number')}{input('codLimit', 'Cash had (Rs)', '5000')}
         <button className="h-11 rounded-xl bg-brand font-bold text-white md:col-span-2">Save karein</button>
       </form>
+      <div className="mt-3"><div className="mb-1 text-sm font-semibold">Payment ka account</div><BankBox kind="rider" id={r.id} bank={r.bank} /></div>
       <DocUpload kind="riders" id={r.id} urls={r.doc_urls} run={run} />
     </Panel>
   );
@@ -282,6 +293,7 @@ function StoreForm({ pid, s, run }: { pid: string; s: PersonStore; run: Run }) {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.hasOwnRiders} onChange={(e) => setF((x) => ({ ...x, hasOwnRiders: e.target.checked }))} /> Apne riders</label>
         <button className="h-11 rounded-xl bg-brand font-bold text-white md:col-span-2">Save karein</button>
       </form>
+      <div className="mt-3"><div className="mb-1 text-sm font-semibold">Payment ka account{s.whatsapp_phone ? ` · WhatsApp ${s.whatsapp_phone}` : ''}{s.ntn_no ? ` · NTN ${s.ntn_no}` : ''}{s.timings_text ? ` · ${s.timings_text}` : ''}</div><BankBox kind="store" id={s.id} bank={s.bank} /></div>
       <DocUpload kind="stores" id={s.id} urls={s.doc_urls} run={run} />
     </Panel>
   );

@@ -1,3 +1,4 @@
+import { can } from '../../common/auth/permissions';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { pageNo } from '../../common/paging';
@@ -105,8 +106,8 @@ export class WalletController {
   }
 
   @Perm('finance.view') @Get('admin/payouts')
-  sheet(@Query('periodStart') periodStart: string) {
-    return this.payouts.sheet(periodStart);
+  sheet(@Query('periodStart') periodStart: string, @CurrentUser() u: AuthUser) {
+    return this.payouts.sheet(periodStart, can(u, 'bank.view'));
   }
 
   /** Same as the Monday 06:00 job, on demand (e.g. the server was off on Monday morning). Safe to repeat. */

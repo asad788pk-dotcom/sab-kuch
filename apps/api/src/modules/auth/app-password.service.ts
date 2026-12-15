@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { randomInt } from 'crypto';
 import { securityEvent } from '../../common/security/security-log';
@@ -65,6 +65,56 @@ export class AppPasswordService implements OnApplicationBootstrap {
     await this.db.query(`UPDATE app_credentials SET failed_count = 0, locked_until = NULL, updated_at = NOW() WHERE user_id = $1`, [u.id]);
     await this.db.query(`UPDATE users SET last_login_at = NOW() WHERE id = $1`, [u.id]);
     return this.auth.issueTokens(u.id, deviceId);
+  }
+
+  /**
+   * POST /auth/signup : a person makes their own account (customer app / web app, partner panel, rider app).
+   * Number + name + password. When the server sends SMS codes (APP_LOGIN otp | both) the code is needed too,
+   * so nobody can take another person's number. With password login only (no SMS yet) a number that already
+   * has an account is refused: that person logs in, or gets a new password from the office.
+   * Afterwards the app shows the full form (customer details, or the pharmacy / shop / rider application).
+   */
+  async signup(b: { phone: string; password: string; fullName: string; code?: string; source?: string; deviceId?: string }, ip?: string) {
+    if (!env.SELF_SIGNUP) throw new ForbiddenException('Khud account banana abhi band hai. SAB KUCH office se rabta karein.');
+    const phone = normalisePkPhone(b.phone);
+    const name = b.fullName.trim().replace(/\s+/g, ' ');
+    if (name.length < 3) throw new BadRequestException({ message: 'Apna poora naam likhein', field: 'fullName' });
+    this.check(b.password, phone);
+    let verified = false;
+    if (env.APP_LOGIN !== 'password') {
+      if (!b.code) throw new BadRequestException({ message: 'Mobile par aaya hua 6 hindson ka code likhein', field: 'code', needsCode: true });
+      await this.auth.consumeOtp(phone, b.code, ip);
+      verified = true;
+    }
+    const source = ['app', 'web', 'partner', 'rider'].includes(b.source ?? '') ? b.source! : 'app';
+    const hash = await argon2.hash(b.password, ARGON);
+    const userId = await this.db.tx(async (c) => {
+      const existing = await this.db.one<{ id: string; is_active: boolean; has_pw: boolean }>(
+        `SELECT u.id, u.is_active, (c.user_id IS NOT NULL) AS has_pw FROM users u LEFT JOIN app_credentials c ON c.user_id = u.id
+         WHERE u.phone = $1 FOR UPDATE OF u`, [phone], c);
+      if (existing && (existing.has_pw || !verified)) {
+        throw new ConflictException({ code: 'SIGNUP_EXISTS',
+          message: 'Is number ka account pehle se bana hua hai. "Login" se andar aayein. Password nahi ya bhool gaye? SAB KUCH office se naya password lein.' });
+      }
+      if (existing && !existing.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+      const u = existing
+        ? await this.db.one<{ id: string }>(
+            `UPDATE users SET is_phone_verified = TRUE, full_name = COALESCE(full_name, $2), last_login_at = NOW() WHERE id = $1 RETURNING id`,
+            [existing.id, name], c)
+        : await this.db.one<{ id: string }>(
+            `INSERT INTO users (phone, full_name, is_phone_verified, city_id, signup_source, signup_ip, last_login_at)
+             VALUES ($1, $2, $3, (SELECT id FROM cities WHERE slug = 'multan'), $4, $5::inet, NOW()) RETURNING id`,
+            [phone, name, verified, source, ip ?? null], c);
+      await this.db.query(
+        `INSERT INTO app_credentials (user_id, password_hash, set_by_user_id) VALUES ($1, $2, $1)
+         ON CONFLICT (user_id) DO NOTHING`, [u!.id, hash], c);
+      await this.db.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, after, ip) VALUES ($1, 'user.signup', 'user', $2, $3, $4::inet)`,
+        [u!.id, u!.id, { source, phoneChecked: verified }, ip ?? null], c);
+      return u!.id;
+    });
+    this.log.log(`New account by self sign-up (${source}), user ${userId.slice(0, 8)}`);
+    return this.auth.issueTokens(userId, b.deviceId);
   }
 
   /**

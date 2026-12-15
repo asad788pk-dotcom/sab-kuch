@@ -67,6 +67,7 @@ export interface ServerToClientEvents {
   'kyc.decision': (p: { kind: 'rider' | 'store'; id: string; status: 'approved' | 'rejected'; note: string | null }) => void; // -> user
   'admin.application': (p: { kind: 'rider' | 'store'; id: string; name: string }) => void; // -> admin:city:{id}
   'admin.escalation': (p: { orderId: string; orderNumber: string; body: string }) => void; // -> admin:city:{id}
+  'admin.bank_changed': (p: { kind: 'customer' | 'store' | 'rider'; id: string }) => void; // -> admin:city:{id}
 
   // ---- Service bookings (plumber, electrician, mechanic ...) ----
   'booking.new': (p: {                          // -> store:{id} (providers of that type nearby)

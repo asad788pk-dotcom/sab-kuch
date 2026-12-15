@@ -1,7 +1,8 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { map } from 'rxjs';
 import type { AuthUser } from '../auth/auth.types';
-import { MASKED_ROLES } from '../auth/permissions';
+import { CNIC_FULL_ROLES, MASKED_ROLES } from '../auth/permissions';
+import { maskCnic } from './pii';
 
 /** +923001234567 -> +92300****567 ; 36302-1234567-1 -> 363**-*******-1 */
 export function maskValue(v: string): string {
@@ -26,6 +27,19 @@ function mask(x: unknown, depth = 0): unknown {
   return out;
 }
 
+const CNIC_KEY = /cnic$/i;
+/** CNIC numbers only (accounts, logistics): 36302-*******-1. */
+function maskCnics(x: unknown, depth = 0): unknown {
+  if (depth > 8 || x === null || typeof x !== 'object') return x;
+  if (Array.isArray(x)) return x.map((i) => maskCnics(i, depth + 1));
+  if (x instanceof Date) return x;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    out[k] = CNIC_KEY.test(k) && typeof v === 'string' ? maskCnic(v) : maskCnics(v, depth + 1);
+  }
+  return out;
+}
+
 /**
  * Call-center logins (support) see phone and CNIC numbers masked in every answer and no identity documents.
  * Done once here for all endpoints, so a new screen can't forget it.
@@ -34,7 +48,10 @@ function mask(x: unknown, depth = 0): unknown {
 export class MaskInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler) {
     const u: AuthUser | undefined = ctx.switchToHttp().getRequest()?.user;
-    if (!u || u.amr !== 'mfa' || !MASKED_ROLES.includes(u.role)) return next.handle();
-    return next.handle().pipe(map((body) => mask(body)));
+    if (!u || u.amr !== 'mfa') return next.handle();
+    if (MASKED_ROLES.includes(u.role)) return next.handle().pipe(map((body) => mask(body)));
+    // Accounts, logistics: whole CNIC numbers only for the people who check registrations.
+    if (!CNIC_FULL_ROLES.includes(u.role)) return next.handle().pipe(map((body) => maskCnics(body)));
+    return next.handle();
   }
 }
