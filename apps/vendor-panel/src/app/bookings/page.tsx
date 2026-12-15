@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BillButton, PhotoChat } from '@/components/PhotoChat';
 import { Shell } from '@/components/Shell';
 import { DEMO } from '@/lib/api';
 import { bookingsApi, rs, SLOT, STATUS, type Booking } from '@/lib/biz';
@@ -81,7 +82,8 @@ export default function BookingsPage() {
                   {b.area && <span className="rounded-full bg-black/5 px-2.5 py-0.5">{b.area}</span>}
                   {b.distance_m != null && <span className="rounded-full bg-black/5 px-2.5 py-0.5">{(b.distance_m / 1000).toFixed(1)} km</span>}
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="mt-3"><PhotoChat topic="booking" id={b.id} startOpen={false} title="Customer ki tasveerein" /></div>
+                <div className="grid grid-cols-2 gap-2">
                   <button disabled={busy === b.id} className="h-11 rounded-xl border border-line font-semibold disabled:opacity-50" onClick={() => act(b.id, () => bookingsApi.decline(sid, b.id))}>Nahi</button>
                   <button disabled={busy === b.id} className="h-11 rounded-xl bg-brand font-bold text-white disabled:opacity-50" onClick={() => setTake(b)}>Kaam lein</button>
                 </div>
@@ -108,7 +110,8 @@ export default function BookingsPage() {
                   <div><span className="text-black/55">Visit fee:</span> {rs(b.visit_fee)}{b.estimate != null && <> · andaza {rs(b.estimate)}</>}</div>
                 </dl>
                 {b.lat != null && b.lng != null && <a className="mt-1 inline-block text-sm underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${b.lat},${b.lng}`}>Naqshay par rasta</a>}
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3"><PhotoChat topic="booking" id={b.id} startOpen={false} /></div>
+                <div className="flex flex-wrap gap-2">
                   {b.status === 'accepted' && <button disabled={busy === b.id} className="h-11 rounded-xl bg-plum px-4 font-bold text-white" onClick={() => act(b.id, () => bookingsApi.status(sid, b.id, 'on_the_way'))}>Raste mein hun</button>}
                   {b.status !== 'started' && <button disabled={busy === b.id} className="h-11 rounded-xl border border-line px-4 font-semibold" onClick={() => act(b.id, () => bookingsApi.status(sid, b.id, 'started'))}>Kaam shuru</button>}
                   <button disabled={busy === b.id} className="h-11 rounded-xl bg-ok px-4 font-bold text-white" onClick={() => setFinish(b)}>Kaam mukammal</button>
@@ -128,7 +131,8 @@ export default function BookingsPage() {
               {done.map((b) => (
                 <li key={b.id} className="flex flex-wrap justify-between gap-2 p-3 text-[15px]">
                   <span>{b.booking_number} · {b.category}</span>
-                  <span>{STATUS[b.status]}{b.final_amount != null && <> · {rs(b.final_amount)}{b.commission_amount != null && <span className="text-black/50"> (commission {rs(b.commission_amount)})</span>}</>}</span>
+                  <span className="flex flex-wrap items-center gap-2">{STATUS[b.status]}{b.final_amount != null && <> · {rs(b.final_amount)}{b.commission_amount != null && <span className="text-black/50"> (commission {rs(b.commission_amount)})</span>}</>}
+                    <BillButton kind="booking" id={b.id} className="h-9 text-sm" /></span>
                 </li>
               ))}
             </ul>

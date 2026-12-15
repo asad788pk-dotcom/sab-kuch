@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { productPhoto } from '../photos/product-photos.controller';
 import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
@@ -24,7 +25,7 @@ const CreateProduct = z.object({
   categoryId: z.number().int().optional(),
   masterProductId: z.string().uuid().optional(),
   description: z.string().optional(),
-  imageUrls: z.array(z.string().url()).max(6).default([]),
+  imageUrls: z.array(productPhoto).max(6).default([]),   // uploaded photos or internet pictures
   isRxOnly: z.boolean().default(false),
   variants: z.array(Variant).min(1).max(10),
 });

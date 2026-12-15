@@ -1,5 +1,10 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
+
+/** Server file links ('/v1/files/...', '/v1/bill/...') point at the API, not this panel. */
+export function fileUrl(u: string): string {
+  return u.startsWith('/') ? BASE.replace(/\/v1\/?$/, '') + u : u;
+}
 const KEY = 'sab_admin_session';
 
 export interface AdminSession {

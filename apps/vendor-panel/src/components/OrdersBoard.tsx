@@ -6,6 +6,7 @@ import { getSocket } from '@/lib/socket';
 import { rupees } from '@/lib/rx';
 import { ACTIVE, ordersApi, STATUS_UR, type ChangeLine, type OrderDetail, type StoreOrder } from '@/lib/orders';
 import { Countdown, useNow } from '@/lib/timer';
+import { BillButton, PhotoChat } from './PhotoChat';
 import { Shell } from './Shell';
 
 /** Live order board: accept / reject / packed (calls a rider) / own-rider delivery with the customer's OTP. */
@@ -131,7 +132,9 @@ export function OrdersBoard() {
                     <PackChecklist order={o} detail={d} busy={busy === o.id} onPacked={() => act(o.id, () => ordersApi.ready(o.id))} />
                   )}
                   {o.delivery_mode === 'store_rider' && ['ready_for_pickup', 'picked_up'].includes(o.status) && <OwnDelivery id={o.id} onDone={load} />}
+                  {o.status !== 'placed' && <BillButton kind="order" id={o.id} />}
                 </div>
+                <div className="mt-3"><PhotoChat topic="order" id={o.id} startOpen={false} /></div>
                 {editing === o.id && d && (
                   <ChangeBill detail={d} onCancel={() => setEditing(null)}
                     onSend={(lines, note) => act(o.id, async () => { await ordersApi.change(o.id, lines, note); setEditing(null); })} />
@@ -145,8 +148,9 @@ export function OrdersBoard() {
             <h2 className="mb-2 mt-8 text-sm font-semibold text-black/55">Pichle orders</h2>
             <div className="rounded-2xl border border-line bg-white">
               {past.map((o) => (
-                <div key={o.id} className="flex justify-between border-b border-line px-4 py-2 text-sm last:border-0">
+                <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-sm last:border-0">
                   <span>{o.order_number}</span><span>{o.delivery_mode === 'platform_rider' && o.subtotal != null ? `Bill ${rupees(Number(o.subtotal))}` : rupees(Number(o.total_amount))}</span><span className="font-semibold">{STATUS_UR[o.status] ?? o.status}</span>
+                  {o.status === 'delivered' && <BillButton kind="order" id={o.id} className="h-8 text-sm" />}
                 </div>
               ))}
             </div>

@@ -40,7 +40,8 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $runtime 'links.json'), ($links | ConvertTo-Json), $utf8)
 [System.IO.File]::WriteAllLines((Join-Path $runtime 'LINKS.txt'), @(
   "Testers ka page (yehi bhejein): $($links.main)",
-  "Pharmacy panel: $($links.pharmacy)",
+  "Customer app computer par (browser, number + password): $($links.main)/customer/",
+  "Dukaan / pharmacy / service panel (computer ya phone ke browser mein): $($links.pharmacy)",
   "Admin panel: $($links.admin)",
   "Test accounts ka password: $password  (numbers: local-test\TEST-ACCOUNTS.txt)",
   "Bane: $($links.startedAt)"), $utf8)
@@ -58,7 +59,8 @@ Write-Host '   TESTERS KO YEH LINK BHEJEIN (WhatsApp par paste kar dein, copy ho
 Write-Host ''
 Write-Host "        $($links.main)" -ForegroundColor Yellow
 Write-Host ''
-Write-Host "   Pharmacy panel ..... $($links.pharmacy)"
+Write-Host "   Customer (computer) . $($links.main)/customer/"
+Write-Host "   Dukaan/pharmacy panel $($links.pharmacy)   (computer ya phone browser)"
 Write-Host "   Admin panel ........ $($links.admin)"
 Write-Host "   Test password ...... $password   (test numbers: local-test\TEST-ACCOUNTS.txt)"
 Write-Host ''

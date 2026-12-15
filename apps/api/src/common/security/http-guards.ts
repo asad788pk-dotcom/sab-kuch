@@ -1,3 +1,4 @@
+import { BILL_SCRIPT_HASH } from '../../modules/photos/bill-script';
 import type { NextFunction, Request, Response } from 'express';
 import { securityEvent } from './security-log';
 
@@ -40,6 +41,11 @@ export const securityHeaders: Mw = (req, res, next) => {
     // A business's order page: plain HTML with no scripts, which its own website may show in a frame.
     res.setHeader('Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'; frame-ancestors *");
+  } else if (req.path.startsWith('/v1/bill/')) {
+    // A printable bill: its own styles and one fixed Print-button script (by hash), nothing loaded from outside.
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy',
+      `default-src 'none'; style-src 'unsafe-inline'; script-src ${BILL_SCRIPT_HASH}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
   } else {
     res.setHeader('X-Frame-Options', 'DENY');
     // JSON answers never need scripts; signed files (photos, PDFs, voice) are left to the browser's viewer.

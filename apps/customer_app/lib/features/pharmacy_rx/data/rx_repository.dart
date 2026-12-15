@@ -41,7 +41,7 @@ abstract class RxRepository {
 
   /// Chat with one pharmacy about this prescription.
   Future<List<ChatMessage>> chat(String requestId, String storeId);
-  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec});
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec, RxPhoto? photo});
 }
 
 class ApiRxRepository implements RxRepository {
@@ -106,13 +106,14 @@ class ApiRxRepository implements RxRepository {
   }
 
   @override
-  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec}) async {
+  Future<ChatMessage> say(String requestId, String storeId, {String? text, Uint8List? audio, String? audioMime, int? audioSec, RxPhoto? photo}) async {
     final form = FormData.fromMap({
       if (text != null && text.isNotEmpty) 'body': text,
       if (audio != null) ...{
         'audioSec': '${audioSec ?? 0}',
         'audio': MultipartFile.fromBytes(audio, filename: audioMime == 'audio/webm' ? 'voice.webm' : 'voice.m4a', contentType: DioMediaType.parse(audioMime ?? 'audio/mp4')),
       },
+      if (photo != null) 'photo': MultipartFile.fromBytes(photo.bytes, filename: photo.name, contentType: DioMediaType.parse(photo.mimeType)),
     });
     final r = await _api.dio.post('/prescriptions/$requestId/chat/$storeId', data: form);
     return ChatMessage.fromJson(Map<String, dynamic>.from(r.data as Map));

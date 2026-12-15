@@ -53,7 +53,7 @@ export default function WalletPage() {
           </div>
         )}
         <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
-          <table className="w-full text-sm">
+          <table className="rtable w-full text-sm">
             <thead className="bg-black/[.03] text-left text-black/60">
               <tr>
                 <th className="px-3 py-2">Order</th><th className="px-3 py-2 text-right">Dawai ka bill</th><th className="px-3 py-2 text-right">Commission</th>

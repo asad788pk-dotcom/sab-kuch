@@ -30,6 +30,9 @@ import { RxExpiryCron } from './modules/prescriptions/expiry.cron';
 import { GeminiOcrService } from './modules/prescriptions/gemini-ocr.service';
 import { PrescriptionsController } from './modules/prescriptions/prescriptions.controller';
 import { RxChatController } from './modules/prescriptions/rx-chat.controller';
+import { PhotoChatController } from './modules/photos/photo-chat.controller';
+import { BillsController } from './modules/photos/bills.controller';
+import { ProductPhotosController } from './modules/photos/product-photos.controller';
 import { OcrProcessor, PrescriptionsService } from './modules/prescriptions/prescriptions.service';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
@@ -70,7 +73,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
   ],
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
+    OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, PhotoChatController, BillsController, ProductPhotosController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
     BusinessTypesController, BusinessesController, BookingsController, ExternalController,
     CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,

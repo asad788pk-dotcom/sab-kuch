@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { rupees } from '@/lib/admin';
 import { BOOKING_STATUS, platformApi, SLOT_LABEL, type BookingRow } from '@/lib/platform';
+import { BillLink, ChatView } from './ChatView';
 import { btn, Field, inputCls, Modal, Panel, Pill, Table, td } from './ui';
 
 const TONE: Record<string, 'ok' | 'warn' | 'bad' | 'brand' | 'mut'> = {
@@ -16,6 +17,7 @@ export function Bookings({ canAct }: { canAct: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [cancel, setCancel] = useState<BookingRow | null>(null);
   const [reason, setReason] = useState('');
+  const [view, setView] = useState<string | null>(null);
 
   const load = () => platformApi.bookings(status || undefined, q.trim() || undefined).then(setRows).catch((e) => setErr((e as Error).message));
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [status, q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,6 +47,7 @@ export function Bookings({ canAct }: { canAct: boolean }) {
                 {b.commission_amount != null && <div className="text-sm text-black/55">commission {rupees(b.commission_amount)}</div>}</td>
               <td className={td}><Pill tone={TONE[b.status] ?? 'mut'}>{BOOKING_STATUS[b.status] ?? b.status}</Pill></td>
               <td className={td}>
+                <button className="mr-1 rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setView(view === b.id ? null : b.id)}>Tasveer / bill</button>
                 {canAct && ['requested', 'accepted', 'on_the_way', 'started'].includes(b.status) &&
                   <button className="rounded-lg border border-red-200 px-2 py-1 text-sm font-semibold text-red-700" onClick={() => { setReason(''); setCancel(b); }}>Cancel</button>}
               </td>
@@ -53,6 +56,16 @@ export function Bookings({ canAct }: { canAct: boolean }) {
         </Table>
         {rows?.length === 0 && <p className="p-3 text-black/50">Koi booking nahi.</p>}
       </Panel>
+      {view && (
+        <Panel>
+          <div className="flex flex-wrap items-center gap-2 p-3">
+            <b>{rows?.find((x) => x.id === view)?.booking_number}</b>
+            <BillLink kind="booking" id={view} />
+            <button className="h-10 rounded-xl border border-line px-4" onClick={() => setView(null)}>Band</button>
+          </div>
+          <div className="px-3 pb-3"><ChatView key={view} topic="booking" id={view} /></div>
+        </Panel>
+      )}
       {cancel && (
         <Modal title={`${cancel.booking_number} cancel karein?`}>
           <p className="text-black/65">Customer aur provider dono ko khabar ho jayegi.</p>

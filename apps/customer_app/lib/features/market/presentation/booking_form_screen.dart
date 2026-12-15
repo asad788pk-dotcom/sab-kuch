@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../addresses/domain/picked_address.dart';
+import '../../photos/photo_chat.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
@@ -27,6 +28,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   bool _busy = false;
   String? _err;
   Business? _store;
+  final List<PickedPhoto> _photos = [];
+  String? _link;
 
   static DateTime get _today {
     final n = DateTime.now();
@@ -66,6 +69,28 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     if (p != null) ref.read(deliveryAddressProvider.notifier).state = p;
   }
 
+  Future<void> _askLink() async {
+    final c = TextEditingController();
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Internet ka link'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(hintText: 'https://...', helperText: 'Jis page par cheez dekhi, uska link paste karein'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Wapas')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Lagaein')),
+        ],
+      ),
+    );
+    if (v == null || v.isEmpty || !mounted) return;
+    setState(() => _link = v.startsWith('http') ? v : 'https://$v');
+  }
+
   Future<void> _send(BizType t) async {
     final a = ref.read(deliveryAddressProvider);
     final text = _desc.text.trim();
@@ -79,7 +104,23 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             date: _iso(_day), slot: _slot, description: text,
           );
       ref.invalidate(myBookingsProvider);
-      if (mounted) context.pushReplacement('/booking/${b.id}?new=1');
+      // Photos and the link go with the job: the provider who accepts (and those offered it) sees them.
+      var photoFailed = false;
+      final chat = ref.read(photoChatRepositoryProvider);
+      try {
+        if (_link != null) await chat.send('booking', b.id, link: _link, text: 'Is cheez ka link');
+        for (final p in _photos) {
+          await chat.send('booking', b.id, photo: p);
+        }
+      } catch (_) {
+        photoFailed = true;
+      }
+      if (!mounted) return;
+      if (photoFailed) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Booking chali gayi, lekin kuch tasveerein nahi gayin. Booking ke page par "Tasveer / baat" se dobara bhejein.')));
+      }
+      context.pushReplacement('/booking/${b.id}?new=1');
     } catch (e) {
       if (mounted) setState(() => (_busy = false, _err = friendlyError(e)));
     }
@@ -130,6 +171,41 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
           maxLength: 500,
           decoration: const InputDecoration(hintText: 'Misaal: kitchen ka nalka tapak raha hai'),
         ),
+        const _Label('Tasveer (agar ho)'),
+        Text('Masle ki tasveer lagaein, ya internet par dekhi cheez ka link. $who dekh kar sahi saaman le kar aayega.',
+            style: const TextStyle(color: Colors.black54, fontSize: 13)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final p in _photos)
+            Stack(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(p.bytes, width: 72, height: 72, fit: BoxFit.cover)),
+              Positioned(
+                right: 0,
+                top: 0,
+                child: InkWell(
+                  onTap: () => setState(() => _photos.remove(p)),
+                  child: const CircleAvatar(radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                ),
+              ),
+            ]),
+          if (_photos.length < 4)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: Text(_photos.isEmpty ? 'Tasveer lagaein' : 'Aur tasveer'),
+              onPressed: () async {
+                final p = await pickPhotos(context, max: 4 - _photos.length);
+                if (p.isNotEmpty && mounted) setState(() => _photos.addAll(p));
+              },
+            ),
+          if (_link == null)
+            TextButton.icon(icon: const Icon(Icons.link), label: const Text('Link lagaein'), onPressed: _askLink)
+          else
+            InputChip(
+              avatar: const Icon(Icons.link, size: 18),
+              label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(_link!, overflow: TextOverflow.ellipsis)),
+              onDeleted: () => setState(() => _link = null),
+            ),
+        ]),
         const _Label('Kis din?'),
         SizedBox(
           height: 64,

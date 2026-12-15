@@ -307,11 +307,12 @@ class ChatMessage {
         fromMe = j['sender'] == 'customer',
         body = j['body'] as String?,
         audioUrl = j['audio_url'] as String?,
+        imageUrl = j['image_url'] as String?,
         audioSec = _int(j['audio_sec']),
         at = DateTime.tryParse('${j['created_at']}')?.toLocal() ?? DateTime.now();
   final String id;
   final bool fromMe;
-  final String? body, audioUrl;
+  final String? body, audioUrl, imageUrl;
   final int? audioSec;
   final DateTime at;
 }

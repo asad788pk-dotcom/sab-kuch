@@ -58,7 +58,7 @@ export interface RxDetail {
 }
 
 export interface PriceMemory { name: string; unit_label: string; unit_price: number }
-export interface ChatMessage { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string }
+export interface ChatMessage { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; image_url?: string | null; created_at: string }
 
 export interface QuoteInput {
   lines: VerifiedLine[];
@@ -91,9 +91,10 @@ export const rxApi = {
     DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/price-memory?q=${encodeURIComponent(q)}`),
   chat: (storeId: string, id: string): Promise<ChatMessage[]> =>
     DEMO ? Promise.resolve([]) : api(`/pharmacy/${storeId}/rx-requests/${id}/chat`),
-  say: (storeId: string, id: string, msg: { body?: string; audio?: Blob; audioSec?: number }): Promise<ChatMessage> => {
+  say: (storeId: string, id: string, msg: { body?: string; audio?: Blob; audioSec?: number; photo?: File }): Promise<ChatMessage> => {
     const fd = new FormData();
     if (msg.body) fd.append('body', msg.body);
+    if (msg.photo) fd.append('photo', msg.photo);
     if (msg.audio) { fd.append('audio', msg.audio, 'voice.webm'); fd.append('audioSec', String(msg.audioSec ?? 0)); }
     return api(`/pharmacy/${storeId}/rx-requests/${id}/chat`, { method: 'POST', body: fd });
   },
