@@ -1,3 +1,4 @@
+import { maskForRole } from '../../common/security/mask.interceptor';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -47,7 +48,7 @@ export class LedgersController {
        WHERE $1::text IS NOT NULL
        ORDER BY deliveries DESC, rider`, ['x', from, to]);
     if (format === 'csv') return this.csv(u, res, `riders_${from}_${to}`, r.rows, 'export.riders_ledger');
-    res.json({ from, to, riders: r.rows });
+    res.json(maskForRole(u, { from, to, riders: r.rows }));
   }
 
   @Perm('ledger.view') @Get('admin/ledgers/riders/:riderId')
@@ -56,7 +57,7 @@ export class LedgersController {
     const range = dayRange(f, t, 7);
     const out = await this.riderLedger(riderId, range, true);
     if (format === 'csv') return this.csv(u, res, `rider_${out.rider.name ?? riderId}_${range.from}_${range.to}`, out.deliveries, 'export.rider_ledger');
-    res.json(out);
+    res.json(maskForRole(u, out));
   }
 
   private async riderLedger(riderId: string, { from, to }: { from: string; to: string }, staff: boolean) {
@@ -145,7 +146,7 @@ export class LedgersController {
        WHERE $1::text IS NOT NULL
        ORDER BY bills DESC, s.store_name`, ['x', from, to]);
     if (format === 'csv') return this.csv(u, res, `businesses_${from}_${to}`, r.rows, 'export.stores_ledger');
-    res.json({ from, to, stores: r.rows });
+    res.json(maskForRole(u, { from, to, stores: r.rows }));
   }
 
   @Perm('ledger.view') @Get('admin/ledgers/stores/:storeId')
@@ -154,7 +155,7 @@ export class LedgersController {
     const range = dayRange(f, t, 30);
     const out = await this.storeLedger(storeId, range);
     if (format === 'csv') return this.csv(u, res, `business_${out.store.store_name}_${range.from}_${range.to}`, out.orders, 'export.store_ledger');
-    res.json(out);
+    res.json(maskForRole(u, out));
   }
 
   private async storeLedger(storeId: string, { from, to }: { from: string; to: string }) {

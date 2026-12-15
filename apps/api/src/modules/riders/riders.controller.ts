@@ -98,9 +98,13 @@ export class RidersController {
   /** Vendor: "platform rider chahiye" button (also auto-called on ready for platform_rider orders). */
   @Roles('vendor') @Post('orders/:id/request-platform-rider')
   async requestPlatform(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const o = await this.db.one(`SELECT store_id FROM orders WHERE id = $1`, [id]);
+    const o = await this.db.one(`SELECT store_id, status, rider_id FROM orders WHERE id = $1`, [id]);
     if (!o) throw new ForbiddenException();
     assertStoreAccess(u, o.store_id);
+    // Only before a rider has the parcel: a picked-up, delivered or cancelled order can't be switched.
+    if (!['accepted', 'ready_for_pickup'].includes(o.status) || o.rider_id) {
+      throw new BadRequestException('Is order ke liye ab rider nahi mangwaya ja sakta.');
+    }
     await this.db.query(`UPDATE orders SET delivery_mode = 'platform_rider' WHERE id = $1`, [id]);
     await this.dispatch.requestPlatformRider(id);
     return { ok: true };

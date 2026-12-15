@@ -16,7 +16,7 @@ import { can, isStaffRole } from '../../common/auth/permissions';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { env } from '../../config/env';
-import { maskCnic, scrubPii } from '../../common/security/pii';
+import { maskCnic, piiSearchSql, scrubPii } from '../../common/security/pii';
 import { BankFields, BankService, readBank, type BankOwner } from './bank';
 
 /**
@@ -406,7 +406,7 @@ export class RegistrationController {
 
   /** Customers who signed up, newest first. Search by name or phone. */
   @Perm('people.view') @Get('admin/cities/:cityId/customers')
-  async customers(@Param('cityId', ParseIntPipe) cityId: number, @Query('q') q?: string) {
+  async customers(@Param('cityId', ParseIntPipe) cityId: number, @Query('q') q?: string, @CurrentUser() me?: AuthUser) {
     const r = await this.db.query(
       `SELECT u.id, u.full_name, u.phone, u.email, u.registered_at, u.created_at, u.last_login_at, u.is_active,
               u.signup_source, u.is_phone_verified,
@@ -416,7 +416,7 @@ export class RegistrationController {
               (SELECT count(*) FROM prescription_requests p WHERE p.customer_id = u.id)::int AS requests
        FROM users u
        WHERE u.role = 'customer' AND (u.city_id = $1 OR u.city_id IS NULL)
-         AND ($2::text IS NULL OR u.phone LIKE '%' || $2 || '%' OR u.full_name ILIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR ${piiSearchSql(me, 'phone', 'u.phone', '$2')} OR u.full_name ILIKE '%' || $2 || '%')
        ORDER BY u.created_at DESC LIMIT 200`, [cityId, q?.trim() ? q.trim().replace(/^0/, '') : null]);
     return r.rows;
   }
@@ -673,7 +673,7 @@ export class RegistrationController {
 
   /** Search everyone (customers, riders, pharmacy staff) by name, phone or CNIC, for the registration desk. */
   @Perm('people.view') @Get('admin/people')
-  async people(@Query('q') q?: string, @Query('role') role?: string) {
+  async people(@Query('q') q?: string, @Query('role') role?: string, @CurrentUser() me?: AuthUser) {
     const r = await this.db.query(
       `SELECT u.id, u.full_name, u.phone, u.cnic, u.role, u.is_active, u.registered_at, u.created_at,
               r.kyc_status AS rider_status,
@@ -681,7 +681,7 @@ export class RegistrationController {
                  OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = u.id)) AS stores
        FROM users u LEFT JOIN riders r ON r.user_id = u.id
        WHERE ($1::text IS NULL OR u.role::text = $1)
-         AND ($2::text IS NULL OR u.phone LIKE '%' || $2 || '%' OR u.full_name ILIKE '%' || $2 || '%' OR u.cnic LIKE '%' || $2 || '%'
+         AND ($2::text IS NULL OR ${piiSearchSql(me, 'phone', 'u.phone', '$2')} OR u.full_name ILIKE '%' || $2 || '%' OR ${piiSearchSql(me, 'cnic', 'u.cnic', '$2')}
               OR EXISTS (SELECT 1 FROM stores s WHERE s.store_name ILIKE '%' || $2 || '%' AND (s.owner_user_id = u.id
                    OR s.id IN (SELECT store_id FROM store_staff WHERE user_id = u.id))))
        ORDER BY u.created_at DESC LIMIT 100`,

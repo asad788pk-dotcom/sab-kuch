@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { PoolClient } from 'pg';
 import type { BookingStatus } from '@sab/shared';
+import type { AuthUser } from '../../common/auth/auth.types';
+import { piiSearchSql } from '../../common/security/pii';
 import { DatabaseService } from '../../database/database.service';
 import { applyCommission, commissionTerms, round2 } from '../orders/pricing';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -228,22 +230,31 @@ export class BookingsService {
     if (!b) throw new NotFoundException();
     const isCustomer = viewer.userId === b.customer_id;
     const isProvider = !!b.store_id && !!viewer.storeIds?.includes(b.store_id);
-    const canSeeOpen = b.status === 'requested' && viewer.storeIds?.length;
+    // Another provider may look at an open request only if it is one he is offered (his type, his reach, approved).
+    let canSeeOpen = false;
+    if (!isCustomer && !isProvider && !viewer.staff && b.status === 'requested' && viewer.storeIds?.length) {
+      for (const sid of viewer.storeIds.slice(0, 10)) {
+        if ((await this.openFor(sid)).some((x: any) => x.id === id)) { canSeeOpen = true; break; }
+      }
+    }
     if (!isCustomer && !isProvider && !viewer.staff && !canSeeOpen) throw new NotFoundException();
     const events = await this.db.query(
       `SELECT status, note, created_at FROM service_booking_events WHERE booking_id = $1 ORDER BY created_at`, [id]);
     const out: any = { ...b, events: events.rows };
     if (!isCustomer) delete out.completion_code;                 // only the customer sees his own code
-    if (!isCustomer && !isProvider && !viewer.staff) { delete out.customer_phone; delete out.customer_name; delete out.address_text; }
+    if (!isCustomer && !isProvider && !viewer.staff) {
+      // Before accepting, only the area: no house address, map point, name or number.
+      delete out.customer_phone; delete out.customer_name; delete out.address_text; delete out.lat; delete out.lng;
+    }
     if (viewer.staff) return out;
     // Customer and provider never get each other's numbers: the company stands in between (helpline).
     return isCustomer ? forCustomer(out) : forProvider(out);
   }
 
-  async adminList(status?: string, q?: string) {
+  async adminList(status?: string, q?: string, me?: AuthUser) {
     const r = await this.db.query(
       `${this.select(true)} WHERE ($1::text IS NULL OR b.status = $1)
-         AND ($2::text IS NULL OR b.booking_number ILIKE '%' || $2 || '%' OR cu.phone LIKE '%' || $2 || '%' OR s.store_name ILIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR b.booking_number ILIKE '%' || $2 || '%' OR ${piiSearchSql(me, 'phone', 'cu.phone', '$2')} OR s.store_name ILIKE '%' || $2 || '%')
        ORDER BY b.created_at DESC LIMIT 200`, [status || null, q ? String(q).slice(0, 60) : null]);
     return r.rows.map(({ completion_code, ...x }) => x);
   }

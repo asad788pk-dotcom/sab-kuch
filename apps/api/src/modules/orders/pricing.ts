@@ -96,7 +96,8 @@ export async function quoteDelivery(
      LEFT JOIN zones z ON z.city_id = s.city_id AND ST_Covers(z.boundary, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography)
      WHERE s.id = $1`, [storeId, lng, lat], c);
   const km = r.distance_m / 1000;
-  const fee = mode === 'self_pickup' ? 0 : round2(Number(r.base) + Math.max(0, km - 2) * Number(r.per_km));
+  // Whole rupees: cash on delivery can't collect paisa (Rs 151.86 became Rs 152).
+  const fee = mode === 'self_pickup' ? 0 : Math.ceil(Number(r.base) + Math.max(0, km - 2) * Number(r.per_km) - 1e-9);
   // A platform rider keeps RIDER_FEE_SHARE_PCT of the delivery fee (80% unless set); store riders are paid by the store.
   const riderFee = mode === 'platform_rider' ? riderShare(fee) : 0;
   return { distanceM: r.distance_m as number, zoneId: r.zone_id as number | null, deliveryFee: fee, riderFee };

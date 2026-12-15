@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { can, MASKED_ROLES, STAFF_ROLE_LIST } from '../../common/auth/permissions';
 import { CurrentUser, Perm } from '../../common/auth/decorators';
-import { maskValue } from '../../common/security/mask.interceptor';
+import { maskForRole, maskValue } from '../../common/security/mask.interceptor';
 import { DatabaseService } from '../../database/database.service';
 import { audit, dayRange, pkDateBetween, sendCsv } from './util';
 
@@ -76,7 +76,8 @@ export class ExportsController {
       const list: Record<string, unknown>[] = out.orders ?? out.deliveries ?? out.businesses ?? out.bookings ?? [];
       return sendCsv(res, `person_${(p.full_name ?? 'file').replace(/\s+/g, '_')}`, this.protect(u, list.length ? list : [p]));
     }
-    res.json(out);
+    // Sent by hand, so the masking interceptor never sees it: mask here (call center gets phones half hidden).
+    res.json(maskForRole(u, out));
   }
 
   private async rows(kind: Kind, from: string, to: string): Promise<Record<string, unknown>[]> {

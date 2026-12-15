@@ -14,8 +14,8 @@ const Variant = z.object({
   label: z.string().max(60),                    // '500 g', '1 kg', 'Strip of 10'
   unitType: z.enum(UNIT_TYPES),
   unitValue: z.number().positive(),
-  price: z.number().nonnegative(),
-  discountPrice: z.number().nonnegative().nullable().optional(),
+  price: z.number().positive('Qeemat 0 se zyada likhein'), // 0 would make the item free by mistake
+  discountPrice: z.number().positive().nullable().optional(),
   stockQuantity: z.number().int().nonnegative().default(0),
   skuBarcode: z.string().optional(),
   isDefault: z.boolean().default(false),
@@ -87,8 +87,8 @@ export class CatalogController {
   @Roles('vendor') @Patch('variants/:variantId')
   async updateVariant(@Param('variantId', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = z.object({
-      price: z.number().nonnegative().optional(),
-      discountPrice: z.number().nonnegative().nullable().optional(),
+      price: z.number().positive('Qeemat 0 se zyada likhein').optional(),
+      discountPrice: z.number().positive().nullable().optional(),
       stockDelta: z.number().int().optional(),
       isAvailable: z.boolean().optional(),
     }).parse(body);

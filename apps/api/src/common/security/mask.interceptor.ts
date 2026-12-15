@@ -28,16 +28,31 @@ function mask(x: unknown, depth = 0): unknown {
 }
 
 const CNIC_KEY = /cnic$/i;
-/** CNIC numbers only (accounts, logistics): 36302-*******-1. */
+/**
+ * CNIC numbers only (accounts, logistics): 36302-*******-1. Their CNIC / licence card pictures go too, because
+ * a picture shows the whole number.
+ */
 function maskCnics(x: unknown, depth = 0): unknown {
   if (depth > 8 || x === null || typeof x !== 'object') return x;
   if (Array.isArray(x)) return x.map((i) => maskCnics(i, depth + 1));
   if (x instanceof Date) return x;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
-    out[k] = CNIC_KEY.test(k) && typeof v === 'string' ? maskCnic(v) : maskCnics(v, depth + 1);
+    if (DOC_KEY.test(k)) out[k] = Array.isArray(v) ? [] : null;
+    else out[k] = CNIC_KEY.test(k) && typeof v === 'string' ? maskCnic(v) : maskCnics(v, depth + 1);
   }
   return out;
+}
+
+/**
+ * The same masking for an answer sent by hand (res.json), which the interceptor below never sees.
+ * Staff only (amr 'mfa'); everyone else gets the body back unchanged.
+ */
+export function maskForRole(u: AuthUser | undefined, body: unknown): unknown {
+  if (!u || u.amr !== 'mfa') return body;
+  if (MASKED_ROLES.includes(u.role)) return mask(body);
+  if (!CNIC_FULL_ROLES.includes(u.role)) return maskCnics(body);
+  return body;
 }
 
 /**
@@ -49,9 +64,9 @@ export class MaskInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler) {
     const u: AuthUser | undefined = ctx.switchToHttp().getRequest()?.user;
     if (!u || u.amr !== 'mfa') return next.handle();
-    if (MASKED_ROLES.includes(u.role)) return next.handle().pipe(map((body) => mask(body)));
-    // Accounts, logistics: whole CNIC numbers only for the people who check registrations.
-    if (!CNIC_FULL_ROLES.includes(u.role)) return next.handle().pipe(map((body) => maskCnics(body)));
+    // Call center: phones and CNICs masked. Accounts, logistics: whole CNIC numbers (and card pictures) only for
+    // the people who check registrations.
+    if (MASKED_ROLES.includes(u.role) || !CNIC_FULL_ROLES.includes(u.role)) return next.handle().pipe(map((body) => maskForRole(u, body)));
     return next.handle();
   }
 }

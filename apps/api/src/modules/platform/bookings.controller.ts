@@ -100,7 +100,7 @@ export class BookingsController {
 
   // ------------------------------------------------------------------ office
   @Perm('orders.view') @Get('admin/bookings')
-  adminList(@Query('status') status?: string, @Query('q') q?: string) { return this.bookings.adminList(status, q); }
+  adminList(@Query('status') status?: string, @Query('q') q?: string, @CurrentUser() me?: AuthUser) { return this.bookings.adminList(status, q, me); }
 
   @Perm('orders.act') @Post('admin/bookings/:id/cancel')
   adminCancel(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
