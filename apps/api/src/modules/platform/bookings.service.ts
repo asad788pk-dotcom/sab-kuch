@@ -8,6 +8,7 @@ import { DatabaseService } from '../../database/database.service';
 import { applyCommission, commissionTerms, round2 } from '../orders/pricing';
 import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
+import { t as tt } from '../../common/i18n';
 
 export interface NewBooking {
   typeSlug: string; categoryId?: number; storeId?: string;
@@ -34,7 +35,7 @@ export class BookingsService {
   async create(customerId: string, b: NewBooking, cityId?: number) {
     const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10); // Pakistan date
     const max = new Date(Date.now() + 5 * 3600_000 + 30 * 86400_000).toISOString().slice(0, 10);
-    if (b.preferredDate < today || b.preferredDate > max) throw new BadRequestException({ message: 'Aaj se 30 din tak ki tareekh chunein', field: 'preferredDate' });
+    if (b.preferredDate < today || b.preferredDate > max) throw new BadRequestException({ message: tt('Choose a date within the next 30 days', 'آج سے 30 دن تک کی تاریخ چنیں'), field: 'preferredDate' });
     const out = await this.db.tx(async (c) => {
       const t = await this.db.one(
         `SELECT v.id, v.kind, v.visit_fee, cv.city_id, cv.search_radius_m, ci.slug AS city_slug
@@ -42,19 +43,19 @@ export class BookingsService {
          JOIN cities ci ON ci.id = cv.city_id
          WHERE v.slug = $1 AND v.is_active AND ($2::int IS NULL OR cv.city_id = $2)
          ORDER BY cv.city_id LIMIT 1`, [b.typeSlug, cityId ?? null], c);
-      if (!t) throw new BadRequestException('Yeh service abhi aap ke shehar mein nahi.');
-      if (t.kind !== 'service') throw new BadRequestException('Yeh service wala karobar nahi.');
+      if (!t) throw new BadRequestException(tt('This service is not in your city yet.', 'یہ سروس ابھی آپ کے شہر میں نہیں۔'));
+      if (t.kind !== 'service') throw new BadRequestException(tt('This is not a service business.', 'یہ سروس والا کاروبار نہیں۔'));
       if (b.categoryId && !(await this.db.one(`SELECT 1 FROM categories WHERE id = $1 AND vertical_id = $2 AND is_active`, [b.categoryId, t.id], c))) {
-        throw new BadRequestException({ message: 'Kaam ki qisam theek nahi', field: 'categoryId' });
+        throw new BadRequestException({ message: tt('Job type is not valid', 'کام کی قسم درست نہیں'), field: 'categoryId' });
       }
       if (b.storeId) {
         const s = await this.db.one(`SELECT 1 FROM stores WHERE id = $1 AND vertical_id = $2 AND is_verified`, [b.storeId, t.id], c);
-        if (!s) throw new BadRequestException('Yeh provider nahi mila');
+        if (!s) throw new BadRequestException(tt('This provider was not found', 'یہ پرووائیڈر نہیں ملا'));
       }
       const open = await this.db.one(
         `SELECT count(*)::int AS n FROM service_bookings WHERE customer_id = $1 AND status IN ('requested','accepted','on_the_way','started')`,
         [customerId], c);
-      if (open.n >= 5) throw new BadRequestException('Aap ki 5 bookings pehle se chal rahi hain. Pehle unhein mukammal ya cancel karein.');
+      if (open.n >= 5) throw new BadRequestException(tt('You already have 5 bookings in progress. Complete or cancel them first.', 'آپ کی 5 بکنگز پہلے سے چل رہی ہیں۔ پہلے انہیں مکمل یا کینسل کریں۔'));
       const bk = await this.db.one(
         `INSERT INTO service_bookings (booking_number, customer_id, vertical_id, category_id, city_id, requested_store_id,
             address_text, location, preferred_date, time_slot, description, search_radius_m, expires_at)
@@ -80,7 +81,7 @@ export class BookingsService {
     const row = await this.db.tx(async (c) => {
       const b = await this.db.one(`SELECT * FROM service_bookings WHERE id = $1 AND customer_id = $2 FOR UPDATE`, [id, customerId], c);
       if (!b) throw new NotFoundException();
-      if (!['requested', 'accepted', 'on_the_way'].includes(b.status)) throw new BadRequestException('Kaam shuru ho chuka hai, ab cancel nahi ho sakta. Provider se baat karein.');
+      if (!['requested', 'accepted', 'on_the_way'].includes(b.status)) throw new BadRequestException(tt('The job has started and cannot be cancelled now. Talk to the provider.', 'کام شروع ہو چکا ہے، اب کینسل نہیں ہو سکتا۔ پرووائیڈر سے بات کریں۔'));
       await this.db.query(
         `UPDATE service_bookings SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, updated_at = NOW() WHERE id = $1`,
         [id, reason ?? 'Customer ne cancel kiya', customerId], c);
@@ -124,9 +125,9 @@ export class BookingsService {
     const row = await this.db.tx(async (c) => {
       const s = await this.db.one(
         `SELECT s.id, s.store_name, s.visit_fee FROM stores s WHERE s.id = $1 AND s.is_verified`, [storeId], c);
-      if (!s) throw new ForbiddenException('Aap ka account abhi manzoor nahi hua.');
+      if (!s) throw new ForbiddenException(tt('Your account has not been approved yet.', 'آپ کا اکاؤنٹ ابھی منظور نہیں ہوا۔'));
       const open = (await this.openFor(storeId)).some((x) => x.id === id);
-      if (!open) throw new ConflictException('Yeh kaam ab dastyab nahi (kisi aur ne le liya ya band ho gaya).');
+      if (!open) throw new ConflictException(tt('This job is no longer available (someone else took it or it closed).', 'یہ کام اب دستیاب نہیں (کسی اور نے لے لیا یا بند ہو گیا)۔'));
       // The commission rule is frozen when the job is taken (Admin > Commission), and applied to the final bill.
       const t = await commissionTerms(this.db, storeId, c);
       const b = await this.db.one(
@@ -137,8 +138,8 @@ export class BookingsService {
          WHERE id = $1 AND status = 'requested' AND store_id IS NULL RETURNING *`,
         [id, storeId, a.visitFee ?? s.visit_fee ?? null, a.estimate ?? null, a.note ?? null,
          t.type, t.type === 'percent' ? t.rate : 0, t.type === 'fixed' ? t.fixed : 0, t.min, t.max, t.source], c);
-      if (!b) throw new ConflictException('Yeh kaam kisi aur ne le liya.');
-      await this.event(c, id, 'accepted', actor, 'Kaam qubool ho gaya');
+      if (!b) throw new ConflictException(tt('Someone else took this job.', 'یہ کام کسی اور نے لے لیا۔'));
+      await this.event(c, id, 'accepted', actor, 'Job accepted');
       return b;
     });
     this.closed(row, 'taken', storeId);
@@ -156,7 +157,7 @@ export class BookingsService {
     const row = await this.db.tx(async (c) => {
       const b = await this.db.one(`SELECT * FROM service_bookings WHERE id = $1 AND store_id = $2 FOR UPDATE`, [id, storeId], c);
       if (!b) throw new NotFoundException();
-      if (!(NEXT[b.status] ?? []).includes(to)) throw new BadRequestException(`'${b.status}' ke baad '${to}' nahi ho sakta`);
+      if (!(NEXT[b.status] ?? []).includes(to)) throw new BadRequestException(tt(`Cannot go from '${b.status}' to '${to}'`, `'${b.status}' کے بعد '${to}' نہیں ہو سکتا`));
       const out = await this.db.one(
         `UPDATE service_bookings SET status = $2::text, started_at = CASE WHEN $2::text = 'started' THEN NOW() ELSE started_at END, updated_at = NOW()
          WHERE id = $1 RETURNING *`, [id, to], c);
@@ -172,16 +173,16 @@ export class BookingsService {
     const row = await this.db.tx(async (c) => {
       const b = await this.db.one(`SELECT * FROM service_bookings WHERE id = $1 AND store_id = $2 FOR UPDATE`, [id, storeId], c);
       if (!b) throw new NotFoundException();
-      if (!['accepted', 'on_the_way'].includes(b.status)) throw new BadRequestException('Kaam shuru hone ke baad wapas nahi ho sakta.');
+      if (!['accepted', 'on_the_way'].includes(b.status)) throw new BadRequestException(tt('Once the job has started it cannot go back.', 'کام شروع ہونے کے بعد واپس نہیں ہو سکتا۔'));
       const out = await this.db.one(
         `UPDATE service_bookings SET status = 'requested', store_id = NULL, accepted_at = NULL, visit_fee = NULL, estimate = NULL,
             provider_note = NULL, requested_store_id = NULL, expires_at = GREATEST(expires_at, NOW() + INTERVAL '2 hours'), updated_at = NOW()
          WHERE id = $1 RETURNING *`, [id], c);
       await this.db.query(`INSERT INTO service_booking_declines (booking_id, store_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [id, storeId], c);
-      await this.event(c, id, 'requested', actor, `Provider ne kaam chhor diya${reason ? `: ${reason}` : ''}`);
+      await this.event(c, id, 'requested', actor, `The provider dropped the job${reason ? `: ${reason}` : ''}`);
       return out;
     });
-    this.status(row, 'requested', 'Provider ne kaam chhor diya, hum doosra dhoond rahe hain');
+    this.status(row, 'requested', 'The provider dropped the job, we are finding another');
     await this.offer(id);
     return { ok: true };
   }
@@ -191,8 +192,8 @@ export class BookingsService {
     const res = await this.db.tx(async (c) => {
       const b = await this.db.one(`SELECT * FROM service_bookings WHERE id = $1 AND store_id = $2 FOR UPDATE`, [id, storeId], c);
       if (!b) throw new NotFoundException();
-      if (!['accepted', 'on_the_way', 'started'].includes(b.status)) throw new BadRequestException('Yeh kaam is waqt mukammal nahi ho sakta.');
-      if (b.code_attempts >= 5) throw new ForbiddenException('Code bohat dafa ghalat. Office se rabta karein.');
+      if (!['accepted', 'on_the_way', 'started'].includes(b.status)) throw new BadRequestException(tt('This job cannot be completed right now.', 'یہ کام اس وقت مکمل نہیں ہو سکتا۔'));
+      if (b.code_attempts >= 5) throw new ForbiddenException(tt('Too many wrong codes. Contact the office.', 'کوڈ بہت دفعہ غلط۔ دفتر سے رابطہ کریں۔'));
       if (code !== b.completion_code) {
         await this.db.query(`UPDATE service_bookings SET code_attempts = code_attempts + 1 WHERE id = $1`, [id], c);
         return { wrong: true as const, left: 4 - b.code_attempts };
@@ -219,7 +220,7 @@ export class BookingsService {
       return { wrong: false as const, row: out };
     });
     // Count the wrong try even though the answer is an error (the transaction above has committed).
-    if (res.wrong) throw new BadRequestException(`Code ghalat hai. ${Math.max(0, res.left)} koshishen baqi.`);
+    if (res.wrong) throw new BadRequestException(tt(`Wrong code. ${Math.max(0, res.left)} tries left.`, `کوڈ غلط ہے۔ ${Math.max(0, res.left)} کوششیں باقی۔`));
     this.status(res.row, 'completed');
     return { ok: true, commission: Number(res.row.commission_amount) };
   }
@@ -263,7 +264,7 @@ export class BookingsService {
     const row = await this.db.tx(async (c) => {
       const b = await this.db.one(`SELECT * FROM service_bookings WHERE id = $1 FOR UPDATE`, [id], c);
       if (!b) throw new NotFoundException();
-      if (['completed', 'cancelled', 'expired'].includes(b.status)) throw new BadRequestException('Yeh booking pehle hi band hai.');
+      if (['completed', 'cancelled', 'expired'].includes(b.status)) throw new BadRequestException(tt('This booking is already closed.', 'یہ بکنگ پہلے ہی بند ہے۔'));
       await this.db.query(
         `UPDATE service_bookings SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, updated_at = NOW() WHERE id = $1`,
         [id, reason, actor], c);
@@ -285,8 +286,8 @@ export class BookingsService {
       `UPDATE service_bookings SET status = 'expired', updated_at = NOW()
        WHERE status = 'requested' AND expires_at < NOW() RETURNING *`);
     for (const b of r.rows) {
-      await this.db.query(`INSERT INTO service_booking_events (booking_id, status, note) VALUES ($1,'expired','Koi provider dastyab nahi hua')`, [b.id]);
-      this.status(b, 'expired', 'Koi provider dastyab nahi hua');
+      await this.db.query(`INSERT INTO service_booking_events (booking_id, status, note) VALUES ($1,'expired','No provider was available')`, [b.id]);
+      this.status(b, 'expired', 'No provider was available');
       this.closed(b, 'expired');
     }
   }

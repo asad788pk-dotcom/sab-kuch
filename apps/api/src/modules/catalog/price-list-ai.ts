@@ -3,6 +3,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
 import { env } from '../../config/env';
 import { MAX_ROWS, toPrice, type DraftRow } from './price-list-files';
+import { t as tt } from '../../common/i18n';
 
 const LIST_PROMPT = `You read a Pakistani shop's own price list or product catalogue (a PDF, a printed or handwritten list,
 or photos of shelves/products). Return one item per DIFFERENT product: its name as written (brand + product, e.g.
@@ -48,7 +49,7 @@ export class PriceListAiService {
 
   async read(files: { data: Buffer; mimeType: string }[], mode: 'list' | 'photo'): Promise<DraftRow[]> {
     if (!this.ready) {
-      throw new ServiceUnavailableException('PDF aur tasveer wali list parhne ke liye AI (GEMINI_API_KEY) server par lagi nahi. Excel ya CSV file chunein, ya saman aik aik kar ke daalein.');
+      throw new ServiceUnavailableException(tt('AI (GEMINI_API_KEY) is not set up on the server to read PDF and picture lists. Choose an Excel or CSV file, or add items one by one.', 'پی ڈی ایف اور تصویر والی لسٹ پڑھنے کے لیے سرور پر AI (GEMINI_API_KEY) نہیں لگی۔ ایکسل یا CSV فائل چنیں، یا سامان ایک ایک کر کے ڈالیں۔'));
     }
     let lastErr: unknown;
     for (const model of this.models) {
@@ -74,6 +75,6 @@ export class PriceListAiService {
       }
     }
     this.log.error(`Price list reading failed: ${String((lastErr as any)?.message ?? lastErr).slice(0, 200)}`);
-    throw new ServiceUnavailableException('AI abhi yeh list nahi parh saka. Thori dair baad dobara koshish karein, ya Excel/CSV file chunein.');
+    throw new ServiceUnavailableException(tt('The AI could not read this list right now. Try again a little later, or choose an Excel/CSV file.', 'AI ابھی یہ لسٹ نہیں پڑھ سکی۔ تھوڑی دیر بعد دوبارہ کوشش کریں، یا ایکسل/CSV فائل چنیں۔'));
   }
 }

@@ -1,6 +1,7 @@
 import { BILL_SCRIPT_HASH } from '../../modules/photos/bill-script';
 import type { NextFunction, Request, Response } from 'express';
 import { securityEvent } from './security-log';
+import { t as tt } from '../i18n';
 
 type Mw = (req: Request, res: Response, next: NextFunction) => void;
 
@@ -34,7 +35,7 @@ export function rateLimit(o: { name: string; max: number; windowSec: number; mat
       const wait = Math.ceil((h.reset - now) / 1000);
       securityEvent(`rate_limited.${o.name}`, ip, req.path.slice(0, 60));
       res.setHeader('Retry-After', String(wait));
-      res.status(429).json({ statusCode: 429, message: `Bohat zyada koshishen. ${wait} second baad dobara karein.`, retryAfterSec: wait });
+      res.status(429).json({ statusCode: 429, message: tt(`Too many tries. Try again after ${wait} seconds.`, `بہت زیادہ کوششیں۔ ${wait} سیکنڈ بعد دوبارہ کریں۔`), retryAfterSec: wait });
       return;
     }
     next();

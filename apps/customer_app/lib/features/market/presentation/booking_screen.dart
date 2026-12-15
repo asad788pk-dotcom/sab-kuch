@@ -53,18 +53,18 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Booking cancel karein?'),
-        content: const Text('Mistri ko bata diya jaye ga ke ab aana nahi.'),
+        title: Text(tx('Cancel the booking?', 'بکنگ کینسل کریں؟')),
+        content: Text(tx('The technician will be told not to come.', 'مستری کو بتا دیا جائے گا کہ اب آنا نہیں۔')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Nahi')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Haan, cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('No', 'نہیں'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Yes, cancel', 'ہاں، کینسل'))),
         ],
       ),
     );
     if (ok != true) return;
     setState(() => _busy = true);
     try {
-      await ref.read(marketRepositoryProvider).cancelBooking(widget.id, reason: 'Customer ne cancel kiya');
+      await ref.read(marketRepositoryProvider).cancelBooking(widget.id, reason: 'Cancelled by customer');
       ref.invalidate(myBookingsProvider);
       await _load();
     } catch (e) {
@@ -81,7 +81,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final b = _b;
     if (b == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Booking')),
+        appBar: AppBar(title: Text(tx('Booking', 'بکنگ'))),
         body: _error == null ? const Center(child: CircularProgressIndicator()) : ErrorNote(_error!, onRetry: _load),
       );
     }
@@ -97,7 +97,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: SkColors.okBg, borderRadius: BorderRadius.circular(12)),
-              child: const Text('Booking chali gayi. Qareeb ke mistri ko bheji ja rahi hai; jo pehle qubool kare ga woh aaye ga.',
+              child: Text(tx('Booking sent. It is going to nearby technicians; whoever accepts first will come.', 'بکنگ چلی گئی۔ قریب کے مستری کو بھیجی جا رہی ہے؛ جو پہلے قبول کرے گا وہ آئے گا۔'),
                   style: TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
             ),
           Row(children: [
@@ -137,11 +137,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 trailing: b.providerPhone == null
                     ? null
                     : IconButton(
-                        tooltip: 'Number copy karein',
+                        tooltip: tx('Copy number', 'نمبر کاپی کریں'),
                         icon: const Icon(Icons.copy),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: b.providerPhone!));
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Number copy ho gaya')));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Number copied', 'نمبر کاپی ہو گیا'))));
                         },
                       ),
               ),
@@ -153,20 +153,20 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Kaam mukammal hone ka code'),
+                  Text(tx('Job completion code', 'کام مکمل ہونے کا کوڈ')),
                   Text(b.code!, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 6, color: c)),
-                  const Text('Kaam theek ho jaye to hi yeh code mistri ko batayein.', style: TextStyle(color: Colors.black54, fontSize: 12.5)),
+                  Text(tx('Give this code to the technician only when the job is done properly.', 'کام ٹھیک ہو جائے تو ہی یہ کوڈ مستری کو بتائیں۔'), style: TextStyle(color: Colors.black54, fontSize: 12.5)),
                 ]),
               ),
             ),
-          _row('Visit fee', b.visitFee > 0 ? rs(b.visitFee) : 'Koi nahi'),
-          if (b.estimate != null) _row('Mistri ka andaza', rs(b.estimate!)),
-          if (b.finalAmount != null) _row('Kul raqam (cash)', rs(b.finalAmount!), bold: true),
-          if (b.description != null) _row('Masla', b.description!),
-          if (b.address != null) _row('Pata', b.address!),
+          _row(tx('Visit fee', 'وزٹ فیس'), b.visitFee > 0 ? rs(b.visitFee) : tx('None', 'کوئی نہیں')),
+          if (b.estimate != null) _row(tx("Technician's estimate", 'مستری کا اندازہ'), rs(b.estimate!)),
+          if (b.finalAmount != null) _row(tx('Total amount (cash)', 'کل رقم (کیش)'), rs(b.finalAmount!), bold: true),
+          if (b.description != null) _row(tx('Problem', 'مسئلہ'), b.description!),
+          if (b.address != null) _row(tx('Address', 'پتہ'), b.address!),
           const SizedBox(height: 16),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            PhotoChatButton(topic: 'booking', id: b.id, label: 'Tasveer / baat', filled: b.status.isOpen),
+            PhotoChatButton(topic: 'booking', id: b.id, label: tx('Photo / chat', 'تصویر / بات'), filled: b.status.isOpen),
             PrintBillButton(kind: 'booking', id: b.id),
           ]),
           const SizedBox(height: 12),
@@ -174,7 +174,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             OutlinedButton(
               onPressed: _busy ? null : _cancel,
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-              child: const Text('Booking cancel karein'),
+              child: Text(tx('Cancel booking', 'بکنگ کینسل کریں')),
             ),
         ]),
       ),

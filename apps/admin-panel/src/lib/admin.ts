@@ -1,5 +1,6 @@
 import { api, DEMO } from './api';
 import * as demo from './demo-data';
+import { tx } from '@/lib/lang';
 
 export interface Overview {
   orders: { orders_today: number; delivered_today: number; live_orders: number; cancelled_today: number; gmv_today: number; commission_today: number; avg_delivery_min: number };
@@ -127,8 +128,8 @@ export interface RxReachStore {
   distance_m: number; reach_m: number; got: boolean; reason: string;
 }
 export const RX_STATUS: Record<string, string> = {
-  uploaded: 'Photo aayi', ocr_processing: 'AI parh raha', ocr_done: 'AI ne parh liya', ocr_failed: 'AI parh nahi saka',
-  broadcasted: 'Pharmacies ko gaya', quoted: 'Qeemat aa gayi', accepted: 'Order ban gaya', expired: 'Band (waqt khatam)', cancelled: 'Cancel',
+  uploaded: tx('Photo received', 'تصویر آئی'), ocr_processing: tx('AI reading', 'AI پڑھ رہا'), ocr_done: tx('AI read it', 'AI نے پڑھ لیا'), ocr_failed: tx('AI couldn\'t read', 'AI پڑھ نہیں سکا'),
+  broadcasted: tx('Sent to pharmacies', 'فارمیسیوں کو گیا'), quoted: tx('Price received', 'قیمت آ گئی'), accepted: tx('Order placed', 'آرڈر بن گیا'), expired: tx('Closed (time up)', 'بند (وقت ختم)'), cancelled: tx('Cancelled', 'منسوخ'),
 };
 
 export interface StaffRow {
@@ -224,6 +225,6 @@ export const adminApi = {
 export const rupees = (n: number | string) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');
 
 export const STATUS_LABEL: Record<string, string> = {
-  pending_payment: 'Payment baqi', placed: 'Naya', accepted: 'Pack ho raha', ready_for_pickup: 'Rider ka intezar',
-  rider_assigned: 'Rider ja raha', picked_up: 'Raastay mein', delivered: 'Delivered', cancelled: 'Cancel', rejected: 'Store ne mana kiya', returned: 'Wapas',
+  pending_payment: tx('Payment pending', 'ادائیگی باقی'), placed: tx('New', 'نیا'), accepted: tx('Packing', 'پیک ہو رہا'), ready_for_pickup: tx('Waiting for rider', 'رائیڈر کا انتظار'),
+  rider_assigned: tx('Rider on the way to store', 'رائیڈر جا رہا'), picked_up: tx('On the way', 'راستے میں'), delivered: tx('Delivered', 'ڈیلیور ہو گیا'), cancelled: tx('Cancelled', 'منسوخ'), rejected: tx('Store declined', 'اسٹور نے منع کیا'), returned: tx('Returned', 'واپس'),
 };

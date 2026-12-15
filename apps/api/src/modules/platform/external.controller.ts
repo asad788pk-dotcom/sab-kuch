@@ -12,6 +12,7 @@ import { DatabaseService } from '../../database/database.service';
 import { OrdersService, type LineIn } from '../orders/orders.service';
 import { BookingsService } from './bookings.service';
 import { assertPublicWebhookUrl, money, optional, parse, phone, sha256, trim } from './platform.util';
+import { currentLang, t as tt } from '../../common/i18n';
 
 const Item = z.union([
   z.object({ variantId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(999) }),
@@ -24,9 +25,9 @@ const Item = z.union([
 
 const ExternalOrder = z.object({
   externalRef: z.preprocess((v) => (v === '' || v == null ? undefined : String(v)), trim(100).optional()),
-  customer: z.object({ name: trim(120).min(2, 'Customer ka naam'), phone }),
+  customer: z.object({ name: trim(120).min(2, tt('Customer name', 'کسٹمر کا نام')), phone }),
   address: z.object({
-    text: trim(300).min(5, 'Delivery ka pata'),
+    text: trim(300).min(5, tt('Delivery address', 'ڈیلیوری کا پتہ')),
     lat: z.coerce.number().min(23).max(38).optional(),
     lng: z.coerce.number().min(60).max(78).optional(),
   }),
@@ -75,7 +76,7 @@ export class ExternalController {
     const o = await this.db.one(
       `SELECT id, order_number, external_ref, status, subtotal, delivery_fee, total_amount, created_at, delivered_at
        FROM orders WHERE store_id = $1 AND (external_ref = $2 OR order_number = $2)`, [k.store_id, String(ref).slice(0, 100)]);
-    if (!o) throw new NotFoundException('Order nahi mila');
+    if (!o) throw new NotFoundException(tt('Order not found', 'آرڈر نہیں ملا'));
     return o;
   }
 
@@ -95,18 +96,18 @@ export class ExternalController {
   @Public() @Get('w/:code')
   async page(@Param('code') code: string, @Res() res: Response) {
     const s = await this.store(code);
-    res.type('html').send(s ? await this.form(s) : this.shell('Nahi mila', '<p>Yeh order page mojood nahi.</p>'));
+    res.type('html').send(s ? await this.form(s) : this.shell(tt('Not found', 'نہیں ملا'), `<p>${tt('This order page does not exist.', 'یہ آرڈر پیج موجود نہیں۔')}</p>`));
   }
 
   @Public() @Post('w/:code/order')
   async pageOrder(@Param('code') code: string, @Body() raw: Record<string, unknown>, @Res() res: Response) {
     const s = await this.store(code);
-    if (!s) return res.status(404).type('html').send(this.shell('Nahi mila', '<p>Yeh order page mojood nahi.</p>'));
-    const back = `<p><a href="../${esc(code)}">Wapas</a></p>`;
+    if (!s) return res.status(404).type('html').send(this.shell(tt('Not found', 'نہیں ملا'), `<p>${tt('This order page does not exist.', 'یہ آرڈر پیج موجود نہیں۔')}</p>`));
+    const back = `<p><a href="../${esc(code)}${currentLang() === 'ur' ? '?lang=ur' : ''}">${tt('Back', 'واپس')}</a></p>`;
     try {
-      if (raw?.website) throw new BadRequestException('Ghalat form'); // hidden field: only bots fill it
+      if (raw?.website) throw new BadRequestException(tt('Wrong form', 'غلط فارم')); // hidden field: only bots fill it
       const who = parse(z.object({
-        name: trim(120).min(2, 'Apna naam likhein'), phone, address: trim(300).min(5, 'Pata likhein'), note: optional(500),
+        name: trim(120).min(2, tt('Enter your name', 'اپنا نام لکھیں')), phone, address: trim(300).min(5, tt('Enter the address', 'پتہ لکھیں')), note: optional(500),
       }), raw);
       // Nobody proves the number on this page (no login, no SMS), so it must never put orders on a real person's
       // account: a number that already uses SAB KUCH orders from the app with its own login. A number known only from
@@ -119,14 +120,14 @@ export class ExternalController {
                    AND b.status IN ('requested','accepted','on_the_way','started'))::int AS open_now
          FROM users u WHERE phone = $1`, [who.phone]);
       if (known && (known.claimed || known.role !== 'customer')) {
-        throw new BadRequestException('Yeh number SAB KUCH par pehle se hai. Order SAB KUCH app mein apne login se lagayein.');
+        throw new BadRequestException(tt('This number is already on SAB KUCH. Place the order in the SAB KUCH app with your own login.', 'یہ نمبر SAB KUCH پر پہلے سے ہے۔ آرڈر SAB KUCH ایپ میں اپنے لاگ ان سے لگائیں۔'));
       }
-      if (known && known.open_now >= 3) throw new BadRequestException('Is number ke 3 order pehle se chal rahe hain. Pehle unhein mukammal hone dein.');
+      if (known && known.open_now >= 3) throw new BadRequestException(tt('This number already has 3 orders in progress. Let them finish first.', 'اس نمبر کے 3 آرڈر پہلے سے چل رہے ہیں۔ پہلے انہیں مکمل ہونے دیں۔'));
       const customerId = await this.customer(who.phone, who.name, s.city_id);
       if (s.kind === 'service') {
         const b = parse(z.object({
-          description: trim(1000).min(5, 'Kaam likhein'),
-          preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh chunein'),
+          description: trim(1000).min(5, tt('Describe the job', 'کام لکھیں')),
+          preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, tt('Choose a date', 'تاریخ چنیں')),
           timeSlot: z.enum(['asap', 'morning', 'afternoon', 'evening']).default('asap'),
           categoryId: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.coerce.number().int().optional()),
         }), raw);
@@ -134,36 +135,40 @@ export class ExternalController {
           typeSlug: s.type_slug, categoryId: b.categoryId, storeId: s.id, addressText: who.address, lat: s.lat, lng: s.lng,
           preferredDate: b.preferredDate, timeSlot: b.timeSlot, description: b.description,
         }, s.city_id);
-        return res.type('html').send(this.shell('Shukriya', `<h2>Booking mil gayi</h2><p>Booking number: <b>${esc(bk.booking_number)}</b></p>
-          <p>${esc(s.store_name)} jald aap se rabta karega. Kaam mukammal hone par yeh code provider ko dein: <b>${esc(bk.completion_code)}</b></p>
-          <p>SAB KUCH app mein isi number se login karke booking dekh sakte hain.</p>`));
+        return res.type('html').send(this.shell(tt('Thank you', 'شکریہ'), tt(`<h2>Booking received</h2><p>Booking number: <b>${esc(bk.booking_number)}</b></p>
+          <p>${esc(s.store_name)} will contact you soon. When the job is done, give this code to the provider: <b>${esc(bk.completion_code)}</b></p>
+          <p>Log in to the SAB KUCH app with this number to see the booking.</p>`, `<h2>بکنگ مل گئی</h2><p>بکنگ نمبر: <b>${esc(bk.booking_number)}</b></p>
+          <p>${esc(s.store_name)} جلد آپ سے رابطہ کرے گا۔ کام مکمل ہونے پر یہ کوڈ پرووائیڈر کو دیں: <b>${esc(bk.completion_code)}</b></p>
+          <p>SAB KUCH ایپ میں اسی نمبر سے لاگ ان کر کے بکنگ دیکھ سکتے ہیں۔</p>`)));
       }
       const items = Object.entries(raw ?? {})
         .filter(([k, v]) => k.startsWith('q_') && /^\d+$/.test(String(v)) && Number(v) > 0)
         .map(([k, v]) => ({ variantId: k.slice(2), quantity: Math.min(99, Number(v)) }))
         .filter((i) => /^[0-9a-f-]{36}$/i.test(i.variantId));
-      if (!items.length) throw new BadRequestException('Kam az kam aik cheez ki tadaad likhein.');
+      if (!items.length) throw new BadRequestException(tt('Enter the quantity of at least one item.', 'کم از کم ایک چیز کی تعداد لکھیں۔'));
       const lines = await this.orders.catalogLines(s.id, items);
       const order = await this.orders.createExternal(customerId, s.id, {
         storeId: s.id, addressText: who.address, lat: s.lat, lng: s.lng, paymentMethod: 'COD', note: who.note,
       }, lines, 'widget', null);
-      return res.type('html').send(this.shell('Shukriya', `<h2>Order mil gaya</h2><p>Order number: <b>${esc(order.order_number)}</b></p>
-        <p>Kul raqam: <b>Rs ${esc(Number(order.total_amount).toLocaleString('en-PK'))}</b> (delivery ke waqt naqd).</p>
-        <p>${esc(s.store_name)} order tayyar kar raha hai. SAB KUCH app mein isi number se login karke order dekh sakte hain.</p>`));
+      return res.type('html').send(this.shell(tt('Thank you', 'شکریہ'), tt(`<h2>Order received</h2><p>Order number: <b>${esc(order.order_number)}</b></p>
+        <p>Total: <b>Rs ${esc(Number(order.total_amount).toLocaleString('en-PK'))}</b> (cash on delivery).</p>
+        <p>${esc(s.store_name)} is preparing the order. Log in to the SAB KUCH app with this number to see the order.</p>`, `<h2>آرڈر مل گیا</h2><p>آرڈر نمبر: <b>${esc(order.order_number)}</b></p>
+        <p>کل رقم: <b>Rs ${esc(Number(order.total_amount).toLocaleString('en-PK'))}</b> (ڈیلیوری کے وقت نقد)۔</p>
+        <p>${esc(s.store_name)} آرڈر تیار کر رہا ہے۔ SAB KUCH ایپ میں اسی نمبر سے لاگ ان کر کے آرڈر دیکھ سکتے ہیں۔</p>`)));
     } catch (e: any) {
-      const msg = e?.response?.message ?? e?.message ?? 'Kuch ghalat hua';
-      return res.status(400).type('html').send(this.shell('Masla', `<p class="err">${esc(typeof msg === 'string' ? msg : 'Form theek se bharein')}</p>${back}`));
+      const msg = e?.response?.message ?? e?.message ?? tt('Something went wrong', 'کچھ غلط ہوا');
+      return res.status(400).type('html').send(this.shell(tt('Problem', 'مسئلہ'), `<p class="err">${esc(typeof msg === 'string' ? msg : tt('Fill in the form properly', 'فارم ٹھیک سے بھریں'))}</p>${back}`));
     }
   }
 
   // ------------------------------------------------------------------ internals
   private async key(raw: string | undefined) {
-    if (!raw || raw.length < 20 || raw.length > 100) throw new UnauthorizedException('x-api-key header chahiye');
+    if (!raw || raw.length < 20 || raw.length > 100) throw new UnauthorizedException('x-api-key header required');
     const k = await this.db.one(
       `SELECT k.id, k.store_id, s.store_name, s.city_id, ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng
        FROM business_api_keys k JOIN stores s ON s.id = k.store_id
        WHERE k.key_hash = $1 AND k.revoked_at IS NULL`, [sha256(raw)]);
-    if (!k) { securityEvent('external.bad_key', undefined, raw.slice(0, 6)); throw new UnauthorizedException('API key ghalat ya band hai'); }
+    if (!k) { securityEvent('external.bad_key', undefined, raw.slice(0, 6)); throw new UnauthorizedException(tt('API key is wrong or switched off', 'API کی غلط یا بند ہے')); }
     await this.db.query(`UPDATE business_api_keys SET last_used_at = NOW() WHERE id = $1`, [k.id]);
     return k;
   }
@@ -184,7 +189,7 @@ export class ExternalController {
       `INSERT INTO users (phone, full_name, role, city_id) VALUES ($1, $2, 'customer', $3)
        ON CONFLICT (phone) DO UPDATE SET full_name = COALESCE(users.full_name, EXCLUDED.full_name) RETURNING id, is_active`,
       [phoneE164, name, cityId]);
-    if (!u.is_active) throw new BadRequestException('Is number se order nahi ho sakta. SAB KUCH office se rabta karein.');
+    if (!u.is_active) throw new BadRequestException(tt('Orders cannot be placed from this number. Contact the SAB KUCH office.', 'اس نمبر سے آرڈر نہیں ہو سکتا۔ SAB KUCH دفتر سے رابطہ کریں۔'));
     return u.id;
   }
 
@@ -199,61 +204,62 @@ export class ExternalController {
 
   private async form(s: any) {
     const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
-    const who = `<fieldset><legend>Aap ki maloomat</legend>
-      <label>Naam<input name="name" required maxlength="120"></label>
-      <label>Mobile number<input name="phone" required inputmode="tel" placeholder="03xx xxxxxxx" maxlength="15"></label>
-      <label>Poora pata<textarea name="address" required maxlength="300" rows="2"></textarea></label>
+    const who = `<fieldset><legend>${tt('Your details', 'آپ کی معلومات')}</legend>
+      <label>${tt('Name', 'نام')}<input name="name" required maxlength="120"></label>
+      <label>${tt('Mobile number', 'موبائل نمبر')}<input name="phone" required inputmode="tel" placeholder="03xx xxxxxxx" maxlength="15"></label>
+      <label>${tt('Full address', 'پورا پتہ')}<textarea name="address" required maxlength="300" rows="2"></textarea></label>
       <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true"></fieldset>`;
     let body: string;
     if (s.kind === 'service') {
       const cats = await this.db.query(
         `SELECT id, name, name_ur FROM categories WHERE id = ANY ($1::int[]) AND is_active ORDER BY display_order`, [s.category_ids ?? []]);
-      body = `<fieldset><legend>Kaam</legend>
-        ${cats.rowCount ? `<label>Kaam ki qisam<select name="categoryId">${cats.rows.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>` : ''}
-        <label>Kya masla hai?<textarea name="description" required minlength="5" maxlength="1000" rows="3"></textarea></label>
-        <label>Tareekh<input type="date" name="preferredDate" required min="${today}" value="${today}"></label>
-        <label>Waqt<select name="timeSlot"><option value="asap">Jitna jaldi ho sake</option><option value="morning">Subah</option>
-          <option value="afternoon">Dopehar</option><option value="evening">Shaam</option></select></label></fieldset>
-        ${who}<button>Booking bhejein</button>`;
+      const ur = currentLang() === 'ur';
+      body = `<fieldset><legend>${tt('Job', 'کام')}</legend>
+        ${cats.rowCount ? `<label>${tt('Job type', 'کام کی قسم')}<select name="categoryId">${cats.rows.map((c) => `<option value="${c.id}">${esc(ur && c.name_ur ? c.name_ur : c.name)}</option>`).join('')}</select></label>` : ''}
+        <label>${tt('What is the problem?', 'کیا مسئلہ ہے؟')}<textarea name="description" required minlength="5" maxlength="1000" rows="3"></textarea></label>
+        <label>${tt('Date', 'تاریخ')}<input type="date" name="preferredDate" required min="${today}" value="${today}"></label>
+        <label>${tt('Time', 'وقت')}<select name="timeSlot"><option value="asap">${tt('As soon as possible', 'جتنا جلدی ہو سکے')}</option><option value="morning">${tt('Morning', 'صبح')}</option>
+          <option value="afternoon">${tt('Afternoon', 'دوپہر')}</option><option value="evening">${tt('Evening', 'شام')}</option></select></label></fieldset>
+        ${who}<button>${tt('Send booking', 'بکنگ بھیجیں')}</button>`;
     } else {
       const p = await this.db.query(
         `SELECT p.name, v.id, v.label, COALESCE(v.discount_price, v.price) AS price, c.name AS category
          FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_available AND (NOT v.track_stock OR v.stock_quantity > 0)
          LEFT JOIN categories c ON c.id = p.category_id
          WHERE p.store_id = $1 AND p.is_available AND NOT p.is_rx_only ORDER BY c.display_order NULLS LAST, p.name, v.display_order LIMIT 150`, [s.id]);
-      if (!p.rowCount) body = '<p>Is dukaan ne abhi cheezein shamil nahi kin.</p>';
+      if (!p.rowCount) body = `<p>${tt('This shop has not added items yet.', 'اس دکان نے ابھی چیزیں شامل نہیں کیں۔')}</p>`;
       else {
         let cat: string | null = '';
         const rows = p.rows.map((r) => {
-          const head = r.category !== cat ? `<tr><th colspan="3">${esc(r.category ?? 'Deegar')}</th></tr>` : '';
+          const head = r.category !== cat ? `<tr><th colspan="3">${esc(r.category ?? tt('Other', 'دیگر'))}</th></tr>` : '';
           cat = r.category;
           return `${head}<tr><td>${esc(r.name)} <small>${esc(r.label)}</small></td><td>Rs ${esc(Number(r.price))}</td>
-            <td><input type="number" name="q_${r.id}" min="0" max="99" value="0" aria-label="Tadaad"></td></tr>`;
+            <td><input type="number" name="q_${r.id}" min="0" max="99" value="0" aria-label="${tt('Quantity', 'تعداد')}"></td></tr>`;
         }).join('');
         body = `<table>${rows}</table>${who}
-          <label>Koi hidayat (ikhtiyari)<input name="note" maxlength="500"></label>
-          <p class="muted">Delivery charges aur kul raqam agle safhay par. Adaigi: delivery ke waqt naqd.</p><button>Order bhejein</button>`;
+          <label>${tt('Any instructions (optional)', 'کوئی ہدایت (اختیاری)')}<input name="note" maxlength="500"></label>
+          <p class="muted">${tt('Delivery charges and total on the next page. Payment: cash on delivery.', 'ڈیلیوری چارجز اور کل رقم اگلے صفحے پر۔ ادائیگی: ڈیلیوری کے وقت نقد۔')}</p><button>${tt('Send order', 'آرڈر بھیجیں')}</button>`;
       }
     }
     return this.shell(s.store_name, `<h1>${esc(s.store_name)}</h1>
       ${s.description ? `<p class="muted">${esc(s.description)}</p>` : ''}
-      ${s.is_open ? '' : '<p class="err">Abhi band hai. Order khulne par tayyar hoga.</p>'}
-      <form method="post" action="${esc(s.public_code ?? '')}/order">${body}</form>`, s.color);
+      ${s.is_open ? '' : `<p class="err">${tt('Closed right now. The order will be prepared when it opens.', 'ابھی بند ہے۔ آرڈر کھلنے پر تیار ہوگا۔')}</p>`}
+      <form method="post" action="${esc(s.public_code ?? '')}/order${currentLang() === 'ur' ? '?lang=ur' : ''}">${body}</form>`, s.color, true);
   }
 
-  private shell(title: string, inner: string, color = '#E4572E') {
+  private shell(title: string, inner: string, color = '#E4572E', toggle = false) {
     const c = /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#E4572E';
-    return `<!doctype html><html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return `<!doctype html><html lang="${currentLang()}" dir="${currentLang() === 'ur' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} | SAB KUCH</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f7f5f8;color:#241b2f}
 main{max-width:640px;margin:0 auto;padding:18px}h1,h2{margin:.2em 0}header{background:${c};color:#fff;padding:10px 18px;font-weight:700}
 form,table{width:100%}fieldset{border:1px solid #e2dce8;border-radius:12px;margin:12px 0;padding:10px 12px;background:#fff}
 label{display:block;margin:8px 0;font-size:14px}input,select,textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;
 border:1px solid #d6cfde;border-radius:10px;font:inherit}td input{width:70px}table{border-collapse:collapse;background:#fff;border-radius:12px}
-td,th{padding:8px;border-bottom:1px solid #eee;text-align:left}th{background:#faf7fc;font-size:13px}small,.muted{color:#6b6178}
+td,th{padding:8px;border-bottom:1px solid #eee;text-align:start}th{background:#faf7fc;font-size:13px}small,.muted{color:#6b6178}
 button{background:${c};color:#fff;border:0;border-radius:12px;padding:14px;width:100%;font-size:16px;font-weight:700;margin-top:8px}
-.err{color:#b3261e}.hp{position:absolute;left:-9999px}footer{text-align:center;color:#6b6178;font-size:12px;padding:16px}
-</style></head><body><header>SAB KUCH</header><main>${inner}</main><footer>SAB KUCH ke zariye</footer></body></html>`;
+.err{color:#b3261e}.lang{color:#fff;float:inline-end;font-weight:400}.hp{position:absolute;left:-9999px}footer{text-align:center;color:#6b6178;font-size:12px;padding:16px}
+</style></head><body><header>SAB KUCH${toggle ? ` <a class="lang" href="?lang=${currentLang() === 'ur' ? 'en' : 'ur'}">${currentLang() === 'ur' ? 'English' : 'اردو'}</a>` : ''}</header><main>${inner}</main><footer>${tt('Through SAB KUCH', 'SAB KUCH کے ذریعے')}</footer></body></html>`;
   }
 }
 

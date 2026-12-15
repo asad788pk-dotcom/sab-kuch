@@ -1,10 +1,11 @@
 import 'reflect-metadata';
-import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ZodError } from 'zod';
 import { AppModule } from './app.module';
 import { corsOrigins, env } from './config/env';
 import { rateLimit, securityHeaders } from './common/security/http-guards';
+import { langMiddleware, translate } from './common/i18n';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
 
@@ -12,7 +13,22 @@ import { RealtimeService } from './modules/realtime/realtime.service';
 @Catch(ZodError)
 class ZodFilter implements ExceptionFilter {
   catch(e: ZodError, host: ArgumentsHost) {
-    host.switchToHttp().getResponse().status(400).json({ statusCode: 400, message: 'Validation failed', issues: e.issues });
+    const issues = e.issues.map((i) => ({ ...i, message: translate(i.message) }));
+    host.switchToHttp().getResponse().status(400).json({ statusCode: 400, message: translate('Validation failed'), issues });
+  }
+}
+
+/** Error messages in the language the app asked for (X-Lang). Same reply shape as Nest's own. */
+@Catch(HttpException)
+class LangFilter implements ExceptionFilter {
+  catch(e: HttpException, host: ArgumentsHost) {
+    const status = e.getStatus();
+    const r = e.getResponse();
+    const body: Record<string, unknown> = typeof r === 'string' ? { statusCode: status, message: r } : { ...(r as object) };
+    const m = body.message;
+    if (typeof m === 'string') body.message = translate(m);
+    else if (Array.isArray(m)) body.message = m.map((x) => (typeof x === 'string' ? translate(x) : x));
+    host.switchToHttp().getResponse().status(status).json(body);
   }
 }
 
@@ -27,6 +43,7 @@ async function bootstrap() {
   // Trusting it without a proxy let anyone fake their address and dodge the per-address limits.
   http.set('trust proxy', env.TRUST_PROXY || false);
   http.disable('x-powered-by');
+  app.use(langMiddleware);
   app.use(securityHeaders);
   app.use(rateLimit({ name: 'all', max: env.RATE_LIMIT_PER_MIN, windowSec: 60 }));
   app.use(rateLimit({
@@ -71,7 +88,7 @@ async function bootstrap() {
     match: (r) => r.method === 'GET' && (r.path.startsWith('/v1/admin/export/') || r.query?.format === 'csv'),
   }));
   app.setGlobalPrefix('v1');
-  app.useGlobalFilters(new ZodFilter());
+  app.useGlobalFilters(new LangFilter(), new ZodFilter());
   app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
 

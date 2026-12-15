@@ -128,7 +128,7 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
       return;
     }
     if (!await _rec.hasPermission()) {
-      setState(() => _error = 'Mic ki ijazat dein, phir dobara dabayein.');
+      setState(() => _error = tx('Allow the microphone, then tap again.', 'مائیک کی اجازت دیں، پھر دوبارہ دبائیں۔'));
       return;
     }
     final path = kIsWeb
@@ -169,9 +169,9 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.storeName ?? 'Pharmacy se baat',
+          Text(widget.storeName ?? tx('Chat with pharmacy', 'فارمیسی سے بات'),
               maxLines: 1, overflow: TextOverflow.ellipsis),
-          const Text('Pharmacist · Chat',
+          Text(tx('Pharmacist · Chat', 'فارماسسٹ · چیٹ'),
               style: TextStyle(fontSize: 12, color: Colors.black54)),
         ]),
       ),
@@ -180,25 +180,25 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
           width: double.infinity,
           color: const Color(0xFFE8EFFC),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: const Row(
+          child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(Icons.lock_outline, size: 18, color: Color(0xFF2456C9)),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                      'Sirf dawai ki baat karein. Apna number, CNIC ya payment detail chat mein na likhein.',
+                      tx('Talk only about medicine. Do not write your number, CNIC or payment details in the chat.', 'صرف دوائی کی بات کریں۔ اپنا نمبر، شناختی کارڈ یا ادائیگی کی تفصیل چیٹ میں نہ لکھیں۔'),
                       style: TextStyle(color: Color(0xFF2456C9), fontSize: 13)),
                 ),
               ]),
         ),
         Expanded(
           child: _msgs.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                        'Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein, mic dabayein, ya dawai ke dabbay ki tasveer bhejein.',
+                        tx('Ask the pharmacy: how much medicine you need, the full course or less, or anything else. Type, tap the mic, or send a photo of the medicine box.', 'فارمیسی سے پوچھیں: کتنی دوائی چاہیے، پورا کورس یا کم، یا کوئی اور بات۔ لکھیں، مائیک دبائیں، یا دوائی کے ڈبے کی تصویر بھیجیں۔'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.black54)),
                   ),
@@ -226,14 +226,14 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
             child: Row(children: [
               if (!recording)
                 IconButton(
-                  tooltip: 'Tasveer bhejein',
+                  tooltip: tx('Send photo', 'تصویر بھیجیں'),
                   onPressed: _busy ? null : _photo,
                   icon: const Icon(Icons.add_a_photo_outlined),
                 ),
               Expanded(
                 child: recording
                     ? Text(
-                        'Record ho raha hai… $recSec s  (bhejne ke liye dobara dabayein)',
+                        tx('Recording… $recSec s  (tap again to send)', 'ریکارڈ ہو رہا ہے… $recSec s  (بھیجنے کے لیے دوبارہ دبائیں)'),
                         style: const TextStyle(
                             color: SkColors.brand, fontWeight: FontWeight.w700))
                     : TextField(
@@ -245,12 +245,12 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
                             ? null
                             : _send(text: v.trim()),
                         decoration:
-                            const InputDecoration(labelText: 'Paigham likhein'),
+                            InputDecoration(labelText: tx('Write a message', 'پیغام لکھیں')),
                       ),
               ),
               const SizedBox(width: 6),
               IconButton.filledTonal(
-                tooltip: recording ? 'Awaaz bhejein' : 'Awaaz record karein',
+                tooltip: recording ? tx('Send voice', 'آواز بھیجیں') : tx('Record voice', 'آواز ریکارڈ کریں'),
                 onPressed: _busy ? null : _mic,
                 icon: Icon(recording ? Icons.send : Icons.mic),
                 style: recording
@@ -261,7 +261,7 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
               ),
               if (!recording)
                 IconButton.filled(
-                  tooltip: 'Bhejein',
+                  tooltip: tx('Send', 'بھیجیں'),
                   onPressed: _busy
                       ? null
                       : () => _text.text.trim().isEmpty
@@ -307,7 +307,7 @@ class _Bubble extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: Image.network(fileUrl(m.imageUrl!),
                       width: 240, height: 180, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Text('Tasveer nahi khuli')),
+                      errorBuilder: (_, __, ___) => Text(tx('Photo did not open', 'تصویر نہیں کھلی'))),
                 ),
               ),
             ),
@@ -320,13 +320,13 @@ class _Bubble extends StatelessWidget {
                 Icon(playing ? Icons.stop_circle : Icons.play_circle,
                     color: mine ? Colors.white : SkColors.brand, size: 32),
                 const SizedBox(width: 6),
-                Text('Awaaz ${m.audioSec ?? ''} s',
+                Text(tx("Voice ${m.audioSec ?? ''} s", "آواز ${m.audioSec ?? ''} s"),
                     style: TextStyle(color: fg, fontWeight: FontWeight.w600)),
               ]),
             ),
           const SizedBox(height: 2),
           Text(
-              '${mine ? 'Aap' : 'Pharmacy'} · ${TimeOfDay.fromDateTime(m.at).format(context)}',
+              tx("${mine ? 'You' : 'Pharmacy'} · ${TimeOfDay.fromDateTime(m.at).format(context)}", "${mine ? 'آپ' : 'فارمیسی'} · ${TimeOfDay.fromDateTime(m.at).format(context)}"),
               style: TextStyle(
                   color: mine ? Colors.white60 : Colors.black45, fontSize: 11)),
         ]),

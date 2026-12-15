@@ -127,7 +127,7 @@ async function billFor(cust, pharm, items, lines) {
   ok('customer notice: Augmentin only 2 coming', /Augmentin.*sirf 2 hai/.test(c4.customer_notice ?? ''));
   ok('customer sees the new bill', Number(c4.subtotal) === 1110);
   const sev = await (async () => { for (let t = 0; t < 40; t++) { const e = cev.find(([n, p]) => n === 'order.status' && p.orderId === ord4.orderId && p.status === 'accepted'); if (e) return e; await sleep(250); } return null; })();
-  ok('customer told live (order.status with the note)', /maujood nahi/.test(sev?.[1]?.note ?? ''), JSON.stringify(sev?.[1]));
+  ok('customer told live (order.status with the note)', /not in stock/.test(sev?.[1]?.note ?? ''), JSON.stringify(sev?.[1]));
   try { await call('POST', `/orders/${ord.orderId}/accept`, pharm, { trims: [{ itemId: a.items[0].id, quantity: 1 }] }); ok('no trims after accept', false); }
   catch (e) { ok('no trims after accept', e.status === 409 || e.status === 400); }
   csock.close();

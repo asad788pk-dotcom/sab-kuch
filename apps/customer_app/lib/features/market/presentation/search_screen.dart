@@ -26,7 +26,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _busy = false;
   int _seq = 0;
 
-  static const _ideas = ['Plumber', 'Electrician', 'AC', 'Chawal', 'Doodh', 'Sabzi', 'Plastic', 'Lipstick'];
+  static const _ideas = ['Plumber', 'Electrician', 'AC', 'Rice', 'Milk', 'Vegetables', 'Plastic', 'Lipstick'];
 
   @override
   void initState() {
@@ -85,11 +85,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           onChanged: _changed,
           onSubmitted: (_) => _run(),
           decoration: InputDecoration(
-            hintText: 'Dawai, saman, dukaan ya mistri dhoondein',
+            hintText: tx('Search medicine, items, shops or technicians', 'دوائی، سامان، دکان یا مستری ڈھونڈیں'),
             border: InputBorder.none,
             suffixIcon: _q.text.isEmpty
                 ? null
-                : IconButton(tooltip: 'Saaf karein', icon: const Icon(Icons.close), onPressed: () {
+                : IconButton(tooltip: tx('Clear', 'صاف کریں'), icon: const Icon(Icons.close), onPressed: () {
                       _q.clear();
                       _changed('');
                     }),
@@ -99,17 +99,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       body: ListView(padding: pageInsets(context.screenWidth, top: 8), children: [
         if (_q.text.trim().length < 2) ...[
-          const Text('Log yeh dhoondte hain', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text(tx('People search for', 'لوگ یہ ڈھونڈتے ہیں'), style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final s in _ideas) ActionChip(label: Text(s), onPressed: () => _pick(s)),
           ]),
           const SizedBox(height: 16),
-          const Text('Dawai chahiye? Home par "Dawai mangwaein" se nuskha bhejein.', style: TextStyle(color: Colors.black54)),
+          Text(tx('Need medicine? Send a prescription with "Order medicine" on Home.', 'دوائی چاہیے؟ ہوم پر "دوائی منگوائیں" سے نسخہ بھیجیں۔'), style: TextStyle(color: Colors.black54)),
         ] else if (_error != null && r == null)
           ErrorNote(_error!, onRetry: _run)
         else if (r != null && r.isEmpty && !_busy)
-          EmptyNote('"${_q.text.trim()}" ka kuch nahi mila. Doosre lafz se dhoondein.')
+          EmptyNote(tx('Nothing found for "${_q.text.trim()}". Try another word.', '"${_q.text.trim()}" کا کچھ نہیں ملا۔ دوسرے لفظ سے ڈھونڈیں۔'))
         else if (r != null) ..._results(r),
       ]),
     );
@@ -117,7 +117,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   List<Widget> _results(SearchResult r) => [
         if (r.types.isNotEmpty || r.categories.isNotEmpty) ...[
-          const _Head('Qismein aur services'),
+          _Head(tx('Categories and services', 'قسمیں اور سروسز')),
           for (final t in r.types)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -131,12 +131,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               contentPadding: EdgeInsets.zero,
               leading: TintIcon(icon: bizIcon(c.icon), color: hexColor(c.color), size: 40),
               title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(c.kind == BizKind.service ? '${c.typeName} · ghar bulaein' : c.typeName),
+              subtitle: Text(c.kind == BizKind.service ? tx('${c.typeName} · call home', '${c.typeName} · گھر بلائیں') : c.typeName),
               onTap: () => context.push(c.kind == BizKind.service ? '/book/${c.typeSlug}?cat=${c.id}' : '/m/${c.typeSlug}?cat=${c.id}'),
             ),
         ],
         if (r.businesses.isNotEmpty) ...[
-          const _Head('Dukaanein aur mistri'),
+          _Head(tx('Shops and technicians', 'دکانیں اور مستری')),
           AutoGrid(
             tile: 380,
             min: 1,
@@ -147,7 +147,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ],
         if (r.products.isNotEmpty) ...[
-          const _Head('Saman'),
+          _Head(tx('Items', 'سامان')),
           AutoGrid(
             tile: context.screenWidth >= 600 ? 200 : 160,
             min: 2,

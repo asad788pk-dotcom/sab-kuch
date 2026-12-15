@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../i18n/lang.dart';
 
 /// Result of POST /auth/otp/request.
 /// [usesPassword]: the server logs in with mobile number + password (no SMS), so ask for the password next.
@@ -74,7 +75,7 @@ class _ResendCodeButtonState extends State<ResendCodeButton> {
     return TextButton(
       style: TextButton.styleFrom(foregroundColor: widget.color),
       onPressed: _left > 0 ? null : widget.onResend,
-      child: Text(_left > 0 ? 'Code dobara bhejein ($mm:$ss)' : 'Code dobara bhejein'),
+      child: Text(_left > 0 ? tx('Resend code ($mm:$ss)', 'کوڈ دوبارہ بھیجیں ($mm:$ss)') : tx('Resend code', 'کوڈ دوبارہ بھیجیں')),
     );
   }
 }

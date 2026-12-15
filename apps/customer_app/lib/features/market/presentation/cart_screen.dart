@@ -101,13 +101,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final basket = ref.watch(basketProvider);
     final a = ref.watch(deliveryAddressProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Meri cart')),
+      appBar: AppBar(title: Text(tx('My cart', 'میری کارٹ'))),
       body: basket.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorNote(e, onRetry: () => ref.invalidate(basketProvider)),
         data: (b) {
           if (b.isEmpty) {
-            return const EmptyNote('Cart khaali hai. Kisi bhi dukaan se saman daalein, ya pharmacy ka bill "Cart mein rakhein".',
+            return EmptyNote(tx('Your cart is empty. Add items from any shop, or put a pharmacy bill "In cart".', 'کارٹ خالی ہے۔ کسی بھی دکان سے سامان ڈالیں، یا فارمیسی کا بل "کارٹ میں رکھیں"۔'),
                 icon: Icons.shopping_cart_outlined);
           }
           final ok = b.parts.where((p) => p.problem == null).length;
@@ -117,7 +117,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               if (b.parts.length > 1)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('${b.parts.length} dukanon ka saman, aik payment. Har dukaan ka bill alag milega.',
+                  child: Text(tx('Items from ${b.parts.length} shops, one payment. You get a separate bill from each shop.', '${b.parts.length} دکانوں کا سامان، ایک ادائیگی۔ ہر دکان کا بل الگ ملے گا۔'),
                       style: const TextStyle(color: Colors.black54)),
                 ),
               for (final p in b.parts) _part(p),
@@ -125,32 +125,32 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(children: [
-                    _row('Saman', rs(b.subtotal)),
-                    _row('Delivery', b.deliveryFee == null ? 'Pata chunne par' : rs(b.deliveryFee!)),
+                    _row(tx('Items', 'سامان'), rs(b.subtotal)),
+                    _row(tx('Delivery', 'ڈیلیوری'), b.deliveryFee == null ? tx('After choosing the address', 'پتہ چننے پر') : rs(b.deliveryFee!)),
                     if (b.deliverySaving > 0)
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: Text('Aik saath mangwane par delivery mein ${rs(b.deliverySaving)} ki bachat',
+                        child: Text(tx('You save ${rs(b.deliverySaving)} on delivery by ordering together', 'ایک ساتھ منگوانے پر ڈیلیوری میں ${rs(b.deliverySaving)} کی بچت'),
                             style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
                       ),
                     const Divider(),
-                    _row('Kul (aik payment)', b.total == null ? '—' : rs(b.total!), bold: true),
+                    _row(tx('Total (one payment)', 'کل (ایک ادائیگی)'), b.total == null ? '—' : rs(b.total!), bold: true),
                   ]),
                 ),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.place_outlined),
-                title: Text(a?.text ?? 'Pata chunein', maxLines: 2, overflow: TextOverflow.ellipsis),
-                trailing: TextButton(onPressed: _pickAddress, child: Text(a == null ? 'Chunein' : 'Badlein')),
+                title: Text(a?.text ?? tx('Choose address', 'پتہ چنیں'), maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: TextButton(onPressed: _pickAddress, child: Text(a == null ? tx('Choose', 'چنیں') : tx('Change', 'بدلیں'))),
               ),
               TextField(
-                  controller: _note, maxLength: 200, decoration: const InputDecoration(labelText: 'Note (ikhtiyari)', isDense: true)),
-              const Row(children: [Icon(Icons.payments_outlined, size: 18), SizedBox(width: 6), Text('Payment: cash on delivery')]),
+                  controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tx('Note (optional)', 'نوٹ (اختیاری)'), isDense: true)),
+              Row(children: [Icon(Icons.payments_outlined, size: 18), SizedBox(width: 6), Text(tx('Payment: cash on delivery', 'ادائیگی: کیش آن ڈیلیوری'))]),
               if (ok > b.maxShops)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('Aik order mein zyada se zyada ${b.maxShops} dukanein. Kuch dukanein hata dein.',
+                  child: Text(tx('At most ${b.maxShops} shops in one order. Remove some shops.', 'ایک آرڈر میں زیادہ سے زیادہ ${b.maxShops} دکانیں۔ کچھ دکانیں ہٹا دیں۔'),
                       style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 14),
@@ -159,7 +159,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 onPressed: _placing || !b.canOrder ? null : () => _place(b),
                 child: _placing
                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                    : Text(a == null ? 'Pata chunein' : 'Order bhejein${b.total == null ? '' : ' · ${rs(b.total!)}'}'),
+                    : Text(a == null ? tx('Choose address', 'پتہ چنیں') : tx("Place order${b.total == null ? '' : ' · ${rs(b.total!)}'}", "آرڈر بھیجیں${b.total == null ? '' : ' · ${rs(b.total!)}'}")),
               ),
             ]),
           );
@@ -181,10 +181,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.storeName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text(p.isMedicineBill ? 'Pharmacist ka tasdeeq shuda bill' : p.typeName, style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
+                Text(p.isMedicineBill ? tx('Pharmacist-verified bill', 'فارماسسٹ کا تصدیق شدہ بل') : p.typeName, style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
               ]),
             ),
-            TextButton(onPressed: busyPart ? null : () => _removePart(p), child: const Text('Hatayein')),
+            TextButton(onPressed: busyPart ? null : () => _removePart(p), child: Text(tx('Remove', 'ہٹائیں'))),
           ]),
           for (final i in p.items)
             Row(children: [
@@ -208,21 +208,21 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             Expanded(
               child: Text(
                 p.deliveryFee == null
-                    ? 'Delivery: pata chunne par'
+                    ? tx('Delivery: after choosing the address', 'ڈیلیوری: پتہ چننے پر')
                     : p.ownRider
-                        ? 'Delivery (dukaan ka apna rider): ${rs(p.deliveryFee!)}'
+                        ? tx("Delivery (shop's own rider): ${rs(p.deliveryFee!)}", 'ڈیلیوری (دکان کا اپنا رائیڈر): ${rs(p.deliveryFee!)}')
                         : p.deliveryFeeNormal != null && p.deliveryFee! < p.deliveryFeeNormal!
-                            ? 'Delivery: ${rs(p.deliveryFee!)} (akele ${rs(p.deliveryFeeNormal!)})'
-                            : 'Delivery: ${rs(p.deliveryFee!)}',
+                            ? tx('Delivery: ${rs(p.deliveryFee!)} (alone ${rs(p.deliveryFeeNormal!)})', 'ڈیلیوری: ${rs(p.deliveryFee!)} (اکیلے ${rs(p.deliveryFeeNormal!)})')
+                            : tx('Delivery: ${rs(p.deliveryFee!)}', 'ڈیلیوری: ${rs(p.deliveryFee!)}'),
                 style: const TextStyle(color: Colors.black54, fontSize: 12.5),
               ),
             ),
-            Text('Is dukaan ka bill ${rs(p.total ?? p.subtotal)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(tx("This shop's bill ${rs(p.total ?? p.subtotal)}", 'اس دکان کا بل ${rs(p.total ?? p.subtotal)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
           ]),
           if (p.problem != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('${p.problem} Yeh dukaan is order mein shamil nahi hogi.',
+              child: Text(tx('${p.problem} This shop will not be part of this order.', '${p.problem} یہ دکان اس آرڈر میں شامل نہیں ہوگی۔'),
                   style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)),
             ),
         ]),
@@ -248,7 +248,7 @@ class _Qty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
-          tooltip: qty == 1 ? 'Hata dein' : 'Kam karein',
+          tooltip: qty == 1 ? tx('Remove', 'ہٹا دیں') : tx('Decrease', 'کم کریں'),
           visualDensity: VisualDensity.compact,
           onPressed: busy ? null : () => onChange(qty - 1),
           icon: Icon(qty == 1 ? Icons.delete_outline : Icons.remove_circle_outline, size: 20),
@@ -256,7 +256,7 @@ class _Qty extends StatelessWidget {
         ),
         SizedBox(width: 20, child: Text('$qty', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800))),
         IconButton(
-          tooltip: 'Barhaein',
+          tooltip: tx('Increase', 'بڑھائیں'),
           visualDensity: VisualDensity.compact,
           onPressed: busy || qty >= 99 ? null : () => onChange(qty + 1),
           icon: const Icon(Icons.add_circle, size: 20),

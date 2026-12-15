@@ -1,5 +1,6 @@
 import { friendlyMessage, OFFLINE_MESSAGE, parseBody } from './friendly';
 import { getSession, setSession } from './session';
+import { lang } from './lang';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
@@ -49,7 +50,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
     res = await fetch(BASE + path, {
       ...init,
       // FormData (photos, voice messages) sets its own multipart content-type.
-      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-lang': lang(), ...init.headers },
     });
   } catch {
     throw new ApiError(0, { message: OFFLINE_MESSAGE });

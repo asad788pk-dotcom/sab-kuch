@@ -33,7 +33,7 @@ class _TopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).valueOrNull;
-    final where = ref.watch(deliveryAddressProvider)?.text ?? me?.defaultAddress?.text ?? 'Multan';
+    final where = ref.watch(deliveryAddressProvider)?.text ?? me?.defaultAddress?.text ?? tx('Multan', 'ملتان');
     final w = context.screenWidth;
     return Material(
       color: SkColors.plum,
@@ -63,7 +63,7 @@ class _TopBar extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      const Text('Delivery yahan', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                      Text(tx('Deliver here', 'ڈیلیوری یہاں'), style: TextStyle(color: Colors.white60, fontSize: 12)),
                       Row(mainAxisSize: MainAxisSize.min, children: [
                         const Icon(Icons.place_outlined, color: Colors.white, size: 16),
                         const SizedBox(width: 3),
@@ -82,7 +82,7 @@ class _TopBar extends ConsumerWidget {
             Expanded(
               child: Semantics(
                 button: true,
-                label: 'Dhoondein',
+                label: tx('Search', 'ڈھونڈیں'),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: location.startsWith('/search') ? null : () => context.push('/search'),
@@ -91,8 +91,8 @@ class _TopBar extends ConsumerWidget {
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
                     child: Row(children: [
                       const SizedBox(width: 14),
-                      const Expanded(
-                        child: Text('Saman, dukaan, plumber, electrician... sab kuch dhoondein',
+                      Expanded(
+                        child: Text(tx('Search items, shops, plumbers, electricians... everything', 'سامان، دکان، پلمبر، الیکٹریشن... سب کچھ ڈھونڈیں'),
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.black45)),
                       ),
                       Container(
@@ -110,12 +110,13 @@ class _TopBar extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 14),
-            _TopButton(icon: Icons.shopping_cart_outlined, label: 'Cart', onTap: () => context.push('/cart')),
-            _TopButton(icon: Icons.inventory_2_outlined, label: 'Mere orders', onTap: () => context.push('/orders')),
-            _TopButton(icon: Icons.chat_bubble_outline, label: 'Madad', onTap: () => context.push('/help')),
+            const LangButton(color: Colors.white),
+            _TopButton(icon: Icons.shopping_cart_outlined, label: tx('Cart', 'کارٹ'), onTap: () => context.push('/cart')),
+            _TopButton(icon: Icons.inventory_2_outlined, label: tx('My orders', 'میرے آرڈر'), onTap: () => context.push('/orders')),
+            _TopButton(icon: Icons.chat_bubble_outline, label: tx('Help', 'مدد'), onTap: () => context.push('/help')),
             _TopButton(
               icon: Icons.person_outline,
-              label: me?.firstName.isNotEmpty == true ? me!.firstName : 'Profile',
+              label: me?.firstName.isNotEmpty == true ? me!.firstName : tx('Profile', 'پروفائل'),
               onTap: () => context.push('/profile'),
             ),
           ]),
@@ -169,8 +170,8 @@ class _TypeStrip extends ConsumerWidget {
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: pagePadding(w), vertical: 4),
           children: [
-            link('Sab qismein', Icons.apps, location == '/', () => context.go('/')),
-            link('Dawai', Icons.local_pharmacy_outlined, location.startsWith('/rx'), () => context.push('/rx/new?kind=prescription')),
+            link(tx('All categories', 'سب قسمیں'), Icons.apps, location == '/', () => context.go('/')),
+            link(tx('Medicine', 'دوائی'), Icons.local_pharmacy_outlined, location.startsWith('/rx'), () => context.push('/rx/new?kind=prescription')),
             for (final t in live) link(t.name, bizIcon(t.icon), location.startsWith('/m/${t.slug}'), () => context.push('/m/${t.slug}')),
           ],
         ),

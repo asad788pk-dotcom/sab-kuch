@@ -51,7 +51,7 @@ const sock = (token, events, name) => { const s = io((process.env.API_URL ?? 'ht
   await call('POST', `/rider/offers/${offer[2].offerId}/respond`, rider, { accept: true });
   await call('POST', `/rider/orders/${order.id}/picked-up`, rider);
   const otp = (await call('GET', '/orders/mine', cust)).find((o) => o.id === order.id).delivery_otp;
-  try { await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp: otp === '0000' ? '1111' : '0000' }); } catch (e) { console.log('wrong OTP rejected:', e.message.includes('Code ghalat')); }
+  try { await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp: otp === '0000' ? '1111' : '0000' }); } catch (e) { console.log('wrong OTP rejected:', e.message.includes('Wrong code')); }
   console.log('deliver with customer OTP', otp, '->', (await call('POST', `/rider/orders/${order.id}/deliver`, rider, { otp })).ok);
   console.log('rider wallet:', JSON.stringify(await call('GET', '/rider/wallet', rider).then((w) => ({ cash_in_hand: w.cash_in_hand, balance: w.balance }))));
   console.log('store wallet balance:', (await call('GET', `/stores/${G}/wallet`, grocer)).balance);

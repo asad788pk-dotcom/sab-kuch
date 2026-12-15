@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import type { Response } from 'express';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -20,8 +21,8 @@ export function dayRange(from?: unknown, to?: unknown, defaultDays = 7): { from:
     ? from
     : new Date(Date.parse(t + 'T00:00:00Z') - (defaultDays - 1) * 86400_000).toISOString().slice(0, 10);
   const days = (Date.parse(t + 'T00:00:00Z') - Date.parse(f + 'T00:00:00Z')) / 86400_000;
-  if (!Number.isFinite(days) || days < 0) throw new BadRequestException('"Se" ki tareekh "tak" se pehle honi chahiye.');
-  if (days > 400) throw new BadRequestException('Ek dafa mein zyada se zyada 400 din.');
+  if (!Number.isFinite(days) || days < 0) throw new BadRequestException(tt('The "from" date must be before the "to" date.', '"سے" کی تاریخ "تک" سے پہلے ہونی چاہیے۔'));
+  if (days > 400) throw new BadRequestException(tt('At most 400 days at a time.', 'ایک دفعہ میں زیادہ سے زیادہ 400 دن۔'));
   return { from: f, to: t };
 }
 

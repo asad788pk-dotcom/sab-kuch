@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../i18n/lang.dart';
 
 /// Build number baked in by .github/workflows/phone-test-apks.yml (--dart-define=BUILD_NO=<run number>).
 /// 0 means a local or web build: no update check.
@@ -14,7 +15,7 @@ const String _updateRepo = String.fromEnvironment('UPDATE_REPO', defaultValue: '
 String latestApkLink(String asset) => 'https://github.com/$_updateRepo/releases/latest/download/$asset';
 
 /// Wraps the app. On an Android test build it looks once, at start, for a newer APK on the fixed link,
-/// and if there is one shows a small card at the bottom: "Naya version aa gaya hai" with an Update button
+/// and if there is one shows a small card at the bottom: "A new version is available" with an Update button
 /// that opens the download in the browser. Any network trouble is silent: the app works as before.
 class UpdateNotice extends StatefulWidget {
   const UpdateNotice({super.key, required this.asset, required this.child});
@@ -78,20 +79,20 @@ class _UpdateNoticeState extends State<UpdateNotice> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Naya version aa gaya hai. Update dabayein.',
+                        tx('A new version is available. Tap Update.', 'نیا ورژن آ گیا ہے۔ اپ ڈیٹ دبائیں۔'),
                         style: TextStyle(color: Colors.white, fontSize: 14),
                       ),
                     ),
                     TextButton(
                       onPressed: () => setState(() => _hidden = true),
-                      child: const Text('Baad mein', style: TextStyle(color: Colors.white70)),
+                      child: Text(tx('Later', 'بعد میں'), style: TextStyle(color: Colors.white70)),
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF1B5E20)),
                       onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                      child: const Text('Update'),
+                      child: Text(tx('Update', 'اپ ڈیٹ')),
                     ),
                   ],
                 ),

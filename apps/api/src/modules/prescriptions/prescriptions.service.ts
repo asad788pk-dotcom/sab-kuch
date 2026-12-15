@@ -15,6 +15,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { GeminiOcrService } from './gemini-ocr.service';
 import { supplyMessage, supplyProblems, maxUnits } from './supply';
+import { t as tt } from '../../common/i18n';
 
 /**
  * FLOW 1 - AI prescription flow
@@ -63,15 +64,15 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const items = inp.items ?? [];
     // A typed list already says how many of each: the days choice is for photos (prescription / packs).
     const supplyDays = inp.kind === 'medicine_list' ? null : inp.supplyDays ?? null;
-    if (files.length > 5) throw new BadRequestException('Zyada se zyada 5 photos lagayein.');
+    if (files.length > 5) throw new BadRequestException(tt('Add at most 5 photos.', 'زیادہ سے زیادہ 5 تصویریں لگائیں۔'));
     if (inp.kind === 'medicine_list') {
-      if (!items.length) throw new BadRequestException('Kam az kam aik dawai ka naam aur tadaad likhein.');
+      if (!items.length) throw new BadRequestException(tt('Write at least one medicine name and quantity.', 'کم از کم ایک دوا کا نام اور تعداد لکھیں۔'));
     } else if (!files.length) {
-      throw new BadRequestException(inp.kind === 'medicine_photo' ? 'Dawai ke dabbe ya pattay ki photo lagayein.' : '1 se 5 photos lagayein.');
+      throw new BadRequestException(inp.kind === 'medicine_photo' ? tt('Add a photo of the medicine box or strip.', 'دوا کے ڈبے یا پتّے کی تصویر لگائیں۔') : tt('Add 1 to 5 photos.', '1 سے 5 تصویریں لگائیں۔'));
     }
     for (const f of files) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException('Sirf photo (JPG/PNG) lagayein.');
-      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException('Photo bohat bari hai (8 MB se kam honi chahiye).');
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException(tt('Only photos (JPG/PNG).', 'صرف تصویر (JPG/PNG) لگائیں۔'));
+      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException(tt('Photo is too large (must be under 8 MB).', 'تصویر بہت بڑی ہے (8 MB سے کم ہونی چاہیے)۔'));
     }
     const city = await this.db.one(
       `SELECT c.id, cv.search_radius_m FROM cities c
@@ -79,7 +80,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        JOIN city_verticals cv ON cv.city_id = c.id AND cv.vertical_id = v.id AND cv.is_active
        WHERE c.is_active AND (c.boundary IS NULL OR ST_Covers(c.boundary, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography))
        ORDER BY c.center <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT 1`, [inp.lng, inp.lat]);
-    if (!city) throw new BadRequestException('Aap ke ilaqay mein dawai delivery abhi shuru nahi hui.');
+    if (!city) throw new BadRequestException(tt('Medicine delivery has not started in your area yet.', 'آپ کے علاقے میں دوا کی ڈیلیوری ابھی شروع نہیں ہوئی۔'));
 
     const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
     const req = await this.db.one(
@@ -294,7 +295,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     if (!b) throw new NotFoundException();
     if (b.accepted_at) return { ok: true };
     if (b.declined_at || b.late || b.expired || !['broadcasted', 'quoted'].includes(b.status)) {
-      throw new ConflictException('Qubool karne ka waqt khatam ho gaya.');
+      throw new ConflictException(tt('The time to accept has run out.', 'قبول کرنے کا وقت ختم ہو گیا۔'));
     }
     const a = await this.db.one(
       `UPDATE prescription_broadcasts SET accepted_at = NOW(), seen_at = COALESCE(seen_at, NOW())
@@ -370,7 +371,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
          WHERE r.id = $1 FOR UPDATE OF r`, [requestId, storeId], c);
       if (!r) throw new NotFoundException();
       if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
-        throw new ConflictException('Yeh nuskha band ho chuka.');
+        throw new ConflictException(tt('This prescription is closed.', 'یہ نسخہ بند ہو چکا۔'));
       }
       // Timers: accept (popup) then send prices. Sending prices inside the accept time counts as accepting.
       const t = await this.db.one(
@@ -378,8 +379,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
                 EXISTS (SELECT 1 FROM quotations q WHERE q.request_id = b.request_id AND q.store_id = b.store_id) AS has_quote
          FROM prescription_broadcasts b WHERE b.request_id=$1 AND b.store_id=$2`, [requestId, storeId], c);
       if (!t.has_quote) {
-        if (!t.accepted_at && t.accept_late) throw new ConflictException('Qubool karne ka waqt khatam ho gaya.');
-        if (t.accepted_at && t.quote_late) throw new ConflictException('Qeemat bhejne ka waqt khatam ho gaya.');
+        if (!t.accepted_at && t.accept_late) throw new ConflictException(tt('The time to accept has run out.', 'قبول کرنے کا وقت ختم ہو گیا۔'));
+        if (t.accepted_at && t.quote_late) throw new ConflictException(tt('The time to send a price has run out.', 'قیمت بھیجنے کا وقت ختم ہو گیا۔'));
       }
       if (!t.accepted_at) {
         await this.db.query(`UPDATE prescription_broadcasts SET accepted_at = NOW() WHERE request_id=$1 AND store_id=$2`, [requestId, storeId], c);
@@ -414,14 +415,14 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
              LEFT JOIN master_products mp ON mp.id = p.master_product_id
              WHERE v.id = $1 AND p.store_id = $2`, [l.variant_id, storeId], c);
           if (!v) throw new BadRequestException(`Variant ${l.variant_id} is not in your catalog`);
-          if (v.is_controlled) throw new BadRequestException(`${l.medicine_name}: yeh controlled (nasha-awar) dawai hai, delivery nahi ho sakti.`);
+          if (v.is_controlled) throw new BadRequestException(tt(`${l.medicine_name}: this is a controlled (narcotic) medicine and cannot be delivered.`, `${l.medicine_name}: یہ کنٹرولڈ (نشہ آور) دوا ہے، ڈیلیوری نہیں ہو سکتی۔`));
           unitPrice = Number(v.price);
         } else if (l.is_available !== false && l.medicine_name) {
           // A typed name is checked against the controlled-medicine list too, so typing it by hand can't skip the rule.
           const m = await this.db.one(
             `SELECT is_controlled FROM master_products WHERE is_controlled AND search_text % lower($1)
              AND similarity(search_text, lower($1)) >= 0.6 LIMIT 1`, [l.medicine_name], c);
-          if (m) throw new BadRequestException(`${l.medicine_name}: yeh controlled (nasha-awar) dawai hai, delivery nahi ho sakti.`);
+          if (m) throw new BadRequestException(tt(`${l.medicine_name}: this is a controlled (narcotic) medicine and cannot be delivered.`, `${l.medicine_name}: یہ کنٹرولڈ (نشہ آور) دوا ہے، ڈیلیوری نہیں ہو سکتی۔`));
         }
         if (!(unitPrice >= 0) || l.quantity < 1) throw new BadRequestException(`Invalid price/qty for ${l.medicine_name}`);
         const lineTotal = round2(unitPrice * l.quantity);
@@ -542,12 +543,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     if (r.status === 'quoted' && q.rows.length) {
       const due = q.rows.map((x) => new Date(x.valid_until).toISOString()).sort()[0];
       const first = q.rows.map((x) => new Date(x.created_at ?? x.valid_until).toISOString()).sort()[0];
-      timer = { label: 'Qeemat chunein, warna yeh khatam ho jayegi', due_at: due, started_at: first };
+      timer = { label: tt('Choose a price, or it will expire', 'قیمت چنیں، ورنہ یہ ختم ہو جائے گی'), due_at: due, started_at: first };
     } else if (['broadcasted', 'quoted'].includes(r.status) && live.length) {
       const pricing = live.some((x) => x.state === 'pricing');
       const due = live.map((x) => new Date(x.due_at).getTime()).reduce((m, v) => Math.max(m, v), 0);
       const span = pricing ? env.RX_QUOTE_MIN * 60_000 : env.RX_ACCEPT_SEC * 1000;
-      timer = { label: pricing ? 'Pharmacy qeemat laga rahi hai' : 'Pharmacy ke qubool karne ka intezar',
+      timer = { label: pricing ? tt('Pharmacy is preparing the price', 'فارمیسی قیمت لگا رہی ہے') : tt('Waiting for a pharmacy to accept', 'فارمیسی کے قبول کرنے کا انتظار'),
         due_at: new Date(due).toISOString(), started_at: new Date(due - span).toISOString() };
     }
     return { ...r, quotations: q.rows, pharmacies: p.rows, timer };
@@ -563,7 +564,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         `SELECT q.id, q.status, q.store_id, q.request_id, r.customer_id FROM quotations q
          JOIN prescription_requests r ON r.id = q.request_id WHERE q.id = $1 FOR UPDATE OF q`, [quotationId], c);
       if (!row || row.customer_id !== customerId) throw new NotFoundException();
-      if (row.status !== 'sent') throw new ConflictException('Is bill ka faisla pehle hi ho chuka.');
+      if (row.status !== 'sent') throw new ConflictException(tt('This bill has already been decided.', 'اس بل کا فیصلہ پہلے ہی ہو چکا۔'));
       await this.db.query(`UPDATE quotations SET status = 'rejected' WHERE id = $1`, [quotationId], c);
       return row;
     });
@@ -619,9 +620,9 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       `SELECT q.*, r.customer_id, r.status AS r_status FROM quotations q JOIN prescription_requests r ON r.id=q.request_id
        WHERE q.id=$1 FOR UPDATE OF q, r`, [quotationId], c);
     if (!q || q.customer_id !== customerId) throw new NotFoundException();
-    if (q.status === 'rejected') throw new ConflictException('Aap yeh bill rad kar chuke hain.');
-    if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException('Is qeemat ka waqt khatam ho gaya. Dobara nuskha bhejein.');
-    if (q.r_status !== 'quoted') throw new ConflictException('Yeh nuskha pehle hi band ho chuka.');
+    if (q.status === 'rejected') throw new ConflictException(tt('You have already rejected this bill.', 'آپ یہ بل رد کر چکے ہیں۔'));
+    if (q.status !== 'sent' || new Date(q.valid_until) < new Date()) throw new ConflictException(tt('This price has expired. Send the prescription again.', 'اس قیمت کا وقت ختم ہو گیا۔ دوبارہ نسخہ بھیجیں۔'));
+    if (q.r_status !== 'quoted') throw new ConflictException(tt('This prescription is already closed.', 'یہ نسخہ پہلے ہی بند ہو چکا۔'));
 
     await this.db.query(`UPDATE quotations SET status='accepted' WHERE id=$1`, [quotationId], c);
     await this.db.query(

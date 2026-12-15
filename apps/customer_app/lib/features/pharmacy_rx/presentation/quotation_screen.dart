@@ -66,14 +66,14 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Yeh bill rad karein?'),
-        content: const Text('Is pharmacy ka bill band ho jayega. Doosri pharmacies ke bill phir bhi aa sakte hain.'),
+        title: Text(tx('Reject this bill?', 'یہ بل رد کریں؟')),
+        content: Text(tx("This pharmacy's bill will be closed. Other pharmacies can still send bills.", 'اس فارمیسی کا بل بند ہو جائے گا۔ دوسری فارمیسیوں کے بل پھر بھی آ سکتے ہیں۔')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Wapas')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Back', 'واپس'))),
           FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error),
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Haan, rad karein')),
+              child: Text(tx('Yes, reject', 'ہاں، رد کریں'))),
         ],
       ),
     );
@@ -150,7 +150,7 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
               [
                 '${(q.distanceM / 1000).toStringAsFixed(1)} km',
                 if (q.validUntil != null)
-                  'Qeemat ${q.validUntil!.hour.toString().padLeft(2, '0')}:${q.validUntil!.minute.toString().padLeft(2, '0')} tak pakki',
+                  tx("Price fixed until ${q.validUntil!.hour.toString().padLeft(2, '0')}:${q.validUntil!.minute.toString().padLeft(2, '0')}", "قیمت ${q.validUntil!.hour.toString().padLeft(2, '0')}:${q.validUntil!.minute.toString().padLeft(2, '0')} تک پکی"),
               ].join(' · '),
               style: const TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w400)),
         ]),
@@ -162,15 +162,14 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
             padding: const EdgeInsets.all(14),
             child: Text(
                 q.supplyDays == null
-                    ? 'Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.'
-                    : 'Pharmacist ne aap ka nuskha check kar ke ${SupplyChoice.describe(q.supplyDays)} ka hisaab lagaya hai.',
+                    ? tx('The pharmacist checked your prescription and verified this list.', 'فارماسسٹ نے آپ کا نسخہ چیک کر کے یہ فہرست تصدیق کی ہے۔')
+                    : tx('The pharmacist checked your prescription and calculated: ${SupplyChoice.describe(q.supplyDays)}.', 'فارماسسٹ نے آپ کا نسخہ چیک کر کے ${SupplyChoice.describe(q.supplyDays)} کا حساب لگایا ہے۔'),
                 style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
           ),
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
-          child: Text('Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega. '
-              'Tadaad badli to pharmacy ko "order update" ka paigham jayega aur pharmacist nayi tadaad check kar ke pack karega.',
+          child: Text(tx('Keep as much medicine as you need: decrease, increase or remove. The bill changes by itself. If you change a quantity, the pharmacy gets an "order update" message and the pharmacist checks the new quantity before packing.', 'جتنی دوائی چاہیے اتنی رکھیں: کم کریں، بڑھائیں یا ہٹا دیں۔ بل خود بدل جائے گا۔ تعداد بدلی تو فارمیسی کو "آرڈر اپ ڈیٹ" کا پیغام جائے گا اور فارماسسٹ نئی تعداد چیک کر کے پیک کرے گا۔'),
               style: TextStyle(color: Colors.black54)),
         ),
         for (var k = 0; k < q.items.length; k++) _BillLine(
@@ -182,35 +181,34 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           OutlinedButton.icon(
             onPressed: () => context.push('/rx/${widget.requestId}/chat/${q.storeId}', extra: q.storeName),
             icon: const Icon(Icons.chat_bubble_outline),
-            label: const Text('Pharmacy se baat karein (likh kar ya awaaz)'),
+            label: Text(tx('Talk to the pharmacy (text or voice)', 'فارمیسی سے بات کریں (لکھ کر یا آواز)')),
           ),
         if (q.note != null)
-          Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('Pharmacist: ${q.note}'))),
+          Card(child: Padding(padding: const EdgeInsets.all(14), child: Text(tx('Pharmacist: ${q.note}', 'فارماسسٹ: ${q.note}')))),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(children: [
-              _row('Dawaiyan', rupees(_subtotal)),
-              _row('Delivery (${(q.distanceM / 1000).toStringAsFixed(1)} km)', rupees(q.deliveryFee)),
+              _row(tx('Medicines', 'دوائیاں'), rupees(_subtotal)),
+              _row(tx('Delivery (${(q.distanceM / 1000).toStringAsFixed(1)} km)', 'ڈیلیوری (${(q.distanceM / 1000).toStringAsFixed(1)} km)'), rupees(q.deliveryFee)),
               const Divider(),
-              _row('Kul', rupees(total), bold: true),
+              _row(tx('Total', 'کل'), rupees(total), bold: true),
               if (_changed)
-                const Align(
+                Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('Aap ne tadaad badli hai: naya bill "order update" ke nishan ke saath pharmacy ko jayega. '
-                        'Pharmacist nayi tadaad check kar ke qubool karega (koi dawai itni na ho to naya bill aap ki manzoori ke liye aayega).',
+                    child: Text(tx('You changed quantities: the new bill goes to the pharmacy marked "order update". The pharmacist checks the new quantities and accepts (if a medicine is short, a new bill comes to you for approval).', 'آپ نے تعداد بدلی ہے: نیا بل "آرڈر اپ ڈیٹ" کے نشان کے ساتھ فارمیسی کو جائے گا۔ فارماسسٹ نئی تعداد چیک کر کے قبول کرے گا (کوئی دوائی اتنی نہ ہو تو نیا بل آپ کی منظوری کے لیے آئے گا)۔'),
                         style: TextStyle(color: SkColors.ok))),
             ]),
           ),
         ),
         const SizedBox(height: 16),
-        Text('Payment', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+        Text(tx('Payment', 'ادائیگی'), style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
         // Cash on delivery only for now (JazzCash / Easypaisa come once their merchant accounts are ready).
         Card(
           child: ListTile(
             leading: const Icon(Icons.payments_outlined, color: SkColors.ok),
             title: Text(_pay.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Dawai milne par rider ko cash dein. JazzCash / Easypaisa jald aa rahe hain.'),
+            subtitle: Text(tx('Pay the rider in cash when the medicine arrives. JazzCash / Easypaisa coming soon.', 'دوائی ملنے پر رائیڈر کو کیش دیں۔ جاز کیش / ایزی پیسہ جلد آ رہے ہیں۔')),
             trailing: const Icon(Icons.check_circle, color: SkColors.ok),
           ),
         ),
@@ -218,20 +216,20 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
         const SizedBox(height: 8),
         FilledButton(
           onPressed: _busy || empty ? null : _accept,
-          child: Text(_busy ? 'Order lag raha hai…' : empty ? 'Kam az kam aik dawai rakhein' : 'Order lagayein · ${rupees(total)}'),
+          child: Text(_busy ? tx('Placing order…', 'آرڈر لگ رہا ہے…') : empty ? tx('Keep at least one medicine', 'کم از کم ایک دوائی رکھیں') : tx('Place order · ${rupees(total)}', 'آرڈر لگائیں · ${rupees(total)}')),
         ),
         const SizedBox(height: 6),
         OutlinedButton.icon(
           onPressed: _busy ? null : _reject,
           style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
           icon: const Icon(Icons.close),
-          label: const Text('Yeh bill rad karein'),
+          label: Text(tx('Reject this bill', 'یہ بل رد کریں')),
         ),
         // Medicine together with grocery, cosmetics or food from other shops: one cart, one payment, separate bills.
         TextButton.icon(
           onPressed: _busy || empty ? null : _keepInCart,
           icon: const Icon(Icons.add_shopping_cart),
-          label: const Text('Cart mein rakhein (doosri dukanon ke saman ke saath mangwayein)'),
+          label: Text(tx('Put in cart (order together with items from other shops)', 'کارٹ میں رکھیں (دوسری دکانوں کے سامان کے ساتھ منگوائیں)')),
         ),
       ]),
     );
@@ -266,9 +264,9 @@ class _BillLine extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(i.name, style: TextStyle(fontWeight: FontWeight.w700, decoration: removed ? TextDecoration.lineThrough : null)),
               Text([
-                '${rupees(i.unitPrice)} fi ${i.unitLabel}',
-                if (i.isSubstitute) 'Mutabadil (wahi dawai, doosri company)',
-                if (!i.isAvailable) 'Is waqt maujood nahi',
+                tx('${rupees(i.unitPrice)} per ${i.unitLabel}', '${rupees(i.unitPrice)} فی ${i.unitLabel}'),
+                if (i.isSubstitute) tx('Substitute (same medicine, another company)', 'متبادل (وہی دوائی، دوسری کمپنی)'),
+                if (!i.isAvailable) tx('Not available right now', 'اس وقت موجود نہیں'),
                 if (i.note != null) i.note!,
               ].join('\n'), style: const TextStyle(color: Colors.black54)),
               if (i.isAvailable && !removed) Text(rupees(qty * i.unitPrice), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -276,13 +274,13 @@ class _BillLine extends StatelessWidget {
           ),
           if (i.isAvailable)
             removed
-                ? TextButton(onPressed: () => onChanged(i.quantity), child: const Text('Wapas daalein'))
+                ? TextButton(onPressed: () => onChanged(i.quantity), child: Text(tx('Add back', 'واپس ڈالیں')))
                 : Container(
                     // Figma "Qty Stepper": one bordered box, - | n | +
                     decoration: BoxDecoration(border: Border.all(color: SkColors.line), borderRadius: BorderRadius.circular(10)),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(
-                        tooltip: qty == 1 ? 'Hata dein' : 'Kam karein',
+                        tooltip: qty == 1 ? tx('Remove', 'ہٹا دیں') : tx('Decrease', 'کم کریں'),
                         visualDensity: VisualDensity.compact,
                         onPressed: () => onChanged(qty - 1),
                         icon: Icon(qty == 1 ? Icons.delete_outline : Icons.remove, size: 20),
@@ -293,10 +291,10 @@ class _BillLine extends StatelessWidget {
                         alignment: Alignment.center,
                         color: const Color(0xFFF2F0F5),
                         child: Semantics(
-                            label: '${i.name} tadaad', child: Text('$qty', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                            label: tx('${i.name} quantity', '${i.name} تعداد'), child: Text('$qty', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
                       ),
                       IconButton(
-                          tooltip: 'Zyada karein',
+                          tooltip: tx('Increase', 'زیادہ کریں'),
                           visualDensity: VisualDensity.compact,
                           onPressed: qty >= 500 ? null : () => onChanged(qty + 1),
                           icon: const Icon(Icons.add, size: 20)),

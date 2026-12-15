@@ -1,5 +1,6 @@
 /* Sample data for demo mode (NEXT_PUBLIC_DEMO=true). Built from a fixed seed so numbers agree across screens. */
 import type { AuditFilter, AuditPage, AuditRow, LngLat, OrderRow, Overview, PayoutRow, RiderRow, StoreRow, VerticalRow, ZoneInput, ZoneRow } from './admin';
+import { tx } from '@/lib/lang';
 
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -154,8 +155,8 @@ const zoneOut = (z: ZoneRow) => ({ ...z, boundary: { ...z.boundary, coordinates:
 export async function zones() { await wait(); return ZONES.map(zoneOut); }
 export async function createZone(z: ZoneInput) {
   await wait(400);
-  if (!z.name || !z.polygon || z.polygon.length < 3) throw new Error('Naam aur kam az kam 3 points chahiye');
-  if (ZONES.some((x) => x.name.toLowerCase() === z.name!.toLowerCase())) throw new Error('Is naam ka zone pehle se maujood hai');
+  if (!z.name || !z.polygon || z.polygon.length < 3) throw new Error(tx('Name and at least 3 points are needed', 'نام اور کم از کم 3 پوائنٹس چاہیئں'));
+  if (ZONES.some((x) => x.name.toLowerCase() === z.name!.toLowerCase())) throw new Error(tx('A zone with this name already exists', 'اس نام کا زون پہلے سے موجود ہے'));
   const row = mkZone(nextZone++, z.name, z.polygon, z.baseDeliveryFee ?? 100, z.perKmFee ?? 20);
   ZONES = [...ZONES, row];
   log('zone.create', 'zone', String(row.id), null, slim(row));
@@ -164,7 +165,7 @@ export async function createZone(z: ZoneInput) {
 export async function updateZone(id: number, z: ZoneInput) {
   await wait(400);
   const i = ZONES.findIndex((x) => x.id === id);
-  if (i < 0) throw new Error('Zone nahi mila');
+  if (i < 0) throw new Error(tx('Zone not found', 'زون نہیں ملا'));
   const before = ZONES[i];
   const ring = z.polygon ?? before.boundary.coordinates[0][0].slice(0, -1);
   const row = mkZone(id, z.name ?? before.name, ring, z.baseDeliveryFee ?? before.base_delivery_fee, z.perKmFee ?? before.per_km_fee,

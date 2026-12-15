@@ -156,7 +156,7 @@ const OTHER = 'aaaaaaaa-0000-0000-0000-000000000001';       // Gulgasht Pharmacy
   await call('PATCH', `/admin/tickets/${t1.id}`, admin, { status: 'resolved', resolution: 'Rider warned, Rs 50 voucher' });
   const seen = await call('GET', `/support/tickets/${t1.id}`, cust);
   ok('customer sees the reply but not the internal note or staff names',
-    seen.messages.some((m) => m.body.includes('Maazrat')) && !JSON.stringify(seen).includes('warning de di') && seen.messages.every((m) => ['aap', 'SAB KUCH'].includes(m.by)));
+    seen.messages.some((m) => m.body.includes('Maazrat')) && !JSON.stringify(seen).includes('warning de di') && seen.messages.every((m) => ['you', 'SAB KUCH'].includes(m.by)));
   ok('another customer cannot read it', await status('GET', `/support/tickets/${t1.id}`, cust2) === 404);
   const dial = await call('POST', `/admin/tickets/${t1.id}/dial`, admin, { who: 'customer' });
   ok('call center can dial the customer (written to the audit log)', String(dial.dial).endsWith(custPhone.slice(-7)));

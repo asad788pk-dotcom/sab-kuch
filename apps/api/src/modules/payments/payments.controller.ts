@@ -6,6 +6,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
+import { t as tt } from '../../common/i18n';
 
 /**
  * Gateway adapters. Each gateway gets: initiate() -> payload/redirect for the app, and a server-to-server
@@ -63,7 +64,7 @@ export class JazzCashGateway implements PaymentGateway {
 export function enabledPaymentMethods(): string[] {
   return ['COD', ...(new JazzCashGateway().enabled ? ['JAZZCASH'] : [])];
 }
-export const ONLY_COD_MESSAGE = 'Abhi sirf ghar par cash (Cash on Delivery) chalta hai. JazzCash / Easypaisa jald aa rahe hain.';
+export const ONLY_COD_MESSAGE = tt('For now only Cash on Delivery works. JazzCash / Easypaisa are coming soon.', 'ابھی صرف گھر پر کیش (Cash on Delivery) چلتا ہے۔ JazzCash / Easypaisa جلد آ رہے ہیں۔');
 
 @Controller('payments')
 export class PaymentsController {
@@ -85,7 +86,7 @@ export class PaymentsController {
     const o = await this.db.one(
       `SELECT o.*, us.phone FROM orders o JOIN users us ON us.id = o.customer_id WHERE o.id = $1`, [orderId]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
-    if (o.status !== 'pending_payment') throw new BadRequestException('Is order ki payment pehle hi ho chuki ya zaroorat nahi.');
+    if (o.status !== 'pending_payment') throw new BadRequestException(tt('This order is already paid or needs no payment.', 'اس آرڈر کی ادائیگی پہلے ہی ہو چکی یا ضرورت نہیں۔'));
     const gw = this.gateways[o.payment_method];
     if (!gw) throw new BadRequestException(`${o.payment_method} not enabled yet`);
     const txnRef = 'T' + Date.now().toString(36).toUpperCase() + randomBytes(4).toString('hex').toUpperCase();
@@ -107,7 +108,7 @@ export class PaymentsController {
               (SELECT COALESCE(sum(total_amount),0) FROM orders WHERE group_id = g.id AND status = 'pending_payment') AS due
        FROM order_groups g JOIN users us ON us.id = g.customer_id WHERE g.id = $1`, [groupId]);
     if (g?.customer_id !== u.sub) throw new ForbiddenException();
-    if (Number(g.due) <= 0) throw new BadRequestException('Is order ki payment pehle hi ho chuki ya zaroorat nahi.');
+    if (Number(g.due) <= 0) throw new BadRequestException(tt('This order is already paid or needs no payment.', 'اس آرڈر کی ادائیگی پہلے ہی ہو چکی یا ضرورت نہیں۔'));
     const gw = this.gateways[g.payment_method];
     if (!gw) throw new BadRequestException(`${g.payment_method} not enabled yet`);
     const txnRef = 'G' + Date.now().toString(36).toUpperCase() + randomBytes(4).toString('hex').toUpperCase();

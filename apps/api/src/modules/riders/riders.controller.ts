@@ -8,6 +8,7 @@ import { DispatchService } from '../dispatch/dispatch.service';
 import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { RidersService } from './riders.service';
+import { t as tt } from '../../common/i18n';
 
 const LocationBatch = z.object({
   points: z.array(z.object({
@@ -72,7 +73,7 @@ export class RidersController {
   /** Rider enters the 4-digit OTP the customer reads out. */
   @Roles('rider') @Post('rider/orders/:id/deliver')
   deliver(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
-    const b = z.object({ otp: z.string().regex(/^\d{4}$/, 'Code 4 hindson ka hota hai.') }).parse(raw ?? {});
+    const b = z.object({ otp: z.string().regex(/^\d{4}$/, tt('The code has 4 digits.', 'کوڈ 4 ہندسوں کا ہوتا ہے۔')) }).parse(raw ?? {});
     return this.orders.confirmDelivery(u.sub, id, b.otp);
   }
 
@@ -103,7 +104,7 @@ export class RidersController {
     assertStoreAccess(u, o.store_id);
     // Only before a rider has the parcel: a picked-up, delivered or cancelled order can't be switched.
     if (!['accepted', 'ready_for_pickup'].includes(o.status) || o.rider_id) {
-      throw new BadRequestException('Is order ke liye ab rider nahi mangwaya ja sakta.');
+      throw new BadRequestException(tt('A rider can no longer be requested for this order.', 'اس آرڈر کے لیے اب رائیڈر نہیں منگوایا جا سکتا۔'));
     }
     await this.db.query(`UPDATE orders SET delivery_mode = 'platform_rider' WHERE id = $1`, [id]);
     await this.dispatch.requestPlatformRider(id);

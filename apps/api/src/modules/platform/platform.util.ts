@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { normalisePkPhone } from '../auth/auth.service';
 import type { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 export const trim = (max: number) => z.string().trim().max(max);
 export const optional = (max: number) => z.preprocess((v) => (v === '' || v === null ? undefined : v), trim(max).optional());
@@ -13,7 +14,7 @@ export const nullable = (max: number) => z.preprocess((v) => (v === '' ? null : 
 export const bool = z.preprocess((v) => v === true || v === 'true' || v === '1' || v === 'on', z.boolean());
 export const money = z.coerce.number().min(0).max(10_000_000);
 export const phone = z.string().transform((v, ctx) => {
-  try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: 'Mobile number theek nahi (03xx xxxxxxx)' }); return z.NEVER; }
+  try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: tt('Mobile number is not valid (03xx xxxxxxx)', 'موبائل نمبر درست نہیں (03xx xxxxxxx)') }); return z.NEVER; }
 });
 export const lat = z.coerce.number().min(23).max(38);
 export const lng = z.coerce.number().min(60).max(78);
@@ -26,7 +27,7 @@ export const ICONS = [
 ] as const;
 export const icon = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.enum(ICONS).optional());
 export const color = z.preprocess((v) => (v === '' || v == null ? undefined : v),
-  z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Rang #RRGGBB mein likhein').optional());
+  z.string().regex(/^#[0-9A-Fa-f]{6}$/, tt('Write the colour as #RRGGBB', 'رنگ #RRGGBB میں لکھیں')).optional());
 
 export function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
@@ -89,12 +90,12 @@ function privateAddress(ip: string) {
  */
 export async function assertPublicWebhookUrl(raw: string) {
   let u: URL;
-  try { u = new URL(raw); } catch { throw new BadRequestException({ message: 'Webhook address theek nahi', field: 'webhookUrl' }); }
-  if (u.protocol !== 'https:') throw new BadRequestException({ message: 'Webhook address https:// se shuru ho', field: 'webhookUrl' });
-  if (u.username || u.password) throw new BadRequestException({ message: 'Address mein password na likhein', field: 'webhookUrl' });
+  try { u = new URL(raw); } catch { throw new BadRequestException({ message: tt('Webhook address is not valid', 'ویب ہک ایڈریس درست نہیں'), field: 'webhookUrl' }); }
+  if (u.protocol !== 'https:') throw new BadRequestException({ message: tt('Webhook address must start with https://', 'ویب ہک ایڈریس https:// سے شروع ہو'), field: 'webhookUrl' });
+  if (u.username || u.password) throw new BadRequestException({ message: tt('Do not put a password in the address', 'ایڈریس میں پاس ورڈ نہ لکھیں'), field: 'webhookUrl' });
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((x) => x.address);
-  if (!ips.length) throw new BadRequestException({ message: 'Yeh website address nahi mila', field: 'webhookUrl' });
-  if (ips.some(privateAddress)) throw new BadRequestException({ message: 'Andar ke network ka address nahi chalega', field: 'webhookUrl' });
+  if (!ips.length) throw new BadRequestException({ message: tt('This website address was not found', 'یہ ویب سائٹ ایڈریس نہیں ملا'), field: 'webhookUrl' });
+  if (ips.some(privateAddress)) throw new BadRequestException({ message: tt('Internal network addresses are not allowed', 'اندرونی نیٹ ورک کا ایڈریس نہیں چلے گا'), field: 'webhookUrl' });
   return u.toString();
 }

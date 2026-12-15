@@ -11,6 +11,7 @@ import { OrdersService } from './orders.service';
 import { OrderHandoverService } from './handover.service';
 import { StorageService } from '../storage/storage.service';
 import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
+import { t as tt } from '../../common/i18n';
 
 /** Pharmacy short of a raised medicine: send what it has (bill quantity at least); the customer is told. */
 const AcceptBody = z.object({
@@ -148,7 +149,7 @@ export class OrdersController {
     const b = z.object({ reason: z.string().trim().max(300).optional() }).parse(raw ?? {});
     const o = await this.db.one(`SELECT customer_id, status FROM orders WHERE id = $1`, [id]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
-    if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException('Pharmacy order shuru kar chuki hai. Cancel ke liye support se rabta karein.');
+    if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException(tt('The pharmacy has started the order. Contact support to cancel.', 'فارمیسی آرڈر شروع کر چکی ہے۔ کینسل کے لیے سپورٹ سے رابطہ کریں۔'));
     return this.orders.transition(id, 'cancelled', u.sub, b.reason);
   }
 
@@ -168,7 +169,7 @@ export class OrdersController {
   async accept(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     await this.assertOrderStore(id, u);
     const o = await this.db.one(`SELECT change_status FROM orders WHERE id = $1`, [id]);
-    if (o?.change_status === 'pending') throw new BadRequestException('Bill ki tabdeeli par customer ka jawab aane dein.');
+    if (o?.change_status === 'pending') throw new BadRequestException(tt('Wait for the customer\'s answer to the bill change.', 'بل کی تبدیلی پر کسٹمر کا جواب آنے دیں۔'));
     const t = AcceptBody.parse(body ?? {});
     return this.orders.acceptWithTrims(id, u.sub, t.trims ?? []);
   }
@@ -213,7 +214,7 @@ export class OrdersController {
   /** Store delivered with its own rider: store enters the customer's OTP. */
   @Roles('vendor') @Post(':id/deliver')
   async deliverOwn(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown, @CurrentUser() u: AuthUser) {
-    const b = z.object({ otp: z.string().regex(/^\d{4}$/, 'Code 4 hindson ka hota hai.') }).parse(raw ?? {});
+    const b = z.object({ otp: z.string().regex(/^\d{4}$/, tt('The code has 4 digits.', 'کوڈ 4 ہندسوں کا ہوتا ہے۔')) }).parse(raw ?? {});
     await this.assertOrderStore(id, u);
     return this.orders.confirmDeliveryByStore(u.sub, id, b.otp);
   }

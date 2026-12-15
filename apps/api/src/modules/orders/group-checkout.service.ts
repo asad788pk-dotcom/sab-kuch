@@ -6,6 +6,7 @@ import { DatabaseService } from '../../database/database.service';
 import { PrescriptionsService } from '../prescriptions/prescriptions.service';
 import { OrdersService, type LineIn } from './orders.service';
 import { quoteDelivery, round2 } from './pricing';
+import { t as tt } from '../../common/i18n';
 
 /**
  * ONE CART, SEVERAL SHOPS, ONE PAYMENT ("multi-shop" / "Meri cart").
@@ -108,12 +109,12 @@ export class GroupCheckoutService {
       }));
       const subtotal = round2(items.reduce((t, i) => t + i.lineTotal, 0));
       let problem: string | null = null;
-      if (!s.is_verified || !s.live) problem = 'Yeh dukaan abhi order nahi le rahi.';
-      else if (!s.is_open) problem = 'Dukaan abhi band hai.';
-      else if (rs.some((r) => r.is_rx_only)) problem = 'Nuskhay wali dawai cart mein nahi aa sakti. Nuskha upload karein.';
-      else if (items.some((i) => !i.inStock)) problem = 'Kuch cheezein khatam ho gayin. Unhein hata dein.';
-      else if (rs.some((r) => r.max_per_order && Number(r.quantity) > Number(r.max_per_order))) problem = 'Kisi cheez ki tadaad had se zyada hai.';
-      else if (subtotal < Number(s.min_order)) problem = `Is dukaan se kam az kam Rs ${Number(s.min_order)} ka saman lein.`;
+      if (!s.is_verified || !s.live) problem = tt('This shop is not taking orders right now.', 'یہ دکان ابھی آرڈر نہیں لے رہی۔');
+      else if (!s.is_open) problem = tt('The shop is closed right now.', 'دکان ابھی بند ہے۔');
+      else if (rs.some((r) => r.is_rx_only)) problem = tt('Prescription medicines cannot go in the cart. Upload the prescription.', 'نسخے والی دوا کارٹ میں نہیں آ سکتی۔ نسخہ اپ لوڈ کریں۔');
+      else if (items.some((i) => !i.inStock)) problem = tt('Some items are out of stock. Remove them.', 'کچھ چیزیں ختم ہو گئیں۔ انہیں ہٹا دیں۔');
+      else if (rs.some((r) => r.max_per_order && Number(r.quantity) > Number(r.max_per_order))) problem = tt('An item\'s quantity is over the limit.', 'کسی چیز کی تعداد حد سے زیادہ ہے۔');
+      else if (subtotal < Number(s.min_order)) problem = tt(`Buy at least Rs ${Number(s.min_order)} from this shop.`, `اس دکان سے کم از کم Rs ${Number(s.min_order)} کا سامان لیں۔`);
       parts.push({
         key: `shop:${storeId}`, kind: 'shop', storeId, storeName: s.store_name, typeName: s.type_name, typeSlug: s.type_slug, color: s.color,
         items, subtotal, deliveryMode: s.has_own_riders ? 'store_rider' : 'platform_rider',
@@ -148,11 +149,11 @@ export class GroupCheckoutService {
           quantity: i.quantity, quotedQuantity: i.quoted, unitPrice: Number(i.unit_price), lineTotal: round2(Number(i.unit_price) * i.quantity), inStock: true,
         }));
       let problem: string | null = null;
-      if (q.status !== 'sent' || q.r_status !== 'quoted') problem = 'Yeh bill ab band ho chuka. Cart se hata dein.';
-      else if (new Date(q.valid_until) < new Date()) problem = 'Is bill ka waqt khatam ho gaya. Nuskha dobara bhejein.';
-      else if (!q.is_open) problem = 'Pharmacy abhi band hai.';
-      else if (!items.length) problem = 'Kam az kam aik dawai rakhein.';
-      else if (q.away_m != null && q.away_m > 2000) problem = 'Is nuskhay ka pata aap ke chunay hue pate se alag hai.';
+      if (q.status !== 'sent' || q.r_status !== 'quoted') problem = tt('This bill is closed now. Remove it from the cart.', 'یہ بل اب بند ہو چکا۔ کارٹ سے ہٹا دیں۔');
+      else if (new Date(q.valid_until) < new Date()) problem = tt('This bill\'s time has run out. Send the prescription again.', 'اس بل کا وقت ختم ہو گیا۔ نسخہ دوبارہ بھیجیں۔');
+      else if (!q.is_open) problem = tt('The pharmacy is closed right now.', 'فارمیسی ابھی بند ہے۔');
+      else if (!items.length) problem = tt('Keep at least one medicine.', 'کم از کم ایک دوا رکھیں۔');
+      else if (q.away_m != null && q.away_m > 2000) problem = tt('This prescription\'s address differs from the address you chose.', 'اس نسخے کا پتہ آپ کے چنے ہوئے پتے سے الگ ہے۔');
       parts.push({
         key: `rx:${q.quotation_id}`, kind: 'rx', storeId: q.store_id, storeName: q.store_name, typeName: q.type_name,
         typeSlug: q.type_slug, color: q.color, quotationId: q.quotation_id, requestId: q.request_id,
@@ -206,16 +207,16 @@ export class GroupCheckoutService {
        FROM quotations q JOIN prescription_requests r ON r.id = q.request_id WHERE q.id = $1`, [quotationId]);
     if (!q || q.customer_id !== customerId) throw new NotFoundException();
     if (q.status !== 'sent' || q.r_status !== 'quoted' || new Date(q.valid_until) < new Date()) {
-      throw new ConflictException('Is bill ka waqt khatam ho gaya ya yeh band ho chuka.');
+      throw new ConflictException(tt('This bill\'s time has run out or it is closed.', 'اس بل کا وقت ختم ہو گیا یا یہ بند ہو چکا۔'));
     }
     if (edits?.length) {
       const qi = await this.db.query(`SELECT id, quantity FROM quotation_items WHERE quotation_id = $1 AND is_available`, [quotationId]);
       const max = new Map(qi.rows.map((i) => [i.id, Number(i.quantity)]));
       for (const e of edits) {
-        if (!max.has(e.id)) throw new BadRequestException('Yeh dawai is bill mein nahi.');
+        if (!max.has(e.id)) throw new BadRequestException(tt('This medicine is not in this bill.', 'یہ دوا اس بل میں نہیں۔'));
       }
       if (!qi.rows.some((i) => (edits.find((e) => e.id === i.id)?.quantity ?? Number(i.quantity)) > 0)) {
-        throw new BadRequestException('Kam az kam aik dawai rakhein.');
+        throw new BadRequestException(tt('Keep at least one medicine.', 'کم از کم ایک دوا رکھیں۔'));
       }
     }
     // One pharmacy's bill per prescription: putting another one in replaces the first.
@@ -242,9 +243,9 @@ export class GroupCheckoutService {
       await this.db.query(`SELECT pg_advisory_xact_lock(hashtext('group-checkout:' || $1))`, [customerId], c);
       const b = await this.basket(customerId, { lat: inp.lat, lng: inp.lng }, c);
       const chosen = b.parts.filter((p) => !inp.parts?.length || inp.parts.includes(p.key));
-      if (!chosen.length) throw new BadRequestException('Cart khaali hai.');
+      if (!chosen.length) throw new BadRequestException(tt('The cart is empty.', 'کارٹ خالی ہے۔'));
       if (chosen.length > env.MULTI_SHOP_MAX_SHOPS) {
-        throw new BadRequestException(`Aik order mein zyada se zyada ${env.MULTI_SHOP_MAX_SHOPS} dukanein. Baqi agle order mein lein.`);
+        throw new BadRequestException(tt(`At most ${env.MULTI_SHOP_MAX_SHOPS} shops in one order. Take the rest in the next order.`, `ایک آرڈر میں زیادہ سے زیادہ ${env.MULTI_SHOP_MAX_SHOPS} دکانیں۔ باقی اگلے آرڈر میں لیں۔`));
       }
       const bad = chosen.find((p) => p.problem);
       if (bad) throw new BadRequestException(`${bad.storeName}: ${bad.problem}`);
@@ -280,7 +281,7 @@ export class GroupCheckoutService {
           // Name the shop so the customer knows which part to fix; the whole checkout is rolled back.
           const status = typeof e?.getStatus === 'function' ? e.getStatus() : 500;
           const body = typeof e?.getResponse === 'function' ? e.getResponse() : null;
-          const msg = body?.code === 'OUT_OF_STOCK' ? `${body.name} khatam ho gaya.`
+          const msg = body?.code === 'OUT_OF_STOCK' ? tt(`${body.name} is out of stock.`, `${body.name} ختم ہو گیا۔`)
             : typeof body?.message === 'string' ? body.message : typeof body === 'string' ? body : e?.message;
           if (status < 500) throw new BadRequestException(`${p.storeName}: ${msg}`);
           throw e;
@@ -358,7 +359,7 @@ export class GroupCheckoutService {
       else if (!['cancelled', 'rejected', 'delivered'].includes(o.status)) started++;
     }
     return { ok: true, cancelled, started,
-      message: started ? `${started} dukaan(on) ne kaam shuru kar diya, unhein cancel karne ke liye helpline se rabta karein.` : undefined };
+      message: started ? tt(`${started} shop(s) have started work; contact the helpline to cancel them.`, `${started} دکان(وں) نے کام شروع کر دیا، انہیں کینسل کرنے کے لیے ہیلپ لائن سے رابطہ کریں۔`) : undefined };
   }
 }
 

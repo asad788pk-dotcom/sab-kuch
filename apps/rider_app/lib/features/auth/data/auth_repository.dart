@@ -43,7 +43,7 @@ class RiderAuth {
   AuthTokens _riderOnly(Map m) {
     final role = (m['user'] as Map?)?['role'];
     if (role == 'vendor' || role == 'admin' || role == 'super_admin') {
-      throw Exception('Yeh number store/admin ka hai. Rider ke liye apna alag number use karein.');
+      throw Exception(tx('This number belongs to a store/admin. Use your own separate number as a rider.', 'یہ نمبر اسٹور/ایڈمن کا ہے۔ رائیڈر کے لیے اپنا الگ نمبر استعمال کریں۔'));
     }
     return AuthTokens.fromJson(m);
   }

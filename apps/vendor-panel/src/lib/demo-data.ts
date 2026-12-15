@@ -117,7 +117,7 @@ export async function inbox(): Promise<InboxRow[]> {
 export async function view(id: string): Promise<RxDetail> {
   await wait(300);
   const r = db.find((x) => x.detail.id === id);
-  if (!r) throw new Error('Nuskha nahi mila');
+  if (!r) throw new Error('Prescription not found');
   return r.detail;
 }
 
@@ -126,7 +126,7 @@ export async function quote(id: string, q: QuoteInput) {
   const r = db.find((x) => x.detail.id === id)!;
   const aiCount = r.detail.ai_extracted_data?.medicines.length ?? 0;
   const answered = new Set(q.lines.filter((l) => l.ai_line_index !== null).map((l) => l.ai_line_index));
-  if (answered.size < aiCount) throw new Error('Har AI line par faisla zaroori hai');
+  if (answered.size < aiCount) throw new Error('Decide on every AI line');
   r.quoted = 'Q-' + id.slice(3);
   const total = q.lines.filter((l) => l.action !== 'rejected' && l.is_available !== false).reduce((a, l) => a + l.quantity * l.unit_price, 0);
   return { quotationId: r.quoted, total: total + 100 };

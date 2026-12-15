@@ -28,3 +28,7 @@ button, input, select, textarea { font: inherit; }
   table.rtable td[data-label]:not([data-label=""])::before { content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left; font-size: 13px; font-weight: 600; color: rgb(0 0 0 / 0.55); }
   table.rtable tr.rt-full td { display: block; text-align: left; }
 }
+
+/* Urdu: a Naskh font that reads well on screens; the page turns right to left (components/Lang.tsx). */
+html[lang="ur"] body { font-family: "Noto Naskh Arabic", Inter, system-ui, sans-serif; }
+html[lang="ur"] input, html[lang="ur"] textarea { unicode-bidi: plaintext; }

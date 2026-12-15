@@ -4,7 +4,7 @@ import 'package:flutter_core/flutter_core.dart';
 class SavedAddress {
   SavedAddress.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
-        label = j['label'] as String? ?? 'Ghar',
+        label = j['label'] as String? ?? 'Home',
         line = j['address_line'] as String? ?? '',
         landmark = j['landmark'] as String?,
         lat = (j['lat'] as num).toDouble(),
@@ -151,7 +151,7 @@ class FakeProfileRepository implements ProfileRepository {
       'is_registered': true,
       if (address != null)
         'addresses': [
-          {'id': 'a1', 'label': 'Ghar', 'address_line': address.line, 'landmark': address.landmark, 'lat': address.lat, 'lng': address.lng, 'is_default': true},
+          {'id': 'a1', 'label': 'Home', 'address_line': address.line, 'landmark': address.landmark, 'lat': address.lat, 'lng': address.lng, 'is_default': true},
         ],
     };
     return Me.fromJson(_me);

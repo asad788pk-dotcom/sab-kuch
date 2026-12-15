@@ -10,11 +10,12 @@ import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { env } from '../../config/env';
 import { StorageService } from '../storage/storage.service';
 import { MAX_PHOTO, PHOTO_TYPES } from './photo-chat.controller';
+import { t as tt } from '../../common/i18n';
 
 /** A product picture: a photo the shop uploaded (/v1/pub/products/...) or an internet picture's https address. */
 export const productPhoto = z.string().trim().max(800).refine(
   (v) => /^\/v1\/pub\/products\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(publicPath(v)) || /^https?:\/\/[^\s]+$/i.test(v),
-  'Tasveer ka link theek nahi (https:// se shuru ho, ya yahin se tasveer lagaein).');
+  tt('The picture link is not valid (start with https://, or add the picture here).', 'تصویر کا لنک درست نہیں (https:// سے شروع ہو، یا یہیں سے تصویر لگائیں)۔'));
 
 /** A full link to one of our own product photos -> its /v1/pub/... path (other links unchanged). */
 function publicPath(v: string) {
@@ -36,9 +37,9 @@ export class ProductPhotosController {
   @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: MAX_PHOTO } }))
   async upload(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() photo: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
-    if (!photo) throw new BadRequestException('Tasveer chunein.');
+    if (!photo) throw new BadRequestException(tt('Choose a picture.', 'تصویر چنیں۔'));
     const mime = photo.mimetype.split(';')[0].trim();
-    if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException('Sirf tasveer (JPG, PNG ya WEBP) lag sakti hai.');
+    if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException(tt('Only pictures (JPG, PNG or WEBP) can be added.', 'صرف تصویر (JPG، PNG یا WEBP) لگ سکتی ہے۔'));
     const key = await this.storage.put(`products/${id}`, photo.buffer, mime);
     const path = `/v1/pub/${key}`;
     return { url: env.PUBLIC_API_URL ? env.PUBLIC_API_URL.replace(/\/+$/, '') + path : path };

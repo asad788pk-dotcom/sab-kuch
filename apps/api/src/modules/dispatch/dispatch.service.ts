@@ -5,6 +5,7 @@ import type { Job, Queue } from 'bullmq';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from '../orders/orders.service';
+import { t as tt } from '../../common/i18n';
 
 const OFFER_TTL_SEC = 30;
 const RADIUS_STEPS_M = [3000, 5000, 8000]; // widen the search if nobody accepts
@@ -111,14 +112,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const off = await this.db.one(
         `SELECT d.*, o.status AS order_status FROM dispatch_offers d JOIN orders o ON o.id = d.order_id
          WHERE d.id = $1 AND d.rider_id = $2 FOR UPDATE OF d, o`, [offerId, riderId], c);
-      if (!off) throw new NotFoundException('Yeh order ab maujood nahi.');
-      if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException('Yeh order ka waqt nikal gaya.');
+      if (!off) throw new NotFoundException(tt('This order no longer exists.', 'یہ آرڈر اب موجود نہیں۔'));
+      if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException(tt('This order\'s time has passed.', 'اس آرڈر کا وقت نکل گیا۔'));
 
       if (!accept) {
         await this.db.query(`UPDATE dispatch_offers SET status='declined', responded_at=NOW() WHERE id=$1`, [offerId], c);
         return { orderId: off.order_id, accepted: false };
       }
-      if (off.order_status !== 'ready_for_pickup') throw new ConflictException('Yeh order ab kisi aur ko mil gaya.');
+      if (off.order_status !== 'ready_for_pickup') throw new ConflictException(tt('Someone else got this order.', 'یہ آرڈر اب کسی اور کو مل گیا۔'));
       await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
       // Multi-shop order: the small extra-stop share only when this rider also carries another shop's pack of
       // the same order; a rider who comes just for this shop earns the normal (solo) fee.

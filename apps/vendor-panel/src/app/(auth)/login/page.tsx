@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { setSession } from '@/lib/session';
+import { tx } from '@/lib/lang';
+import { LangSwitch } from '@/components/Lang';
 
 interface VerifyRes { accessToken: string; refreshToken: string; user: { role: string; storeIds?: string[]; pharmacistStoreIds?: string[] } }
 
@@ -34,8 +36,8 @@ export default function LoginPage() {
   });
 
   const createAccount = () => run(async () => {
-    if (pw1.length < 6) throw new Error('Password kam az kam 6 harf/hindsay ka rakhein.');
-    if (pw1 !== pw2) throw new Error('Dono password ek jaise likhein.');
+    if (pw1.length < 6) throw new Error(tx('Make the password at least 6 characters.', 'پاس ورڈ کم از کم 6 حرف/ہندسوں کا رکھیں۔'));
+    if (pw1 !== pw2) throw new Error(tx('Type the same password twice.', 'دونوں پاس ورڈ ایک جیسے لکھیں۔'));
     if (!needCode) {
       // Ask the server how this number is checked: password-only test servers need no SMS code.
       const r = await api<{ phone: string; method?: 'otp' | 'password' }>('/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone }) });
@@ -51,7 +53,7 @@ export default function LoginPage() {
     const r = method === 'password'
       ? await api<VerifyRes>('/auth/password/login', { method: 'POST', body: JSON.stringify({ phone: sentTo, password: code }) })
       : await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
-    if (r.user.role === 'rider') throw new Error('Yeh number rider account hai. Karobar ke liye alag number use karein.');
+    if (r.user.role === 'rider') throw new Error(tx('This number is a rider account. Use a different number for a business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
     const storeId = r.user.pharmacistStoreIds?.[0] ?? r.user.storeIds?.[0] ?? '';
     setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
     // No pharmacy yet: the sign-up form. A pharmacy waiting for approval: the waiting page (RxWorkbench checks).
@@ -61,64 +63,64 @@ export default function LoginPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-plum p-4">
       <div className="w-full max-w-sm rounded-3xl bg-white p-6">
-        <h1 className="text-3xl font-extrabold tracking-tight text-brand">SAB KUCH</h1>
-        <p className="mb-5 text-black/60">Karobar partner login (pharmacy, dukaan, service) · naya karobar? &quot;Naya account banayein&quot; dabayein</p>
+        <div className="flex items-start justify-between gap-2"><h1 className="text-3xl font-extrabold tracking-tight text-brand">SAB KUCH</h1><LangSwitch className="text-plum" /></div>
+        <p className="mb-5 text-black/60">{tx('Business partner login (pharmacy, shop, service) · new business? Press "Create new account"', 'کاروبار پارٹنر لاگ اِن (فارمیسی، دکان، سروس) · نیا کاروبار؟ "نیا اکاؤنٹ بنائیں" دبائیں')}</p>
         {signup ? (
           <>
-            <h2 className="mb-3 text-lg font-bold">Naya karobar account</h2>
-            <label className="block text-sm font-semibold">Aap ka poora naam
+            <h2 className="mb-3 text-lg font-bold">{tx('New business account', 'نیا کاروبار اکاؤنٹ')}</h2>
+            <label className="block text-sm font-semibold">{tx('Your full name', 'آپ کا پورا نام')}
               <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
-            <label className="mt-3 block text-sm font-semibold">Mobile number (yehi login hoga)
+            <label className="mt-3 block text-sm font-semibold">{tx('Mobile number (this will be your login)', 'موبائل نمبر (یہی لاگ اِن ہو گا)')}
               <input value={phone} onChange={(e) => { setPhone(e.target.value); setNeedCode(false); }} inputMode="tel" placeholder="03xx xxxxxxx" className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
-            <label className="mt-3 block text-sm font-semibold">Naya password
+            <label className="mt-3 block text-sm font-semibold">{tx('New password', 'نیا پاس ورڈ')}
               <input value={pw1} onChange={(e) => setPw1(e.target.value)} type="password" autoComplete="new-password" maxLength={40} className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
-            <label className="mt-3 block text-sm font-semibold">Password dobara
+            <label className="mt-3 block text-sm font-semibold">{tx('Password again', 'پاس ورڈ دوبارہ')}
               <input value={pw2} onChange={(e) => setPw2(e.target.value)} type="password" autoComplete="new-password" maxLength={40} className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
             {needCode && (
-              <label className="mt-3 block text-sm font-semibold">{phone} par aaya hua 6 hindson ka code
+              <label className="mt-3 block text-sm font-semibold">{phone} {tx(': the 6-digit code you received', 'پر آیا ہوا 6 ہندسوں کا کوڈ')}
                 <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal tracking-widest" />
               </label>
             )}
-            <p className="mt-2 text-sm text-black/55">Agle qadam par pharmacy ya karobar ka poora form (CNIC, bank account, numbers) bharein gay.</p>
+            <p className="mt-2 text-sm text-black/55">{tx('In the next step you\'ll fill in the full pharmacy or business form (CNIC, bank account, numbers).', 'اگلے قدم پر فارمیسی یا کاروبار کا پورا فارم (شناختی کارڈ، بینک اکاؤنٹ، نمبر) بھریں گے۔')}</p>
             <button disabled={busy || !name || !phone || !pw1} onClick={createAccount} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">
-              {needCode ? 'Account banayein' : 'Aage'}
+              {needCode ? tx('Create account', 'اکاؤنٹ بنائیں') : tx('Next', 'آگے')}
             </button>
-            <button onClick={() => { setSignup(false); setNeedCode(false); setErr(null); }} className="mt-2 h-11 w-full text-sm underline">Pehle se account hai? Login</button>
+            <button onClick={() => { setSignup(false); setNeedCode(false); setErr(null); }} className="mt-2 h-11 w-full text-sm underline">{tx('Already have an account? Log in', 'پہلے سے اکاؤنٹ ہے؟ لاگ اِن')}</button>
           </>
         ) : !sentTo ? (
           <>
-            <label className="block text-sm font-semibold">Mobile number
+            <label className="block text-sm font-semibold">{tx('Mobile number', 'موبائل نمبر')}
               <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="03xx xxxxxxx" className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
-            <button disabled={busy} onClick={send} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">Aage</button>
-            <button onClick={() => { setSignup(true); setErr(null); setCode(''); }} className="mt-3 h-12 w-full rounded-xl border-2 border-brand font-bold text-brand">Naya account banayein</button>
+            <button disabled={busy} onClick={send} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{tx('Next', 'آگے')}</button>
+            <button onClick={() => { setSignup(true); setErr(null); setCode(''); }} className="mt-3 h-12 w-full rounded-xl border-2 border-brand font-bold text-brand">{tx('Create new account', 'نیا اکاؤنٹ بنائیں')}</button>
           </>
         ) : (
           <>
             {method === 'password' ? (
               <>
-                <p className="text-[15px]">{sentTo} ka password likhein.</p>
-                <label className="mt-3 block text-sm font-semibold">Password
+                <p className="text-[15px]">{sentTo} {tx(': enter the password.', 'کا پاس ورڈ لکھیں۔')}</p>
+                <label className="mt-3 block text-sm font-semibold">{tx('Password', 'پاس ورڈ')}
                   <input value={code} onChange={(e) => setCode(e.target.value)} type="password" autoComplete="current-password" maxLength={128}
                     onKeyDown={(e) => { if (e.key === 'Enter' && code) verify(); }}
                     className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
                 </label>
-                <p className="mt-2 text-sm text-black/55">Password nahi hai ya bhool gaye? SAB KUCH office se naya password lein.</p>
+                <p className="mt-2 text-sm text-black/55">{tx('No password or forgot it? Get a new password from the SAB KUCH office.', 'پاس ورڈ نہیں ہے یا بھول گئے؟ SAB KUCH آفس سے نیا پاس ورڈ لیں۔')}</p>
               </>
             ) : (
               <>
-                <p className="text-[15px]">{sentTo} par 6 hindson ka code bheja.</p>
-                <label className="mt-3 block text-sm font-semibold">SMS code
+                <p className="text-[15px]">{sentTo} {tx(': a 6-digit code was sent.', 'پر 6 ہندسوں کا کوڈ بھیجا۔')}</p>
+                <label className="mt-3 block text-sm font-semibold">{tx('SMS code', 'SMS کوڈ')}
                   <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal tracking-widest" />
                 </label>
               </>
             )}
-            <button disabled={busy} onClick={verify} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">Login</button>
-            <button onClick={() => setSentTo(null)} className="mt-2 h-11 w-full text-sm underline">Number badlein</button>
+            <button disabled={busy} onClick={verify} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{tx('Log in', 'لاگ اِن')}</button>
+            <button onClick={() => setSentTo(null)} className="mt-2 h-11 w-full text-sm underline">{tx('Change number', 'نمبر بدلیں')}</button>
           </>
         )}
         {err && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}

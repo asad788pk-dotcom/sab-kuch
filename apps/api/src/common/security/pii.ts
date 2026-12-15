@@ -43,7 +43,7 @@ export function scrubPii<T>(x: T, depth = 0): T {
   if (x instanceof Date) return x;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
-    out[k] = SECRET_KEY.test(k) ? (v == null || v === '' ? v : '[diya gaya]') : scrubPii(v, depth + 1);
+    out[k] = SECRET_KEY.test(k) ? (v == null || v === '' ? v : '[given]') : scrubPii(v, depth + 1);
   }
   return out as T;
 }

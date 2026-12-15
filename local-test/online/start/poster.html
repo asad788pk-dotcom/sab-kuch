@@ -1,15 +1,27 @@
 <!doctype html>
-<html lang="ur" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>SAB KUCH پوسٹر</title>
+<title>SAB KUCH poster</title>
 <script src="qrcode.js"></script>
+<script>
+/* English by default; the Urdu button turns the poster (and the page its QR code opens) into Urdu. */
+var UR = (function () {
+  try {
+    var q = new URLSearchParams(location.search).get('lang');
+    if (q === 'ur' || q === 'en') localStorage.setItem('sk_lang', q);
+    return localStorage.getItem('sk_lang') === 'ur';
+  } catch (e) { return false; }
+})();
+if (UR) { document.documentElement.lang = 'ur'; document.documentElement.dir = 'rtl'; document.title = 'SAB KUCH پوسٹر'; }
+</script>
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #d9dde2; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; color: #1d232b; }
+  body { margin: 0; background: #d9dde2; font-family: system-ui, "Segoe UI", Roboto, Tahoma, sans-serif; color: #1d232b; }
+  html[lang="ur"] body { font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
   .bar { background: #fff; padding: 10px 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 16px; line-height: 1.8; }
   .bar button { font: inherit; border: 0; border-radius: 8px; padding: 6px 14px; background: #e6f2f1; color: #0f766e; cursor: pointer; }
   .bar button.on { background: #0f766e; color: #fff; }
@@ -19,7 +31,7 @@
   .top h1 { margin: 0; font-size: 64px; font-family: Tahoma, sans-serif; letter-spacing: 3px; }
   .top p { margin: 6mm 0 0; font-size: 34px; line-height: 1.7; }
   .mid { flex: 1; padding: 10mm 16mm; font-size: 24px; line-height: 2.1; }
-  .mid ul { margin: 0; padding-right: 10mm; }
+  .mid ul { margin: 0; padding-inline-start: 10mm; }
   .qrrow { display: flex; align-items: center; gap: 10mm; padding: 0 16mm 10mm; }
   #qr svg { width: 62mm; height: 62mm; display: block; }
   .qrtext { font-size: 24px; line-height: 2; }
@@ -35,12 +47,13 @@
 </head>
 <body>
 <div class="bar">
-  <span>کس کے لیے پوسٹر؟</span>
-  <button data-for="customer">گاہک</button>
-  <button data-for="pharmacy">فارمیسی</button>
-  <button data-for="rider">رائیڈر</button>
-  <button onclick="window.print()">پرنٹ کریں</button>
-  <span class="warn" id="tempWarn" hidden>یہ پتا عارضی ہے اور کمپیوٹر بند ہونے پر بدل جاتا ہے۔ پرنٹ والے پوسٹر صرف کرائے کے مستقل سرور والے صفحے سے بنائیں۔</span>
+  <span data-ur="کس کے لیے پوسٹر؟">Poster for whom?</span>
+  <button data-for="customer" data-ur="گاہک">Customer</button>
+  <button data-for="pharmacy" data-ur="فارمیسی">Pharmacy</button>
+  <button data-for="rider" data-ur="رائیڈر">Rider</button>
+  <button onclick="window.print()" data-ur="پرنٹ کریں">Print</button>
+  <button id="langBtn">🌐 اردو</button>
+  <span class="warn" id="tempWarn" hidden data-ur="یہ پتا عارضی ہے اور کمپیوٹر بند ہونے پر بدل جاتا ہے۔ پرنٹ والے پوسٹر صرف کرائے کے مستقل سرور والے صفحے سے بنائیں۔">This address is temporary and changes when the computer is switched off. Make printed posters only from the page on the rented permanent server.</span>
 </div>
 
 <div class="page">
@@ -60,7 +73,42 @@
 </div>
 
 <script>
-  var TEXT = {
+  var TEXT_EN = {
+    customer: {
+      headline: 'Medicine in Multan, at your door',
+      points: [
+        'Send a prescription photo or type the medicine name',
+        'A pharmacist at a registered pharmacy checks each medicine and tells you the price',
+        'Like the price? Confirm the order',
+        'Pay cash when the medicine arrives'
+      ],
+      qr: 'Scan this code with your phone camera and <b>get the app</b>',
+      foot: 'On Android and iPhone'
+    },
+    pharmacy: {
+      headline: 'Bring your pharmacy online',
+      points: [
+        'Orders from new customers nearby, straight to your shop',
+        'Your pharmacist checks and approves every medicine',
+        'Our riders do the delivery',
+        'Clear accounts every week'
+      ],
+      qr: 'Scan and see the <b>pharmacy panel</b>',
+      foot: 'Contact us to join'
+    },
+    rider: {
+      headline: 'Have a motorcycle? Become a rider',
+      points: [
+        'Work on your own time',
+        'See your earnings for every delivery in the app',
+        'Nearby orders inside Multan',
+        'Paid every week'
+      ],
+      qr: 'Scan and get the <b>rider app</b>',
+      foot: 'Contact us to join'
+    }
+  };
+  var TEXT_UR = {
     customer: {
       headline: 'ملتان میں دوائیں، گھر کے دروازے پر',
       points: [
@@ -95,13 +143,22 @@
       foot: 'شامل ہونے کے لیے ہم سے رابطہ کریں'
     }
   };
+  var TEXT = UR ? TEXT_UR : TEXT_EN;
+  if (UR) document.querySelectorAll('[data-ur]').forEach(function (el) { el.innerHTML = el.getAttribute('data-ur'); });
+  var lb = document.getElementById('langBtn');
+  lb.textContent = UR ? '🌐 English' : '🌐 اردو';
+  lb.onclick = function () {
+    try { localStorage.setItem('sk_lang', UR ? 'en' : 'ur'); } catch (e) {}
+    location.replace(location.pathname + '?for=' + (new URLSearchParams(location.search).get('for') || 'customer'));
+  };
   var links = {};
 
   function target(kind) {
     var o = location.origin;
     if (kind === 'pharmacy' && /^https:\/\/[a-z0-9.-]+$/.test(links.pharmacy || '')) return links.pharmacy;
-    if (kind === 'rider') return o + '/get.html#rider';
-    return o + '/get.html';
+    var l = UR ? '?lang=ur' : '';
+    if (kind === 'rider') return o + '/get.html' + l + '#rider';
+    return o + '/get.html' + l;
   }
 
   function show(kind) {

@@ -1,5 +1,6 @@
 'use client';
 import { api } from './api';
+import { tx } from '@/lib/lang';
 
 /** Partner panel for shops and services (not pharmacy): bookings, catalog, website connection. */
 export interface Booking {
@@ -18,9 +19,9 @@ export interface Connection {
 }
 export const UNIT_TYPES = ['piece', 'pack', 'kg', 'gram', 'liter', 'ml', 'dozen', 'box', 'bottle', 'tube', 'strip'] as const;
 export const STATUS: Record<string, string> = {
-  requested: 'Naya kaam', accepted: 'Aap ne liya', on_the_way: 'Raste mein', started: 'Kaam jaari', completed: 'Mukammal', cancelled: 'Cancel', expired: 'Waqt khatam',
+  requested: tx('New job', 'نیا کام'), accepted: tx('Taken by you', 'آپ نے لیا'), on_the_way: tx('On the way', 'راستے میں'), started: tx('Work in progress', 'کام جاری'), completed: tx('Completed', 'مکمل'), cancelled: tx('Cancelled', 'کینسل'), expired: tx('Expired', 'وقت ختم'),
 };
-export const SLOT: Record<string, string> = { asap: 'Jaldi', morning: 'Subah', afternoon: 'Dopahar', evening: 'Shaam' };
+export const SLOT: Record<string, string> = { asap: tx('As soon as possible', 'جلدی'), morning: tx('Morning', 'صبح'), afternoon: tx('Afternoon', 'دوپہر'), evening: tx('Evening', 'شام') };
 
 const post = <T,>(p: string, b: unknown = {}) => api<T>(p, { method: 'POST', body: JSON.stringify(b) });
 const patch = <T,>(p: string, b: unknown) => api<T>(p, { method: 'PATCH', body: JSON.stringify(b) });

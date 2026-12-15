@@ -15,3 +15,7 @@
 body { background: var(--color-screen); color: #1b1430; overflow-x: clip; }
 button, input, select, textarea { font: inherit; }
 :focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+
+/* Urdu: a Naskh font that reads well on screens; the page turns right to left (components/Lang.tsx). */
+html[lang="ur"] body { font-family: "Noto Naskh Arabic", Inter, system-ui, sans-serif; }
+html[lang="ur"] input, html[lang="ur"] textarea { unicode-bidi: plaintext; }

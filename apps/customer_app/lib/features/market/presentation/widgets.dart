@@ -173,7 +173,7 @@ class ProductTile extends StatelessWidget {
               const SizedBox(height: 4),
               if (p.price == null)
                 // Added by the shop without a rate: tapping opens the shop, where "Qeemat poochein" asks it.
-                Text('Qeemat poochein', style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 14))
+                Text(tx('Ask price', 'قیمت پوچھیں'), style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 14))
               else
                 Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(rs(p.price!), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
@@ -205,7 +205,7 @@ class BusinessCard extends StatelessWidget {
     final facts = [
       if (b.distance.isNotEmpty) b.distance,
       if (b.rating > 0) '★ ${b.rating.toStringAsFixed(1)}',
-      if (b.kind == BizKind.service && (b.visitFee ?? 0) > 0) 'Visit ${rs(b.visitFee!)}',
+      if (b.kind == BizKind.service && (b.visitFee ?? 0) > 0) tx('Visit ${rs(b.visitFee!)}', 'وزٹ ${rs(b.visitFee!)}'),
     ].join(' · ');
     return Card(
       margin: margin,
@@ -226,7 +226,7 @@ class BusinessCard extends StatelessWidget {
               ]),
             ),
             if (!b.isOpen)
-              const Chip(label: Text('Band'), visualDensity: VisualDensity.compact)
+              Chip(label: Text(tx('Closed', 'بند')), visualDensity: VisualDensity.compact)
             else
               const Icon(Icons.chevron_right),
           ]),
@@ -261,7 +261,7 @@ class ErrorNote extends StatelessWidget {
         child: Column(children: [
           Text(friendlyError(error), textAlign: TextAlign.center),
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: onRetry, child: const Text('Dobara koshish')),
+          OutlinedButton(onPressed: onRetry, child: Text(tx('Try again', 'دوبارہ کوشش'))),
         ]),
       );
 }

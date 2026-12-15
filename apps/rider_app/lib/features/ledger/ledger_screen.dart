@@ -23,7 +23,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
 
   Future<void> _load() async {
     if (demoMode) {
-      setState(() => _error = 'Demo mein hisaab nahi dikhta.');
+      setState(() => _error = tx('The account is not shown in demo mode.', 'ڈیمو میں حساب نہیں دکھتا۔'));
       return;
     }
     setState(() { _loading = true; _error = null; });
@@ -36,7 +36,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
       if (!mounted) return;
       setState(() => _data = Map<String, dynamic>.from(r.data as Map));
     } catch (e) {
-      if (mounted) setState(() => _error = 'Hisaab load nahi hua. Neeche kheench kar dobara koshish karein.');
+      if (mounted) setState(() => _error = tx('The account did not load. Pull down to try again.', 'حساب لوڈ نہیں ہوا۔ نیچے کھینچ کر دوبارہ کوشش کریں۔'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -66,12 +66,12 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
     final s = d == null ? null : Map<String, dynamic>.from(d['summary'] as Map);
     final list = d == null ? const <dynamic>[] : (d['deliveries'] as List? ?? const <dynamic>[]);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mera hisaab')),
+      appBar: AppBar(title: Text(tx('My account', 'میرا حساب')), actions: const [LangButton(compact: true)]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Wrap(spacing: 8, children: [
-            for (final o in const [[1, 'Aaj'], [7, '7 din'], [30, '30 din']])
+            for (final o in [[1, tx('Today', 'آج')], [7, tx('7 days', '7 دن')], [30, tx('30 days', '30 دن')]])
               ChoiceChip(
                 label: Text(o[1] as String),
                 selected: _days == o[0],
@@ -87,26 +87,26 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Column(children: [
                   Row(children: [
-                    Expanded(child: _Fig('Deliveries', '${_n(s['deliveries'])}')),
-                    Expanded(child: _Fig('Kamai', rupees(_n(s['earnings'])))),
+                    Expanded(child: _Fig(tx('Deliveries', 'ڈیلیوریاں'), '${_n(s['deliveries'])}')),
+                    Expanded(child: _Fig(tx('Earnings', 'کمائی'), rupees(_n(s['earnings'])))),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _Fig('Customers se cash liya', rupees(_n(s['cashCollected'])))),
-                    Expanded(child: _Fig('Jama karwaya (verify)', rupees(_n(s['depositedVerified'])))),
+                    Expanded(child: _Fig(tx('Cash taken from customers', 'کسٹمرز سے کیش لیا'), rupees(_n(s['cashCollected'])))),
+                    Expanded(child: _Fig(tx('Deposited (verified)', 'جمع کروایا (تصدیق شدہ)'), rupees(_n(s['depositedVerified'])))),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _Fig('Abhi aap ke paas company ka cash', rupees(_n(s['cashInHand'])))),
-                    Expanded(child: _Fig('Payout mila', rupees(_n(s['paidOut'])))),
+                    Expanded(child: _Fig(tx('Company cash with you now', 'ابھی آپ کے پاس کمپنی کا کیش'), rupees(_n(s['cashInHand'])))),
+                    Expanded(child: _Fig(tx('Payout received', 'ادائیگی ملی'), rupees(_n(s['paidOut'])))),
                   ]),
                 ]),
               ),
             ),
             const SizedBox(height: 8),
-            Text('Har delivery', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+            Text(tx('Every delivery', 'ہر ڈیلیوری'), style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
             if (list.isEmpty)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Text('Is muddat mein koi delivery nahi.', style: TextStyle(color: Colors.black54))),
+              Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Text(tx('No deliveries in this period.', 'اس مدت میں کوئی ڈیلیوری نہیں۔'), style: TextStyle(color: Colors.black54))),
             for (final raw in list)
               Builder(builder: (_) {
                 final x = Map<String, dynamic>.from(raw as Map);
@@ -114,9 +114,7 @@ class _LedgerScreenState extends ConsumerState<LedgerScreen> {
                   child: ListTile(
                     title: Text('#${x['order_number']} · ${rupees(_n(x['earning']))} kamai', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                      'Uthaya: ${x['pickup_from'] ?? ''} · ${_time(x['picked_up_at'])}\n'
-                      'Pohnchaya: ${_time(x['delivered_at'])}${x['ride_minutes'] != null ? ' (${x['ride_minutes']} min)' : ''}\n'
-                      'Cash: ${rupees(_n(x['cash_collected']))} · ${x['cash_status'] ?? ''}',
+                      tx("Picked up: ${x['pickup_from'] ?? ''} · ${_time(x['picked_up_at'])}\nDelivered: ${_time(x['delivered_at'])}${x['ride_minutes'] != null ? ' (${x['ride_minutes']} min)' : ''}\nCash: ${rupees(_n(x['cash_collected']))} · ${x['cash_status'] ?? ''}", "اٹھایا: ${x['pickup_from'] ?? ''} · ${_time(x['picked_up_at'])}\nپہنچایا: ${_time(x['delivered_at'])}${x['ride_minutes'] != null ? ' (${x['ride_minutes']} منٹ)' : ''}\nکیش: ${rupees(_n(x['cash_collected']))} · ${x['cash_status'] ?? ''}"),
                     ),
                     isThreeLine: true,
                   ),

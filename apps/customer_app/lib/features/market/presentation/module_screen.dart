@@ -6,6 +6,7 @@ import '../../../app/responsive.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
+import 'package:flutter_core/flutter_core.dart';
 
 typedef _Key = ({String slug, int? cat});
 
@@ -40,7 +41,7 @@ class ModuleScreen extends ConsumerWidget {
         if (t == null || !t.live) {
           return Scaffold(
             appBar: AppBar(title: Text(t?.name ?? 'SAB KUCH')),
-            body: const EmptyNote('Yeh service abhi aap ke shehar mein shuru nahi hui. Jald aa rahi hai.', icon: Icons.schedule),
+            body: EmptyNote(tx('This service has not started in your city yet. Coming soon.', 'یہ سروس ابھی آپ کے شہر میں شروع نہیں ہوئی۔ جلد آ رہی ہے۔'), icon: Icons.schedule),
           );
         }
         final path = categoryId == null ? const <BizCategory>[] : t.pathTo(categoryId!);
@@ -59,7 +60,7 @@ class _Department extends ConsumerWidget {
   BizCategory? get _here => path.lastOrNull;
   List<BizCategory> get _boxes => _here == null ? t.categories : _here!.children;
   bool get _service => t.kind == BizKind.service;
-  String get _who => t.providerLabel ?? 'Mistri';
+  String get _who => t.providerLabel ?? tx('Technician', 'مستری');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,7 +76,7 @@ class _Department extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
         actions: [
-          if (!context.isWide) IconButton(tooltip: 'Dhoondein', icon: const Icon(Icons.search), onPressed: () => context.push('/search')),
+          if (!context.isWide) IconButton(tooltip: tx('Search', 'ڈھونڈیں'), icon: const Icon(Icons.search), onPressed: () => context.push('/search')),
         ],
       ),
       body: RefreshIndicator(
@@ -89,8 +90,8 @@ class _Department extends ConsumerWidget {
           _header(),
           if (_boxes.isNotEmpty) ...[
             const SizedBox(height: 16),
-            _Title(_service ? 'Kya kaam hai?' : (_here == null ? 'Qismein' : '$title ki qismein'),
-                note: _service ? 'Kaam chunein, phir waqt aur pata' : null),
+            _Title(_service ? tx('What is the job?', 'کیا کام ہے؟') : (_here == null ? tx('Categories', 'قسمیں') : tx('$title categories', '$title کی قسمیں')),
+                note: _service ? tx('Choose the job, then the time and address', 'کام چنیں، پھر وقت اور پتہ') : null),
             const SizedBox(height: 10),
             AutoGrid(
               tile: wide ? 165 : 110,
@@ -104,8 +105,8 @@ class _Department extends ConsumerWidget {
                     color: t.tint,
                     imageUrl: c.imageUrl,
                     subtitle: c.children.isNotEmpty
-                        ? '${c.children.length} qismein'
-                        : (_service && (c.visitFee ?? 0) > 0 && wide ? 'Visit ${rs(c.visitFee!)}' : null),
+                        ? tx('${c.children.length} categories', '${c.children.length} قسمیں')
+                        : (_service && (c.visitFee ?? 0) > 0 && wide ? tx('Visit ${rs(c.visitFee!)}', 'وزٹ ${rs(c.visitFee!)}') : null),
                     onTap: () => context.push(
                         c.children.isEmpty && _service ? '/book/${t.slug}?cat=${c.id}' : '/m/${t.slug}?cat=${c.id}'),
                   ),
@@ -114,13 +115,13 @@ class _Department extends ConsumerWidget {
           ],
           if (shelf != null) ...[
             const SizedBox(height: 20),
-            _Title(_here == null ? 'Qareeb ki dukaanon ka saman' : '$title: saman', note: 'Dabayein to dukaan khulegi'),
+            _Title(_here == null ? tx('Items from nearby shops', 'قریب کی دکانوں کا سامان') : tx('$title: items', '$title: سامان'), note: tx('Tap to open the shop', 'دبائیں تو دکان کھلے گی')),
             const SizedBox(height: 10),
             ...shelf.when(
               loading: () => [const _Loading()],
               error: (e, _) => [ErrorNote(e, onRetry: () => ref.invalidate(_shelfProvider(key)))],
               data: (list) => list.isEmpty
-                  ? [const EmptyNote('Is qisam ka saman abhi qareeb ki kisi dukaan ne nahi dala.', icon: Icons.inventory_2_outlined)]
+                  ? [EmptyNote(tx('No nearby shop has added items of this kind yet.', 'اس قسم کا سامان ابھی قریب کی کسی دکان نے نہیں ڈالا۔'), icon: Icons.inventory_2_outlined)]
                   : [
                       AutoGrid(
                         tile: wide ? 200 : 160,
@@ -141,7 +142,7 @@ class _Department extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 20),
-          _Title(_service ? 'Qareeb ke ${_who.toLowerCase() == 'mistri' ? 'mistri' : _who}' : 'Qareeb ki dukaanein'),
+          _Title(_service ? tx('Nearby $_who', 'قریب کے $_who') : tx('Nearby shops', 'قریب کی دکانیں')),
           const SizedBox(height: 10),
           ...nearby.when(
             loading: () => [const _Loading()],
@@ -150,8 +151,8 @@ class _Department extends ConsumerWidget {
                 ? [
                     EmptyNote(
                       _service
-                          ? 'Abhi qareeb koi $_who registered nahi. Booking bhejein, office aap ke liye intezam karega.'
-                          : 'Is ilaqay mein abhi koi dukaan nahi. Jald nayi dukaanein shamil hon gi.',
+                          ? tx('No $_who is registered nearby yet. Send a booking and the office will arrange one for you.', 'ابھی قریب کوئی $_who رجسٹرڈ نہیں۔ بکنگ بھیجیں، آفس آپ کے لیے انتظام کرے گا۔')
+                          : tx('No shops in this area yet. New shops will join soon.', 'اس علاقے میں ابھی کوئی دکان نہیں۔ جلد نئی دکانیں شامل ہوں گی۔'),
                       icon: _service ? Icons.engineering_outlined : Icons.storefront_outlined,
                     ),
                   ]
@@ -171,7 +172,7 @@ class _Department extends ConsumerWidget {
           ),
           if (!_service) ...[
             const SizedBox(height: 10),
-            const Text('Delivery hamare apne riders karte hain. Payment cash on delivery. Qeemat dukaan khud rakhti hai.',
+            Text(tx('Delivery is by our own riders. Payment is cash on delivery. The shop sets its own prices.', 'ڈیلیوری ہمارے اپنے رائیڈر کرتے ہیں۔ ادائیگی کیش آن ڈیلیوری۔ قیمت دکان خود رکھتی ہے۔'),
                 style: TextStyle(color: Colors.black45, fontSize: 12)),
           ],
         ]),
@@ -187,7 +188,7 @@ class _Department extends ConsumerWidget {
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: t.tint),
                     icon: const Icon(Icons.event_available),
-                    label: Text(_here == null ? '$_who bulaein' : '${_here!.name}: $_who bulaein'),
+                    label: Text(_here == null ? tx('Call a $_who', '$_who بلائیں') : tx('${_here!.name}: call a $_who', '${_here!.name}: $_who بلائیں')),
                     onPressed: () => context.push(bookPath),
                   ),
                 ),
@@ -241,8 +242,8 @@ class _Department extends ConsumerWidget {
 
   Widget _header() {
     final extra = _service
-        ? (t.visitFee > 0 ? 'Visit fee ${rs(_here?.visitFee ?? t.visitFee)} se shuru, kaam ki qeemat $_who mauqay par batayega' : null)
-        : (t.minOrder > 0 ? 'Kam az kam order ${rs(t.minOrder)}' : null);
+        ? (t.visitFee > 0 ? tx('Visit fee from ${rs(_here?.visitFee ?? t.visitFee)}; the $_who will tell the job price on the spot', 'وزٹ فیس ${rs(_here?.visitFee ?? t.visitFee)} سے شروع، کام کی قیمت $_who موقع پر بتائے گا') : null)
+        : (t.minOrder > 0 ? tx('Minimum order ${rs(t.minOrder)}', 'کم از کم آرڈر ${rs(t.minOrder)}') : null);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: t.tint.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),

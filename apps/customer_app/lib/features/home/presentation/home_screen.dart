@@ -30,11 +30,11 @@ class HomeScreen extends ConsumerWidget {
       Future.microtask(() =>
           ref.read(deliveryAddressProvider.notifier).state ??= PickedAddress(point: LatLng(home.lat, home.lng), text: home.text));
     }
-    final where = ref.watch(deliveryAddressProvider)?.text ?? home?.text ?? 'Multan';
-    const ways = [
-      (RxKind.prescription, Icons.photo_camera_outlined, 'Doctor ka likha nuskha: sab se tez aur mehfooz', true),
-      (RxKind.medicineList, Icons.description_outlined, 'Naam aur tadaad likhein, pharmacy qeemat bataye gi', false),
-      (RxKind.medicinePhoto, Icons.inventory_2_outlined, 'Purani dawai ka pack dikha kar wahi mangwaein', false),
+    final where = ref.watch(deliveryAddressProvider)?.text ?? home?.text ?? tx('Multan', 'ملتان');
+    final ways = [
+      (RxKind.prescription, Icons.photo_camera_outlined, tx("Doctor's prescription: fastest and safest", 'ڈاکٹر کا لکھا نسخہ: سب سے تیز اور محفوظ'), true),
+      (RxKind.medicineList, Icons.description_outlined, tx('Write names and quantities, the pharmacy will tell the price', 'نام اور تعداد لکھیں، فارمیسی قیمت بتائے گی'), false),
+      (RxKind.medicinePhoto, Icons.inventory_2_outlined, tx('Show the old medicine pack and order the same', 'پرانی دوائی کا پیک دکھا کر وہی منگوائیں'), false),
     ];
     final w = context.screenWidth;
     final wide = context.isWide; // laptop: the top bar has the logo, address, search and menu
@@ -62,13 +62,14 @@ class HomeScreen extends ConsumerWidget {
                   ]),
                 ]),
               ),
+              const LangButton(compact: true),
               IconButton(
-                tooltip: 'Meri cart',
+                tooltip: tx('My cart', 'میری کارٹ'),
                 icon: const Icon(Icons.shopping_cart_outlined, size: 26),
                 onPressed: () => context.push('/cart'),
               ),
               IconButton(
-                tooltip: 'Mere orders',
+                tooltip: tx('My orders', 'میرے آرڈر'),
                 icon: const Icon(Icons.notifications_none_rounded, size: 28),
                 onPressed: () => context.push('/orders'),
               ),
@@ -85,11 +86,11 @@ class HomeScreen extends ConsumerWidget {
               },
             ),
             const SizedBox(height: 14),
-            Text(key: _pharmacyKey, me?.firstName.isNotEmpty == true ? 'Assalam o Alaikum, ${me!.firstName}' : 'Assalam o Alaikum',
+            Text(key: _pharmacyKey, me?.firstName.isNotEmpty == true ? tx('Hello, ${me!.firstName}', 'السلام علیکم، ${me.firstName}') : tx('Hello', 'السلام علیکم'),
                 style: const TextStyle(color: Colors.black54)),
-            Text('Dawai mangwaein', style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900)),
+            Text(tx('Order medicine', 'دوائی منگوائیں'), style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
-            const Text('Teen aasaan tareeqay. Pharmacist har dawai khud check karta hai.', style: TextStyle(color: Colors.black87)),
+            Text(tx('Three easy ways. A pharmacist checks every medicine personally.', 'تین آسان طریقے۔ فارماسسٹ ہر دوائی خود چیک کرتا ہے۔'), style: TextStyle(color: Colors.black87)),
             const SizedBox(height: 14),
             if (w >= 700) ...[
               // Laptop / tablet: the three ways side by side.
@@ -106,11 +107,11 @@ class HomeScreen extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: const Color(0xFFE8EFFC), borderRadius: BorderRadius.circular(14)),
-              child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(Icons.lock_outline, color: Color(0xFF2456C9), size: 20),
                 SizedBox(width: 10),
                 Expanded(
-                    child: Text('Aap ka nuskha sirf qareeb ki verified pharmacies dekhti hain. Aap ka number un se chhupa rehta hai.',
+                    child: Text(tx('Only verified pharmacies near you see your prescription. Your number stays hidden from them.', 'آپ کا نسخہ صرف قریب کی تصدیق شدہ فارمیسیاں دیکھتی ہیں۔ آپ کا نمبر ان سے چھپا رہتا ہے۔'),
                         style: TextStyle(color: Color(0xFF2456C9)))),
               ]),
             ),
@@ -121,7 +122,7 @@ class HomeScreen extends ConsumerWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Mere nuskhay', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    Text(tx('My prescriptions', 'میرے نسخے'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     const SizedBox(height: 4),
                     for (final r in recent)
                       AttentionPulse(
@@ -157,10 +158,10 @@ class HomeScreen extends ConsumerWidget {
           if (i == 1) context.push('/orders');
           if (i == 2) context.push('/help');
         },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Madad'),
+        destinations: [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tx('Home', 'ہوم')),
+          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: tx('Orders', 'آرڈر')),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: tx('Help', 'مدد')),
         ],
       ),
     );
@@ -170,9 +171,11 @@ class HomeScreen extends ConsumerWidget {
     if (d == null) return '';
     final now = DateTime.now();
     final days = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
-    if (days == 0) return 'Aaj ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    if (days == 1) return 'Kal';
-    const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (days == 0) return tx("Today ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}", "آج ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}");
+    if (days == 1) return tx('Yesterday', 'کل');
+    final m = isUrdu
+        ? const ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر']
+        : const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return '${d.day} ${m[d.month - 1]}';
   }
 }
@@ -214,7 +217,7 @@ class _WayCard extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(color: const Color(0xFFFFEDE8), borderRadius: BorderRadius.circular(20)),
-                          child: const Text('● Behtareen', style: TextStyle(color: SkColors.brand, fontSize: 12, fontWeight: FontWeight.w700)),
+                          child: Text(tx('● Best', '● بہترین'), style: TextStyle(color: SkColors.brand, fontSize: 12, fontWeight: FontWeight.w700)),
                         ),
                     ]),
                     const SizedBox(height: 4),
@@ -234,10 +237,10 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, fg, bg) = switch (r.status) {
-      RxStatus.quoted => ('Qeemat aa gayi', SkColors.ok, SkColors.okBg),
-      RxStatus.accepted => ('Order ban gaya', SkColors.ok, SkColors.okBg),
-      RxStatus.expired || RxStatus.cancelled => ('Dobara mangwaein', SkColors.brand, const Color(0xFFFFEDE8)),
-      _ => ('Intezar', SkColors.warn, const Color(0xFFFFF4DC)),
+      RxStatus.quoted => (tx('Price received', 'قیمت آ گئی'), SkColors.ok, SkColors.okBg),
+      RxStatus.accepted => (tx('Order placed', 'آرڈر بن گیا'), SkColors.ok, SkColors.okBg),
+      RxStatus.expired || RxStatus.cancelled => (tx('Order again', 'دوبارہ منگوائیں'), SkColors.brand, const Color(0xFFFFEDE8)),
+      _ => (tx('Waiting', 'انتظار'), SkColors.warn, const Color(0xFFFFF4DC)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -8,6 +8,7 @@ import { DatabaseService } from '../../database/database.service';
 import { productPhoto } from '../photos/product-photos.controller';
 import { PriceListAiService } from './price-list-ai';
 import { MAX_ROWS, parseDelimited, parseXlsx, rowsFromTable, type DraftRow } from './price-list-files';
+import { t as tt } from '../../common/i18n';
 
 const MAX_FILE = 10 * 1024 * 1024;
 
@@ -53,20 +54,20 @@ export class ProductImportController {
   async read(@Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Express.Multer.File[] | undefined,
              @Body() body: Record<string, unknown>, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
-    if (!files?.length) throw new BadRequestException('File chunein.');
+    if (!files?.length) throw new BadRequestException(tt('Choose a file.', 'فائل چنیں۔'));
     const mode = body?.mode === 'photo' ? 'photo' : 'list';
     const kinds = files.map(kindOf);
-    if (kinds.some((k) => k === null)) throw new BadRequestException('Yeh file nahi parhi ja sakti. Excel (.xlsx), CSV, PDF ya tasveer chunein.');
+    if (kinds.some((k) => k === null)) throw new BadRequestException(tt('This file cannot be read. Choose Excel (.xlsx), CSV, PDF or a picture.', 'یہ فائل نہیں پڑھی جا سکتی۔ ایکسل (.xlsx)، CSV، پی ڈی ایف یا تصویر چنیں۔'));
     if (mode === 'photo' || !(kinds[0] === 'xlsx' || kinds[0] === 'text')) await this.aiAllowed(id);
     let rows: DraftRow[];
     if (mode === 'photo') {
-      if (kinds[0] !== 'image') throw new BadRequestException('Saman ki tasveer chunein.');
+      if (kinds[0] !== 'image') throw new BadRequestException(tt('Choose product pictures.', 'سامان کی تصویریں چنیں۔'));
       rows = await this.ai.read([{ data: files[0].buffer, mimeType: imageMime(files[0].buffer) }], 'photo');
     } else if (kinds[0] === 'xlsx' || kinds[0] === 'text') {
       try {
         rows = rowsFromTable(kinds[0] === 'xlsx' ? parseXlsx(files[0].buffer) : parseDelimited(files[0].buffer.toString('utf8')));
       } catch {
-        throw new BadRequestException('Excel file nahi khul saki. Excel mein "Save as" > CSV kar ke dobara chunein.');
+        throw new BadRequestException(tt('The Excel file could not be opened. In Excel use "Save as" > CSV and choose it again.', 'ایکسل فائل نہیں کھل سکی۔ ایکسل میں "Save as" > CSV کر کے دوبارہ چنیں۔'));
       }
     } else if (kinds.includes('pdf')) {
       const pdf = files[kinds.indexOf('pdf')];
@@ -87,10 +88,10 @@ export class ProductImportController {
   private aiReads = new Map<string, number>();
   private async aiAllowed(storeId: string) {
     const s = await this.db.one(`SELECT is_verified FROM stores WHERE id = $1`, [storeId]);
-    if (!s?.is_verified) throw new BadRequestException('AI se list parhna dukaan ki manzoori ke baad chalega. Abhi Excel/CSV file chunein.');
+    if (!s?.is_verified) throw new BadRequestException(tt('Reading lists with AI works after the shop is approved. For now choose an Excel/CSV file.', 'AI سے لسٹ پڑھنا دکان کی منظوری کے بعد چلے گا۔ ابھی ایکسل/CSV فائل چنیں۔'));
     const key = `${storeId}:${new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10)}`;
     const n = (this.aiReads.get(key) ?? 0) + 1;
-    if (n > AI_READS_PER_DAY) throw new BadRequestException(`Aaj ki ${AI_READS_PER_DAY} AI readings ho chuki hain. Kal dobara karein ya Excel/CSV file chunein.`);
+    if (n > AI_READS_PER_DAY) throw new BadRequestException(tt(`Today's ${AI_READS_PER_DAY} AI readings are used up. Try again tomorrow or choose an Excel/CSV file.`, `آج کی ${AI_READS_PER_DAY} AI ریڈنگز ہو چکی ہیں۔ کل دوبارہ کریں یا ایکسل/CSV فائل چنیں۔`));
     if (this.aiReads.size > 5000) this.aiReads.clear();
     this.aiReads.set(key, n);
   }
@@ -99,11 +100,11 @@ export class ProductImportController {
   async bulk(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
     const parsed = Bulk.safeParse(body);
-    if (!parsed.success) throw new BadRequestException('List mein ghalti hai: har saman ka naam (2 harf se zyada) aur sahi qeemat ho.');
+    if (!parsed.success) throw new BadRequestException(tt('The list has a mistake: every item needs a name (more than 2 letters) and a valid price.', 'لسٹ میں غلطی ہے: ہر سامان کا نام (2 حروف سے زیادہ) اور درست قیمت ہو۔'));
     const b = parsed.data;
     const res = await this.db.tx(async (c) => {
       const store = await this.db.one(`SELECT vertical_id FROM stores WHERE id = $1`, [id], c);
-      if (!store) throw new BadRequestException('Dukaan nahi mili.');
+      if (!store) throw new BadRequestException(tt('Shop not found.', 'دکان نہیں ملی۔'));
       // A category from another business type is ignored.
       const cat = b.categoryId
         ? (await this.db.one(`SELECT id FROM categories WHERE id = $1 AND vertical_id = $2`, [b.categoryId, store.vertical_id], c))?.id ?? null

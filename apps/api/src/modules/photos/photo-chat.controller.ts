@@ -10,6 +10,7 @@ import { DatabaseService } from '../../database/database.service';
 import { BookingsService } from '../platform/bookings.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
+import { t as tt } from '../../common/i18n';
 
 type Topic = 'booking' | 'order' | 'shop';
 type Side = 'customer' | 'store' | 'office';
@@ -100,7 +101,7 @@ export class PhotoChatController {
                   @Body() b: Payload, @UploadedFile() photo: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const t = await this.forStore(topicOf(topic), id, storeId);
-    if (t.readOnly) throw new ForbiddenException('Pehle kaam qubool karein, phir customer ko jawab de sakte hain.');
+    if (t.readOnly) throw new ForbiddenException(tt('Accept the job first, then you can reply to the customer.', 'پہلے کام قبول کریں، پھر کسٹمر کو جواب دے سکتے ہیں۔'));
     return this.send(t, 'store', u.sub, b, photo);
   }
 
@@ -121,7 +122,7 @@ export class PhotoChatController {
         `SELECT b.customer_id, b.store_id, b.booking_number, b.status, partner_alias(b.store_id) AS alias, v.provider_label
          FROM service_bookings b JOIN verticals v ON v.id = b.vertical_id WHERE b.id = $1`, [id]);
       if (!b || b.customer_id !== customerId) throw new NotFoundException();
-      return { topic, topicId: id, customerId, storeId: b.store_id, title: b.store_id ? b.alias : `${b.provider_label || 'Provider'} (abhi kisi ne nahi liya)`, subtitle: b.booking_number };
+      return { topic, topicId: id, customerId, storeId: b.store_id, title: b.store_id ? b.alias : tt(`${b.provider_label || 'Provider'} (nobody has taken it yet)`, `${b.provider_label || 'Provider'} (ابھی کسی نے نہیں لیا)`), subtitle: b.booking_number };
     }
     if (topic === 'order') {
       const o = await this.db.one(
@@ -131,7 +132,7 @@ export class PhotoChatController {
     }
     // shop: id is the shop. The thread is made on the first message.
     const s = await this.db.one(`SELECT id, partner_alias(id) AS alias FROM stores WHERE id = $1 AND is_verified`, [id]);
-    if (!s) throw new NotFoundException('Yeh dukaan nahi mili.');
+    if (!s) throw new NotFoundException(tt('This shop was not found.', 'یہ دکان نہیں ملی۔'));
     let c = await this.db.one(`SELECT id FROM shop_chats WHERE customer_id = $1 AND store_id = $2`, [customerId, id]);
     if (!c && !forSend) return null;
     c ??= await this.db.one(
@@ -164,11 +165,11 @@ export class PhotoChatController {
       `SELECT sc.customer_id, split_part(COALESCE(cu.full_name,'Customer'),' ',1) AS who
        FROM shop_chats sc JOIN users cu ON cu.id = sc.customer_id WHERE sc.id = $1 AND sc.store_id = $2`, [id, storeId]);
     if (!c) throw new NotFoundException();
-    return { topic, topicId: id, customerId: c.customer_id, storeId, title: c.who, subtitle: 'Sawal (order se pehle)' };
+    return { topic, topicId: id, customerId: c.customer_id, storeId, title: c.who, subtitle: tt('Question (before ordering)', 'سوال (آرڈر سے پہلے)') };
   }
 
   private async shopTitle(storeId: string) {
-    return (await this.db.one(`SELECT partner_alias($1) AS a`, [storeId]))?.a ?? 'Dukaan';
+    return (await this.db.one(`SELECT partner_alias($1) AS a`, [storeId]))?.a ?? tt('Shop', 'دکان');
   }
 
   private head(t: Thread, customer: boolean) {
@@ -195,15 +196,15 @@ export class PhotoChatController {
   private async send(t: Thread, sender: Side, userId: string, b: Payload, photo?: Express.Multer.File) {
     const body = String(b?.body ?? '').trim().slice(0, 1000) || null;
     const link = cleanLink(b?.link);
-    if (!body && !photo && !link) throw new BadRequestException('Kuch likhein, tasveer lagaein ya link dalein.');
+    if (!body && !photo && !link) throw new BadRequestException(tt('Write something, add a picture or a link.', 'کچھ لکھیں، تصویر لگائیں یا لنک ڈالیں۔'));
     // Plenty for a real conversation, too little to flood a shop.
     const recent = await this.db.one(
       `SELECT count(*)::int AS n FROM chat_messages WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 minute'`, [userId]);
-    if (recent.n >= 20) throw new HttpException('Bohat tezi se paigham ja rahe hain. Thori dair baad bhejein.', HttpStatus.TOO_MANY_REQUESTS);
+    if (recent.n >= 20) throw new HttpException(tt('Messages are going too fast. Send a little later.', 'بہت تیزی سے پیغام جا رہے ہیں۔ تھوڑی دیر بعد بھیجیں۔'), HttpStatus.TOO_MANY_REQUESTS);
     let imageKey: string | null = null;
     if (photo) {
       const mime = photo.mimetype.split(';')[0].trim();
-      if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException('Sirf tasveer (JPG, PNG ya WEBP) lag sakti hai.');
+      if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException(tt('Only pictures (JPG, PNG or WEBP) can be added.', 'صرف تصویر (JPG، PNG یا WEBP) لگ سکتی ہے۔'));
       imageKey = await this.storage.put(`chat-photos/${t.topic}/${t.topicId}`, photo.buffer, mime);
     }
     const m = await this.db.one(
@@ -239,9 +240,9 @@ export function cleanLink(v: unknown): string | null {
   const s = String(v ?? '').trim();
   if (!s) return null;
   let u: URL;
-  try { u = new URL(s); } catch { throw new BadRequestException('Link theek nahi (https:// se shuru hona chahiye).'); }
+  try { u = new URL(s); } catch { throw new BadRequestException(tt('Link is not valid (must start with https://).', 'لنک درست نہیں (https:// سے شروع ہونا چاہیے)۔')); }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || s.length > 800) {
-    throw new BadRequestException('Link theek nahi (https:// se shuru hona chahiye).');
+    throw new BadRequestException(tt('Link is not valid (must start with https://).', 'لنک درست نہیں (https:// سے شروع ہونا چاہیے)۔'));
   }
   return u.toString();
 }

@@ -5,11 +5,12 @@ import { securityEvent } from '../../common/security/security-log';
 import { env, isTestPhone } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from './auth.service';
+import { t as tt } from '../../common/i18n';
 
 const ARGON = { type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const; // OWASP minimum
 
 /** Same answer for an unknown number, no password yet and a wrong password, so numbers can't be probed. */
-export const APP_LOGIN_FAIL = 'Mobile number ya password ghalat hai. Password bhool gaye? SAB KUCH office se naya password lein.';
+export const APP_LOGIN_FAIL = tt('Mobile number or password is wrong. Forgot your password? Get a new one from the SAB KUCH office.', 'موبائل نمبر یا پاس ورڈ غلط ہے۔ پاس ورڈ بھول گئے؟ SAB KUCH دفتر سے نیا پاس ورڈ لیں۔');
 
 /** Easy to read out on the phone: no 0/O, 1/l/I. */
 const PW_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -48,7 +49,7 @@ export class AppPasswordService implements OnApplicationBootstrap {
 
   /** POST /auth/password/login */
   async login(rawPhone: string, password: string, deviceId?: string, ip?: string) {
-    if (env.APP_LOGIN === 'otp') throw new BadRequestException('Password se login abhi band hai. SMS code se login karein.');
+    if (env.APP_LOGIN === 'otp') throw new BadRequestException(tt('Password login is switched off for now. Log in with an SMS code.', 'پاس ورڈ سے لاگ ان ابھی بند ہے۔ SMS کوڈ سے لاگ ان کریں۔'));
     let phone: string | null = null;
     try { phone = normalisePkPhone(rawPhone); } catch { /* same answer as a wrong password */ }
     const u = phone ? await this.db.one<{ id: string; is_active: boolean; role: string; password_hash: string | null }>(
@@ -61,7 +62,7 @@ export class AppPasswordService implements OnApplicationBootstrap {
     }
     await this.reserveTry(u.id, ip);
     if (!(await argon2.verify(u.password_hash, password).catch(() => false))) throw new UnauthorizedException(APP_LOGIN_FAIL);
-    if (!u.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    if (!u.is_active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
     await this.db.query(`UPDATE app_credentials SET failed_count = 0, locked_until = NULL, updated_at = NOW() WHERE user_id = $1`, [u.id]);
     await this.db.query(`UPDATE users SET last_login_at = NOW() WHERE id = $1`, [u.id]);
     return this.auth.issueTokens(u.id, deviceId);
@@ -75,14 +76,14 @@ export class AppPasswordService implements OnApplicationBootstrap {
    * Afterwards the app shows the full form (customer details, or the pharmacy / shop / rider application).
    */
   async signup(b: { phone: string; password: string; fullName: string; code?: string; source?: string; deviceId?: string }, ip?: string) {
-    if (!env.SELF_SIGNUP) throw new ForbiddenException('Khud account banana abhi band hai. SAB KUCH office se rabta karein.');
+    if (!env.SELF_SIGNUP) throw new ForbiddenException(tt('Self sign-up is switched off for now. Contact the SAB KUCH office.', 'خود اکاؤنٹ بنانا ابھی بند ہے۔ SAB KUCH دفتر سے رابطہ کریں۔'));
     const phone = normalisePkPhone(b.phone);
     const name = b.fullName.trim().replace(/\s+/g, ' ');
-    if (name.length < 3) throw new BadRequestException({ message: 'Apna poora naam likhein', field: 'fullName' });
+    if (name.length < 3) throw new BadRequestException({ message: tt('Enter your full name', 'اپنا پورا نام لکھیں'), field: 'fullName' });
     this.check(b.password, phone);
     let verified = false;
     if (env.APP_LOGIN !== 'password') {
-      if (!b.code) throw new BadRequestException({ message: 'Mobile par aaya hua 6 hindson ka code likhein', field: 'code', needsCode: true });
+      if (!b.code) throw new BadRequestException({ message: tt('Enter the 6-digit code sent to your mobile', 'موبائل پر آیا ہوا 6 ہندسوں کا کوڈ لکھیں'), field: 'code', needsCode: true });
       await this.auth.consumeOtp(phone, b.code, ip);
       verified = true;
     }
@@ -94,9 +95,9 @@ export class AppPasswordService implements OnApplicationBootstrap {
          WHERE u.phone = $1 FOR UPDATE OF u`, [phone], c);
       if (existing && (existing.has_pw || !verified)) {
         throw new ConflictException({ code: 'SIGNUP_EXISTS',
-          message: 'Is number ka account pehle se bana hua hai. "Login" se andar aayein. Password nahi ya bhool gaye? SAB KUCH office se naya password lein.' });
+          message: tt('An account for this number already exists. Use "Login". No password or forgot it? Get a new password from the SAB KUCH office.', 'اس نمبر کا اکاؤنٹ پہلے سے بنا ہوا ہے۔ "لاگ ان" سے اندر آئیں۔ پاس ورڈ نہیں یا بھول گئے؟ SAB KUCH دفتر سے نیا پاس ورڈ لیں۔') });
       }
-      if (existing && !existing.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+      if (existing && !existing.is_active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
       const u = existing
         ? await this.db.one<{ id: string }>(
             `UPDATE users SET is_phone_verified = TRUE, full_name = COALESCE(full_name, $2), last_login_at = NOW() WHERE id = $1 RETURNING id`,
@@ -125,7 +126,7 @@ export class AppPasswordService implements OnApplicationBootstrap {
     const u = await this.db.one<{ phone: string; role: string }>(`SELECT phone, role::text AS role FROM users WHERE id = $1`, [userId]);
     if (!u) throw new NotFoundException();
     if (!['customer', 'vendor', 'rider'].includes(u.role)) {
-      throw new BadRequestException('Staff ka password Staff tab se badlein (password + authenticator).');
+      throw new BadRequestException(tt('Change staff passwords from the Staff tab (password + authenticator).', 'اسٹاف کا پاس ورڈ اسٹاف ٹیب سے بدلیں (پاس ورڈ + authenticator)۔'));
     }
     const password = wanted?.trim() || this.generate();
     this.check(password, u.phone);
@@ -154,7 +155,7 @@ export class AppPasswordService implements OnApplicationBootstrap {
   private check(p: string, phone: string) {
     const digits = phone.replace(/\D/g, '').slice(-10);
     if (p.length < 6 || p.length > 40 || new Set(p).size < 3 || p.includes(digits)) {
-      throw new BadRequestException('Password kam az kam 6 harf/hindsay ka ho, mobile number na ho. Khaali chhorein to system khud bana dega.');
+      throw new BadRequestException(tt('The password must have at least 6 letters/digits and must not be the mobile number. Leave it empty and the system will make one.', 'پاس ورڈ کم از کم 6 حروف/ہندسوں کا ہو، موبائل نمبر نہ ہو۔ خالی چھوڑیں تو سسٹم خود بنا دے گا۔'));
     }
   }
 
@@ -173,7 +174,7 @@ export class AppPasswordService implements OnApplicationBootstrap {
        RETURNING failed_count`, [userId, env.APP_LOCK_AFTER]);
     if (!r) {
       securityEvent('app.locked_try', ip, `user ${userId.slice(0, 8)}`);
-      throw new UnauthorizedException('Bohat ghalat password. Login kuch der ke liye ruka hai, baad mein koshish karein ya office se naya password lein.');
+      throw new UnauthorizedException(tt('Too many wrong passwords. Login is paused for a while; try later or get a new password from the office.', 'بہت غلط پاس ورڈ۔ لاگ ان کچھ دیر کے لیے رکا ہے، بعد میں کوشش کریں یا دفتر سے نیا پاس ورڈ لیں۔'));
     }
     if (r.failed_count >= env.APP_LOCK_AFTER) securityEvent('app.locked', ip, `user ${userId.slice(0, 8)} after ${r.failed_count} tries`);
   }

@@ -9,10 +9,11 @@ import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
 import { SecretBox, newTotpSecret, otpauthUrl, verifyTotp } from './totp';
+import { t as tt } from '../../common/i18n';
 
 /** Same answer for every failure, so nobody can find out which numbers are staff or which part was wrong. */
 export const GENERIC_FAIL =
-  'Mobile number, password ya code ghalat hai. Bohat ghalat koshishon par login kuch der ke liye ruk jata hai.';
+  tt('Mobile number, password or code is wrong. After many wrong tries login pauses for a while.', 'موبائل نمبر، پاس ورڈ یا کوڈ غلط ہے۔ بہت غلط کوششوں پر لاگ ان کچھ دیر کے لیے رک جاتا ہے۔');
 
 const ARGON = { type: argon2.argon2id, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const; // OWASP minimum
 const COMMON = ['password', '12345678', '123456789', '1234567890', 'qwerty', 'pakistan', 'sabkuch', 'admin', 'letmein', '11111111'];
@@ -123,7 +124,7 @@ export class StaffAuthService {
     const u = phone ? await this.staffUser(phone) : null;
     if (u && !u.password_hash) await this.auth.requestOtp(phone!, ip, { allowTestCode: false });
     else securityEvent('staff.setup_code_refused', ip);
-    return { ok: true, message: 'Agar yeh number staff ka hai aur setup baqi hai to SMS code bhej diya gaya.' };
+    return { ok: true, message: tt('If this number is staff and setup is pending, an SMS code has been sent.', 'اگر یہ نمبر اسٹاف کا ہے اور سیٹ اپ باقی ہے تو SMS کوڈ بھیج دیا گیا۔') };
   }
 
   async setup(rawPhone: string, code: string, password: string, ip?: string) {
@@ -151,7 +152,7 @@ export class StaffAuthService {
     const u = await this.db.one(`SELECT c.password_hash, u.phone FROM staff_credentials c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [userId]);
     if (!u?.password_hash) throw new UnauthorizedException(GENERIC_FAIL);
     await this.reserveTry(userId, ip);
-    if (!(await argon2.verify(u.password_hash, oldPassword).catch(() => false))) throw new UnauthorizedException('Purana password ghalat hai.');
+    if (!(await argon2.verify(u.password_hash, oldPassword).catch(() => false))) throw new UnauthorizedException(tt('The old password is wrong.', 'پرانا پاس ورڈ غلط ہے۔'));
     this.checkPassword(newPassword, u.phone);
     await this.db.query(
       `UPDATE staff_credentials SET password_hash = $2, password_set_at = NOW(), failed_count = 0, locked_until = NULL, updated_at = NOW()
@@ -227,7 +228,7 @@ export class StaffAuthService {
       if (v.typ !== 'staff-ticket') throw new Error('typ');
       return v;
     } catch {
-      throw new UnauthorizedException('Login ka waqt khatam. Dobara password likhein.');
+      throw new UnauthorizedException(tt('Login time ran out. Enter the password again.', 'لاگ ان کا وقت ختم۔ دوبارہ پاس ورڈ لکھیں۔'));
     }
   }
 
@@ -235,12 +236,12 @@ export class StaffAuthService {
   checkPassword(p: string, phone: string) {
     const digits = phone.replace(/\D/g, '').slice(-10);
     let message = '';
-    if (typeof p !== 'string' || p.length < 10) message = 'Password kam az kam 10 harf ka ho.';
-    else if (p.length > 128) message = 'Password 128 harf se chhota ho.';
-    else if (new Set(p).size < 5) message = 'Password mein kam az kam 5 alag alag harf ya hindse hon (jaise aaaa1111 nahi chalega).';
+    if (typeof p !== 'string' || p.length < 10) message = tt('The password must have at least 10 characters.', 'پاس ورڈ کم از کم 10 حروف کا ہو۔');
+    else if (p.length > 128) message = tt('The password must be shorter than 128 characters.', 'پاس ورڈ 128 حروف سے چھوٹا ہو۔');
+    else if (new Set(p).size < 5) message = tt('The password needs at least 5 different letters or digits (aaaa1111 will not work).', 'پاس ورڈ میں کم از کم 5 الگ الگ حروف یا ہندسے ہوں (جیسے aaaa1111 نہیں چلے گا)۔');
     else if (COMMON.some((c) => p.toLowerCase().includes(c))) {
-      message = `Password mein yeh aam lafz ya hindse na hon: ${COMMON.join(', ')}.`;
-    } else if (p.replace(/\D/g, '').includes(digits)) message = 'Password mein apna mobile number na ho.';
+      message = tt(`The password must not contain these common words or numbers: ${COMMON.join(', ')}.`, `پاس ورڈ میں یہ عام لفظ یا ہندسے نہ ہوں: ${COMMON.join(', ')}۔`);
+    } else if (p.replace(/\D/g, '').includes(digits)) message = tt('The password must not contain your mobile number.', 'پاس ورڈ میں اپنا موبائل نمبر نہ ہو۔');
     if (message) throw new BadRequestException({ message, field: 'password' });
   }
 

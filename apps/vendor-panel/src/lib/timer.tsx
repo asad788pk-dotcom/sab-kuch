@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { tx } from '@/lib/lang';
 
 /** Re-renders every second so countdowns tick. */
 export function useNow(stepMs = 1000) {
@@ -38,7 +39,7 @@ export function ding() {
   } catch { /* browser blocked sound until the first click: the popup still shows */ }
 }
 
-export function Countdown({ due, start, now, label, done = 'Waqt khatam' }: { due: string | null | undefined; start?: string | null; now: number; label: string; done?: string }) {
+export function Countdown({ due, start, now, label, done = tx('Time up', 'وقت ختم') }: { due: string | null | undefined; start?: string | null; now: number; label: string; done?: string }) {
   const l = left(due, now);
   const u = used(start, due, now);
   const urgent = !l || u > 0.75;

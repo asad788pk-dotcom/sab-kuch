@@ -177,25 +177,25 @@ String? _s(Object? v) => v?.toString();
 /// DEMO builds: sample types, shops and a plumber, no server.
 class FakeMarketRepository implements MarketRepository {
   static const _types = [
-    BizType(id: 2, slug: 'grocery', name: 'Grocery', nameUr: 'گروسری', kind: BizKind.shop, tagline: 'Ghar ka saman, ghar par', icon: 'grocery', color: '#43A047', live: true,
+    BizType(id: 2, slug: 'grocery', name: 'Grocery', nameUr: 'گروسری', kind: BizKind.shop, tagline: 'Groceries delivered home', taglineUr: 'گھر کا سامان، گھر پر', icon: 'grocery', color: '#43A047', live: true,
         categories: [
-          BizCategory(id: 1, name: 'Atta, chawal, daal', icon: 'rice', children: [
-            BizCategory(id: 11, name: 'Atta', icon: 'rice'), BizCategory(id: 12, name: 'Chawal', icon: 'rice'), BizCategory(id: 13, name: 'Daal', icon: 'rice'),
+          BizCategory(id: 1, name: 'Flour, rice, lentils', nameUr: 'آٹا، چاول، دال', icon: 'rice', children: [
+            BizCategory(id: 11, name: 'Flour', nameUr: 'آٹا', icon: 'rice'), BizCategory(id: 12, name: 'Rice', nameUr: 'چاول', icon: 'rice'), BizCategory(id: 13, name: 'Lentils', nameUr: 'دال', icon: 'rice'),
           ]),
-          BizCategory(id: 2, name: 'Doodh, dahi', icon: 'milk'),
-          BizCategory(id: 3, name: 'Masalay', icon: 'spice'),
-          BizCategory(id: 4, name: 'Snacks aur drinks', icon: 'snack'),
+          BizCategory(id: 2, name: 'Milk & yogurt', nameUr: 'دودھ، دہی', icon: 'milk'),
+          BizCategory(id: 3, name: 'Spices', nameUr: 'مصالحے', icon: 'spice'),
+          BizCategory(id: 4, name: 'Snacks & drinks', nameUr: 'اسنیکس اور ڈرنکس', icon: 'snack'),
         ]),
-    BizType(id: 3, slug: 'cosmetics', name: 'Cosmetics', nameUr: 'کاسمیٹکس', kind: BizKind.shop, tagline: 'Makeup aur skin care', icon: 'cosmetics', color: '#D81B60', live: true,
+    BizType(id: 3, slug: 'cosmetics', name: 'Cosmetics', nameUr: 'کاسمیٹکس', kind: BizKind.shop, tagline: 'Makeup and skin care', taglineUr: 'میک اپ اور اسکن کیئر', icon: 'cosmetics', color: '#D81B60', live: true,
         categories: [
-          BizCategory(id: 21, name: 'Makeup', icon: 'makeup', children: [BizCategory(id: 211, name: 'Lipstick', icon: 'makeup'), BizCategory(id: 212, name: 'Kajal', icon: 'makeup')]),
+          BizCategory(id: 21, name: 'Makeup', icon: 'makeup', children: [BizCategory(id: 211, name: 'Lipstick', icon: 'makeup'), BizCategory(id: 212, name: 'Kajal', nameUr: 'کاجل', icon: 'makeup')]),
           BizCategory(id: 22, name: 'Skin care', icon: 'skin'),
         ]),
-    BizType(id: 4, slug: 'fresh-produce', name: 'Fresh Produce', nameUr: 'تازہ سبزی', kind: BizKind.shop, tagline: 'Mandi se taza', icon: 'fresh', color: '#7CB342', live: true),
-    BizType(id: 5, slug: 'home-services', name: 'Home Services', nameUr: 'گھر کی سروسز', kind: BizKind.service, tagline: 'Plumber, electrician, painter ghar par',
-        icon: 'home_repair', color: '#1E88E5', providerLabel: 'Mistri', visitFee: 300, live: true,
+    BizType(id: 4, slug: 'fresh-produce', name: 'Fresh Produce', nameUr: 'تازہ سبزی', kind: BizKind.shop, tagline: 'Fresh from the market', taglineUr: 'منڈی سے تازہ', icon: 'fresh', color: '#7CB342', live: true),
+    BizType(id: 5, slug: 'home-services', name: 'Home Services', nameUr: 'گھر کی سروسز', kind: BizKind.service, tagline: 'Plumber, electrician, painter at home', taglineUr: 'پلمبر، الیکٹریشن، پینٹر گھر پر',
+        icon: 'home_repair', color: '#1E88E5', providerLabel: 'Technician', visitFee: 300, live: true,
         categories: [BizCategory(id: 19, name: 'Plumber', nameUr: 'پلمبر', icon: 'plumbing'), BizCategory(id: 18, name: 'Electrician', nameUr: 'الیکٹریشن', icon: 'electric')]),
-    BizType(id: 7, slug: 'wholesale', name: 'Wholesale', nameUr: 'ہول سیل', kind: BizKind.shop, tagline: 'Plastic, packing, bulk saman', icon: 'warehouse', color: '#6D4C41'),
+    BizType(id: 7, slug: 'wholesale', name: 'Wholesale', nameUr: 'ہول سیل', kind: BizKind.shop, tagline: 'Plastic, packing, bulk goods', taglineUr: 'پلاسٹک، پیکنگ، تھوک سامان', icon: 'warehouse', color: '#6D4C41'),
   ];
   static const _shop = Business(id: 'demo-shop', name: 'Usman Karyana', address: 'Gulgasht, Multan', distanceM: 900, typeSlug: 'grocery', typeName: 'Grocery');
   static const _plumber = Business(id: 'demo-plumber', name: 'Akram Plumbing Services', address: 'Gulgasht, Multan', distanceM: 960, visitFee: 300,
@@ -203,10 +203,10 @@ class FakeMarketRepository implements MarketRepository {
   final Map<String, int> _cart = {};
   final List<Booking> _bookings = [];
   static const _products = [
-    Product(id: 'p1', name: 'Basmati Chawal', categoryId: 12, variants: [Variant(id: 'v1', label: '1 kg', price: 380), Variant(id: 'v2', label: '5 kg', price: 1850)]),
-    Product(id: 'p2', name: 'Doodh (Olpers)', categoryId: 2, variants: [Variant(id: 'v3', label: '1 litre', price: 290)]),
-    Product(id: 'p3', name: 'Chakki Atta 10 kg', categoryId: 11, variants: [Variant(id: 'v4', label: '10 kg', price: 1450)]),
-    Product(id: 'p4', name: 'Masoor Daal', categoryId: 13, variants: [Variant(id: 'v5', label: '1 kg', price: 420)]),
+    Product(id: 'p1', name: 'Basmati Rice', categoryId: 12, variants: [Variant(id: 'v1', label: '1 kg', price: 380), Variant(id: 'v2', label: '5 kg', price: 1850)]),
+    Product(id: 'p2', name: 'Milk (Olpers)', categoryId: 2, variants: [Variant(id: 'v3', label: '1 litre', price: 290)]),
+    Product(id: 'p3', name: 'Chakki Flour 10 kg', categoryId: 11, variants: [Variant(id: 'v4', label: '10 kg', price: 1450)]),
+    Product(id: 'p4', name: 'Masoor Lentils', categoryId: 13, variants: [Variant(id: 'v5', label: '1 kg', price: 420)]),
   ];
 
   Future<void> _wait() => Future<void>.delayed(const Duration(milliseconds: 250));

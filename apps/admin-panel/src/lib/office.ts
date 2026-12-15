@@ -1,4 +1,5 @@
 import { api, DEMO, getSession } from './api';
+import { lang, tx } from '@/lib/lang';
 
 /** Back office: commission form, ledgers, complaints, sheets, outside services. Loose row types: the server decides the columns. */
 export type Row = Record<string, any>;
@@ -15,8 +16,8 @@ export interface Period { from?: string; to?: string }
 
 /** Download a sheet (CSV opens in Excel). Needs the login token, so it goes through fetch, not a plain link. */
 export async function downloadSheet(path: string, fallbackName: string) {
-  if (DEMO) { window.alert('Demo mode: sheet nahi banti.'); return; }
-  const res = await fetch(BASE + path, { headers: { authorization: `Bearer ${getSession()?.accessToken ?? ''}` } });
+  if (DEMO) { window.alert(tx('Demo mode: sheets aren\'t made.', 'ڈیمو موڈ: شیٹ نہیں بنتی۔')); return; }
+  const res = await fetch(BASE + path, { headers: { authorization: `Bearer ${getSession()?.accessToken ?? ''}`, 'x-lang': lang() } });
   if (!res.ok) {
     let m = `HTTP ${res.status}`;
     try { m = (await res.json()).message ?? m; } catch { /* not json */ }

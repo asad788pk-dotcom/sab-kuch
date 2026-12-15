@@ -44,7 +44,7 @@ class ShiftController extends StateNotifier<ShiftState> {
   ShiftController(this._repo, {this.deviceGps = !demoMode && !simGps}) : super(const ShiftState()) {
     _subs.add(_repo.offers().listen((o) => state = state.copy(offer: o)));
     _subs.add(_repo.revoked().listen((id) {
-      if (state.offer?.id == id) state = state.copy(clearOffer: true, error: 'Yeh order kisi aur rider ne le liya ya waqt khatam ho gaya.');
+      if (state.offer?.id == id) state = state.copy(clearOffer: true, error: tx('Another rider took this order or the time ran out.', 'یہ آرڈر کسی اور رائیڈر نے لے لیا یا وقت ختم ہو گیا۔'));
     }));
     _uploader = LocationUploader(
       sendLive: (p) => _repo.sendLocation(p.pos, orderId: p.orderId),
@@ -122,11 +122,11 @@ class ShiftController extends StateNotifier<ShiftState> {
   }
 
   Future<void> _ensureGpsPermission() async {
-    if (!await Geolocator.isLocationServiceEnabled()) throw Exception('Phone ki location (GPS) on karein.');
+    if (!await Geolocator.isLocationServiceEnabled()) throw Exception(tx("Turn on the phone's location (GPS).", 'فون کی لوکیشن (GPS) آن کریں۔'));
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
-      throw Exception('Location ki ijazat ke baghair orders nahi mil saktay.');
+      throw Exception(tx('Orders cannot come without location permission.', 'لوکیشن کی اجازت کے بغیر آرڈر نہیں مل سکتے۔'));
     }
   }
 
@@ -202,10 +202,10 @@ LocationSettings backgroundLocationSettings() {
         accuracy: LocationAccuracy.high,
         distanceFilter: 15,
         intervalDuration: const Duration(seconds: 5),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'SAB KUCH Rider online hai',
-          notificationText: 'Aap ki location order ke customer ko dikhayi ja rahi hai',
-          notificationChannelName: 'Rider location',
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: tx('SAB KUCH Rider is online', 'SAB KUCH رائیڈر آن لائن ہے'),
+          notificationText: tx("Your location is being shown to the order's customer", 'آپ کی لوکیشن آرڈر کے کسٹمر کو دکھائی جا رہی ہے'),
+          notificationChannelName: tx('Rider location', 'رائیڈر لوکیشن'),
           enableWakeLock: true,
           setOngoing: true,
         ),

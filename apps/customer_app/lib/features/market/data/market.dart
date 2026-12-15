@@ -74,15 +74,18 @@ class BizCategory {
 
 class BizType {
   const BizType({
-    required this.id, required this.slug, required this.name, this.nameUr, required this.kind, this.tagline, this.description,
+    required this.id, required this.slug, required this.name, this.nameUr, required this.kind, String? tagline, this.taglineUr, this.description,
     this.icon, this.color, this.providerLabel, this.visitFee = 0, this.minOrder = 0, this.live = false, this.categories = const [],
-  });
+  }) : taglineEn = tagline;
   final int id;
   final String slug;
   final String name;
   final String? nameUr;
   final BizKind kind;
-  final String? tagline;
+  final String? taglineEn;
+  final String? taglineUr;
+  /// The short line in the chosen language (English when no Urdu line was written).
+  String? get tagline => isUrdu && taglineUr != null ? taglineUr : taglineEn;
   final String? description;
   final String? icon;
   final String? color;
@@ -105,7 +108,7 @@ class BizType {
   }
   factory BizType.fromJson(Map j) => BizType(
         id: _n(j['id']).toInt(), slug: '${j['slug']}', name: '${j['name']}', nameUr: _s(j['name_ur']), kind: _kind(j['kind']),
-        tagline: _s(j['tagline']), description: _s(j['description']), icon: _s(j['icon']), color: _s(j['color']),
+        tagline: _s(j['tagline']), taglineUr: _s(j['tagline_ur']), description: _s(j['description']), icon: _s(j['icon']), color: _s(j['color']),
         providerLabel: _s(j['provider_label']), visitFee: _n(j['visit_fee']), minOrder: _n(j['min_order_amount']), live: j['live'] == true,
         categories: [for (final c in (j['categories'] as List? ?? const [])) BizCategory.fromJson(c as Map)],
       );
@@ -237,16 +240,17 @@ class Cart {
 }
 
 enum BookingStatus {
-  requested('Mistri dhoond rahe hain'),
-  accepted('Mistri ne kaam le liya'),
-  onTheWay('Mistri raste mein hai'),
-  started('Kaam jaari hai'),
-  completed('Kaam mukammal'),
-  cancelled('Cancel ho gaya'),
-  expired('Koi mistri nahi mila');
+  requested('Looking for a technician', 'مستری ڈھونڈ رہے ہیں'),
+  accepted('Technician accepted the job', 'مستری نے کام لے لیا'),
+  onTheWay('Technician is on the way', 'مستری راستے میں ہے'),
+  started('Work in progress', 'کام جاری ہے'),
+  completed('Job completed', 'کام مکمل'),
+  cancelled('Cancelled', 'کینسل ہو گیا'),
+  expired('No technician found', 'کوئی مستری نہیں ملا');
 
-  const BookingStatus(this.label);
-  final String label;
+  const BookingStatus(this._en, this._ur);
+  final String _en, _ur;
+  String get label => tx(_en, _ur);
   bool get isOpen => this == requested || this == accepted || this == onTheWay || this == started;
   bool get canCancel => this == requested || this == accepted || this == onTheWay;
   static BookingStatus parse(Object? v) => switch (v) {
@@ -255,7 +259,13 @@ enum BookingStatus {
       };
 }
 
-const slotLabels = {'asap': 'Jitna jaldi ho sake', 'morning': 'Subah (9 se 12)', 'afternoon': 'Dopahar (12 se 4)', 'evening': 'Shaam (4 se 8)'};
+/// Booking time slots in the chosen language (a getter, so a language switch shows at once).
+Map<String, String> get slotLabels => {
+      'asap': tx('As soon as possible', 'جتنا جلدی ہو سکے'),
+      'morning': tx('Morning (9 to 12)', 'صبح (9 سے 12)'),
+      'afternoon': tx('Afternoon (12 to 4)', 'دوپہر (12 سے 4)'),
+      'evening': tx('Evening (4 to 8)', 'شام (4 سے 8)'),
+    };
 
 class Booking {
   const Booking({

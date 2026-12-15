@@ -26,6 +26,6 @@ Future<LatLng?> currentLocation() async {
 double metresBetween(LatLng a, LatLng b) => const Distance().as(LengthUnit.Meter, a, b);
 
 /// Default text for a delivery spot that came from GPS; the rider follows the pin.
-const gpsAddressText = 'Meri mojooda jagah (GPS pin)';
+const gpsAddressText = 'My current location (GPS pin)'; // sent to the server as the address text, so one fixed wording
 
 bool isGpsAddress(PickedAddress a) => a.text == gpsAddressText;

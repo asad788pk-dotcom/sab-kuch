@@ -47,7 +47,7 @@ class _OfferCardState extends State<OfferCard> {
         padding: const EdgeInsets.all(18),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Expanded(child: Text('Naya order!', style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900))),
+            Expanded(child: Text(tx('New order!', 'نیا آرڈر!'), style: t.headlineSmall!.copyWith(fontWeight: FontWeight.w900))),
             SizedBox(
               width: 52,
               height: 52,
@@ -58,17 +58,17 @@ class _OfferCardState extends State<OfferCard> {
             ),
           ]),
           const SizedBox(height: 10),
-          _row(Icons.local_pharmacy, o.storeName, '${(o.distanceToStoreM / 1000).toStringAsFixed(1)} km door'),
-          _row(Icons.home, 'Customer tak', '${o.tripKm.toStringAsFixed(1)} km'),
+          _row(Icons.local_pharmacy, o.storeName, tx('${(o.distanceToStoreM / 1000).toStringAsFixed(1)} km away', '${(o.distanceToStoreM / 1000).toStringAsFixed(1)} کلومیٹر دور')),
+          _row(Icons.home, tx('To customer', 'کسٹمر تک'), '${o.tripKm.toStringAsFixed(1)} km'),
           const Divider(height: 24),
           Row(children: [
-            Expanded(child: _big('Aap ki kamai', rupees(o.riderFee), SkColors.ok)),
-            Expanded(child: _big(o.codAmount > 0 ? 'Cash lena hai' : 'Online paid', o.codAmount > 0 ? rupees(o.codAmount) : 'Rs 0', SkColors.plum)),
+            Expanded(child: _big(tx('Your earnings', 'آپ کی کمائی'), rupees(o.riderFee), SkColors.ok)),
+            Expanded(child: _big(o.codAmount > 0 ? tx('Collect cash', 'کیش لینا ہے') : tx('Online paid', 'آن لائن ادا شدہ'), o.codAmount > 0 ? rupees(o.codAmount) : 'Rs 0', SkColors.plum)),
           ]),
           const SizedBox(height: 16),
-          FilledButton(onPressed: widget.onAccept, child: const Text('Accept karein')),
+          FilledButton(onPressed: widget.onAccept, child: Text(tx('Accept', 'قبول کریں'))),
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: widget.onDecline, child: const Text('Chhor dein')),
+          OutlinedButton(onPressed: widget.onDecline, child: Text(tx('Skip', 'چھوڑ دیں'))),
         ]),
       ),
     );

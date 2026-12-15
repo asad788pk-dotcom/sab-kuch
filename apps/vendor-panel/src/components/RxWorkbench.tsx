@@ -9,6 +9,7 @@ import { Countdown, left, useNow } from '@/lib/timer';
 import { Shell } from './Shell';
 import { RxChat } from './RxChat';
 import { RxReview } from './RxReview';
+import { tx } from '@/lib/lang';
 
 function minutesLeft(iso: string, now: number) {
   return Math.max(0, Math.round((new Date(iso).getTime() - now) / 60_000));
@@ -96,19 +97,19 @@ export function RxWorkbench() {
         <section className="border-b border-line bg-white lg:border-b-0 lg:border-r">
           <header className="flex items-end justify-between px-5 pb-3 pt-5">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">Naye nuskhay</h1>
-              <p className="text-sm text-black/55">Qareeb ke customers · har 5 second taaza</p>
+              <h1 className="text-2xl font-extrabold tracking-tight">{tx('New prescriptions', 'نئے نسخے')}</h1>
+              <p className="text-sm text-black/55">{tx('Nearby customers · refreshed every 5 seconds', 'قریب کے کسٹمر · ہر 5 سیکنڈ تازہ')}</p>
             </div>
             <span className="rounded-full bg-brand px-2.5 py-0.5 text-sm font-bold text-white">{open.length}</span>
           </header>
           {error && <p className="mx-5 mb-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
           {closed && (
             <p className="mx-5 mb-2 rounded-lg bg-warnbg p-2 text-sm font-semibold text-warn">
-              Dukaan band hai, is liye naye nuskhay nahi aa rahe. Menu mein &quot;Dukaan kholein&quot; dabayein: qareeb ke abhi wale nuskhay foran yahan aa jayenge.
+              {tx('The shop is closed, so no new prescriptions are coming. Press "Open shop" in the menu: nearby prescriptions will appear here at once.', 'دکان بند ہے، اس لیے نئے نسخے نہیں آ رہے۔ مینو میں "دکان کھولیں" دبائیں: قریب کے ابھی والے نسخے فوراً یہاں آ جائیں گے۔')}
             </p>
           )}
           <ul className="flex gap-2 overflow-x-auto px-3 pb-3 lg:block lg:space-y-2 lg:overflow-visible">
-            {open.length === 0 && <li className="px-2 py-6 text-black/50">Abhi koi naya nuskha nahi.</li>}
+            {open.length === 0 && <li className="px-2 py-6 text-black/50">{tx('No new prescriptions right now.', 'ابھی کوئی نیا نسخہ نہیں۔')}</li>}
             {open.map((r) => {
               const conf = r.ai_overall_confidence == null ? null : Math.round(num(r.ai_overall_confidence) * 100);
               const minsLeft = minutesLeft(r.expires_at, now);
@@ -123,18 +124,18 @@ export function RxWorkbench() {
                       {(() => {
                         const due = r.accepted_at ? r.quote_by : r.accept_by;
                         const l = left(due, now);
-                        return <span className={`tabular-nums text-sm font-bold ${r.accepted_at ? 'text-plum' : 'text-brand'}`}>{l ? `${r.accepted_at ? 'Qeemat' : 'Qubool'} ${l}` : `${minsLeft} min`}</span>;
+                        return <span className={`tabular-nums text-sm font-bold ${r.accepted_at ? 'text-plum' : 'text-brand'}`}>{l ? `${r.accepted_at ? tx('Price', 'قیمت') : tx('Accept', 'قبول')} ${l}` : tx(`${minsLeft} min`, `${minsLeft} منٹ`)}</span>;
                       })()}
                     </div>
                     <div className="mt-1 text-sm text-black/60">
-                      {(r.distance_m / 1000).toFixed(1)} km · {r.ai_reading ? 'AI parh raha hai…' : r.ai_line_count ? `${r.ai_line_count} dawaiyan` : 'AI parh nahi saka'}{r.kind && r.kind !== 'prescription' ? ` · ${kindLabel(r.kind)}` : ''}
+                      {(r.distance_m / 1000).toFixed(1)} {tx('km ·', 'کلومیٹر ·')} {r.ai_reading ? tx('AI is reading…', 'AI پڑھ رہا ہے…') : r.ai_line_count ? tx(`${r.ai_line_count} medicines`, `${r.ai_line_count} دوائیاں`) : tx('AI could not read it', 'AI پڑھ نہیں سکا')}{r.kind && r.kind !== 'prescription' ? ` · ${kindLabel(r.kind)}` : ''}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {conf != null && r.kind !== 'medicine_list' && <span className={`rounded-full px-2 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>}
-                      {r.status === 'ocr_failed' && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Khud parhein</span>}
-                      {r.supply_days ? <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">Sirf {supplyLabel(r.supply_days)}</span> : null}
-                      {r.ai_flags?.includes('not_a_prescription') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">AI: nuskha nahi laga</span>}
-                      {r.ai_flags?.includes('controlled_substance') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">Controlled dawai</span>}
+                      {r.status === 'ocr_failed' && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">{tx('Read yourself', 'خود پڑھیں')}</span>}
+                      {r.supply_days ? <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] font-semibold text-warn">{tx('Only', 'صرف')} {supplyLabel(r.supply_days)}</span> : null}
+                      {r.ai_flags?.includes('not_a_prescription') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">{tx('AI: does not look like a prescription', 'AI: نسخہ نہیں لگا')}</span>}
+                      {r.ai_flags?.includes('controlled_substance') && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-semibold text-red-700">{tx('Controlled medicine', 'کنٹرولڈ دوائی')}</span>}
                     </div>
                   </button>
                 </li>
@@ -143,13 +144,13 @@ export function RxWorkbench() {
           </ul>
           {done.length > 0 && (
             <div className="hidden px-5 pb-5 lg:block">
-              <h2 className="mb-2 mt-3 text-sm font-semibold text-black/55">Qeemat bhej di ({done.length})</h2>
+              <h2 className="mb-2 mt-3 text-sm font-semibold text-black/55">{tx('Price sent (', 'قیمت بھیج دی (')}{done.length})</h2>
               {done.map((r) => (
                 <div key={r.id} className="flex justify-between border-t border-line py-2 text-sm">
                   <span>{rxName(r.id)}</span>
                   {r.my_quotation_status === 'rejected'
-                    ? <span className="font-semibold text-black/50">Customer ne mana kar diya</span>
-                    : <span className="font-semibold text-ok">Customer ka intezar</span>}
+                    ? <span className="font-semibold text-black/50">{tx('Customer declined', 'کسٹمر نے منع کر دیا')}</span>
+                    : <span className="font-semibold text-ok">{tx('Waiting for customer', 'کسٹمر کا انتظار')}</span>}
                 </div>
               ))}
             </div>
@@ -157,18 +158,18 @@ export function RxWorkbench() {
         </section>
         <section className="min-w-0 p-4 md:p-6">
           {!selected && <Empty />}
-          {selected && !detail && <p className="p-6 text-black/50">Nuskha khul raha hai…</p>}
+          {selected && !detail && <p className="p-6 text-black/50">{tx('Opening prescription…', 'نسخہ کھل رہا ہے…')}</p>}
           {detail && (() => {
             const row = rows.find((x) => x.id === detail.id);
             if (!row || row.my_quotation_id) return null;
             return (
               <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto]">
                 {row.accepted_at
-                  ? <Countdown label="Qeemat bhejne ka waqt" start={row.accepted_at} due={row.quote_by} now={now} />
-                  : <Countdown label="Qubool karne ka waqt" start={row.notified_at} due={row.accept_by} now={now} />}
+                  ? <Countdown label={tx('Time to send price', 'قیمت بھیجنے کا وقت')} start={row.accepted_at} due={row.quote_by} now={now} />
+                  : <Countdown label={tx('Time to accept', 'قبول کرنے کا وقت')} start={row.notified_at} due={row.accept_by} now={now} />}
                 {!row.accepted_at && (
                   <button onClick={async () => { try { await rxApi.accept(session.storeId, row.id); await load(); } catch (e) { setError((e as Error).message); } }}
-                    className="h-12 rounded-xl bg-brand px-5 font-bold text-white">Qubool karein</button>
+                    className="h-12 rounded-xl bg-brand px-5 font-bold text-white">{tx('Accept', 'قبول کریں')}</button>
                 )}
               </div>
             );
@@ -177,7 +178,7 @@ export function RxWorkbench() {
             <RxChat key={detail.id} storeId={session.storeId} requestId={detail.id} token={session.accessToken} />
           )}
           {detail && !detail.ai_extracted_data && rows.find((x) => x.id === detail.id)?.ai_reading && (
-            <p className="mb-3 rounded-xl bg-okbg p-3 text-sm font-semibold text-ok">AI nuskha parh raha hai, dawaiyan chand second mein yahan aa jayengi. Aap photo dekh kar khud bhi shuru kar sakte hain.</p>
+            <p className="mb-3 rounded-xl bg-okbg p-3 text-sm font-semibold text-ok">{tx('AI is reading the prescription; medicines will appear here in a few seconds. You can also start yourself from the photo.', 'AI نسخہ پڑھ رہا ہے، دوائیاں چند سیکنڈ میں یہاں آ جائیں گی۔ آپ تصویر دیکھ کر خود بھی شروع کر سکتے ہیں۔')}</p>
           )}
           {detail && (
             <RxReview
@@ -185,8 +186,8 @@ export function RxWorkbench() {
               rx={detail}
               session={session}
               now={now}
-              onSent={(total) => after(`${rxName(detail.id)}: qeemat bhej di (${rupees(total)}). Customer ke faislay ka intezar.`)}
-              onDeclined={() => after(`${detail.id} chhor diya.`)}
+              onSent={(total) => after(tx(`${rxName(detail.id)}: price sent (${rupees(total)}). Waiting for the customer's decision.`, `${rxName(detail.id)}: قیمت بھیج دی (${rupees(total)})۔ کسٹمر کے فیصلے کا انتظار۔`))}
+              onDeclined={() => after(tx(`${detail.id} skipped.`, `${detail.id} چھوڑ دیا۔`))}
             />
           )}
         </section>
@@ -202,8 +203,8 @@ function Empty() {
   return (
     <div className="grid h-full min-h-[50vh] place-items-center text-center text-black/55">
       <div>
-        <div className="text-xl font-bold text-plum">Koi nuskha chunein</div>
-        <p className="mt-1">Baayein list mein se naya nuskha kholein.</p>
+        <div className="text-xl font-bold text-plum">{tx('Choose a prescription', 'کوئی نسخہ چنیں')}</div>
+        <p className="mt-1">{tx('Open a new prescription from the list.', 'فہرست میں سے نیا نسخہ کھولیں۔')}</p>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { CurrentUser, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { t as tt } from '../../common/i18n';
 
 const Note = z.object({ body: z.string().trim().min(2).max(1000), escalate: z.boolean().default(false) });
 const Cancel = z.object({ reason: z.string().trim().min(3).max(300) });
@@ -67,7 +68,7 @@ export class OrderDeskController {
     if (!o) throw new NotFoundException();
     // Call center / back office: only before the rider has the parcel. Admins: whatever the order flow allows.
     if (!can(u, 'kyc.decide') && !SUPPORT_CANCELLABLE.includes(o.status)) {
-      throw new ConflictException('Order dukaan se nikal chuka hai. Admin ko escalate karein.');
+      throw new ConflictException(tt('The order has already left the shop. Escalate to admin.', 'آرڈر دکان سے نکل چکا ہے۔ ایڈمن کو بھیجیں۔'));
     }
     await this.db.tx(async (c) => {
       await this.orders.transition(id, 'cancelled', u.sub, `Staff: ${reason}`, c);

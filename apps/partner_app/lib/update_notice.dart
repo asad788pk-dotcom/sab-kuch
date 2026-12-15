@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'lang.dart';
+
 /// Build number baked in by .github/workflows/phone-test-apks.yml (--dart-define=BUILD_NO=RUN_NUMBER).
 /// 0 means a local or web build: no update check.
 const int appBuildNo = int.fromEnvironment('BUILD_NO');
@@ -79,20 +81,20 @@ class _UpdateNoticeState extends State<UpdateNotice> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Naya version aa gaya hai. Update dabayein.',
+                        tx('A new version is available. Tap Update.', 'نیا ورژن آ گیا ہے۔ اپڈیٹ دبائیں۔'),
                         style: TextStyle(color: Colors.white, fontSize: 14),
                       ),
                     ),
                     TextButton(
                       onPressed: () => setState(() => _hidden = true),
-                      child: const Text('Baad mein', style: TextStyle(color: Colors.white70)),
+                      child: Text(tx('Later', 'بعد میں'), style: TextStyle(color: Colors.white70)),
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF1B5E20)),
                       onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                      child: const Text('Update'),
+                      child: Text(tx('Update', 'اپڈیٹ')),
                     ),
                   ],
                 ),

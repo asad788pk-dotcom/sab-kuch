@@ -5,32 +5,34 @@ import { OpenSwitch } from './OpenSwitch';
 import { AppLinkButton, ViewSwitch } from './ViewMode';
 
 import { storeKind } from '@/lib/me';
+import { tx } from '@/lib/lang';
+import { LangSwitch } from '@/components/Lang';
 
 type Page = 'rx' | 'orders' | 'wallet' | 'catalog' | 'bookings' | 'website' | 'messages';
 type Nav = { label: string; page?: Page; href?: string; soon?: boolean };
 const NAV: Nav[] = [
-  { label: 'Nuskhay (Rx)', page: 'rx', href: '/' },
+  { label: tx('Prescriptions (Rx)', 'نسخے (Rx)'), page: 'rx', href: '/' },
   // Orders board needs the live API; the static demo keeps it as "jald".
-  { label: 'Orders', page: 'orders', href: '/orders/', soon: DEMO },
-  { label: 'Catalog', soon: true },
-  { label: 'Hisaab', page: 'wallet', href: '/wallet/', soon: DEMO },
-  { label: 'Settings', soon: true },
+  { label: tx('Orders', 'آرڈر'), page: 'orders', href: '/orders/', soon: DEMO },
+  { label: tx('Catalog', 'کیٹلاگ'), soon: true },
+  { label: tx('Accounts', 'حساب'), page: 'wallet', href: '/wallet/', soon: DEMO },
+  { label: tx('Settings', 'سیٹنگز'), soon: true },
 ];
 /** Shops (grocery, cosmetics, wholesale ...) and services (plumber, electrician ...) get their own menu. */
 const SHOP_NAV: Nav[] = [
-  { label: 'Orders', page: 'orders', href: '/orders/' },
-  { label: 'Catalog (saman)', page: 'catalog', href: '/catalog/' },
-  { label: 'Paigham / tasveer', page: 'messages', href: '/messages/' },
-  { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
-  { label: 'Website se jorein', page: 'website', href: '/website/' },
+  { label: tx('Orders', 'آرڈر'), page: 'orders', href: '/orders/' },
+  { label: tx('Catalog (items)', 'کیٹلاگ (سامان)'), page: 'catalog', href: '/catalog/' },
+  { label: tx('Messages / photos', 'پیغام / تصویر'), page: 'messages', href: '/messages/' },
+  { label: tx('Accounts', 'حساب'), page: 'wallet', href: '/wallet/' },
+  { label: tx('Connect your website', 'ویب سائٹ سے جوڑیں'), page: 'website', href: '/website/' },
 ];
 const SERVICE_NAV: Nav[] = [
-  { label: 'Kaam (bookings)', page: 'bookings', href: '/bookings/' },
-  { label: 'Paigham / tasveer', page: 'messages', href: '/messages/' },
-  { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
-  { label: 'Website se jorein', page: 'website', href: '/website/' },
+  { label: tx('Jobs (bookings)', 'کام (بکنگ)'), page: 'bookings', href: '/bookings/' },
+  { label: tx('Messages / photos', 'پیغام / تصویر'), page: 'messages', href: '/messages/' },
+  { label: tx('Accounts', 'حساب'), page: 'wallet', href: '/wallet/' },
+  { label: tx('Connect your website', 'ویب سائٹ سے جوڑیں'), page: 'website', href: '/website/' },
 ];
-const SUB: Record<string, string> = { rx: 'Pharmacy partner panel', shop: 'Dukaan partner panel', service: 'Service partner panel' };
+const SUB: Record<string, string> = { rx: tx('Pharmacy partner panel', 'فارمیسی پارٹنر پینل'), shop: tx('Shop partner panel', 'دکان پارٹنر پینل'), service: tx('Service partner panel', 'سروس پارٹنر پینل') };
 
 export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeName: string; children: React.ReactNode; onLogout?: () => void; page?: Page }) {
   const kind = storeKind();
@@ -42,11 +44,12 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
           <div className="min-w-0">
             <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
             <div className="text-sm text-white/70">{SUB[kind]}</div>
+            <LangSwitch className="mt-2 text-white" />
           </div>
           {/* Phone: store name and Logout stay on top (the desktop shows them under the menu). */}
           <div className="min-w-0 text-right text-sm text-white/75 md:hidden">
             <div className="truncate font-semibold text-white">{storeName}</div>
-            {!DEMO && onLogout && <button className="mt-1 min-h-9 underline" onClick={onLogout}>Logout</button>}
+            {!DEMO && onLogout && <button className="mt-1 min-h-9 underline" onClick={onLogout}>{tx('Log out', 'لاگ آؤٹ')}</button>}
           </div>
         </div>
         <OpenSwitch />
@@ -60,7 +63,7 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
               return (
                 <span key={n.label} className={cls}>
                   {n.label}
-                  {n.soon && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[12px]">jald</span>}
+                  {n.soon && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[12px]">{tx('soon', 'جلد')}</span>}
                 </span>
               );
             }
@@ -69,7 +72,7 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
         </nav>
         <div className="hidden px-5 text-sm text-white/70 md:block">
           <div className="font-semibold text-white">{storeName}</div>
-          {DEMO ? <div className="mt-1">Demo mode · sample data</div> : onLogout && <button className="mt-2 underline" onClick={onLogout}>Logout</button>}
+          {DEMO ? <div className="mt-1">{tx('Demo mode · sample data', 'ڈیمو موڈ · نمونہ ڈیٹا')}</div> : onLogout && <button className="mt-2 underline" onClick={onLogout}>{tx('Log out', 'لاگ آؤٹ')}</button>}
         </div>
       </aside>
       <div className="min-w-0">{children}</div>

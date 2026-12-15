@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import type { LngLat, StoreRow, ZoneRow } from '@/lib/admin';
+import { tx } from '@/lib/lang';
 
 /** Web-mercator pixels at zoom Z, so OSM tiles line up with the drawing. */
 const Z = 13;
@@ -49,9 +50,9 @@ export function ZoneMap({
   const tileImgs = useMemo(() => {
     if (!tiles) return [];
     const out: { x: number; y: number; url: string }[] = [];
-    for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + w) / 256); tx++)
+    for (let tileX = Math.floor(x0 / 256); tileX <= Math.floor((x0 + w) / 256); tileX++)
       for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + h) / 256); ty++)
-        out.push({ x: tx * 256 - x0, y: ty * 256 - y0, url: `https://tile.openstreetmap.org/${Z}/${tx}/${ty}.png` });
+        out.push({ x: tileX * 256 - x0, y: ty * 256 - y0, url: `https://tile.openstreetmap.org/${Z}/${tileX}/${ty}.png` });
     return out;
   }, [tiles, x0, y0, w, h]);
 
@@ -61,7 +62,7 @@ export function ZoneMap({
     <div className="relative overflow-hidden rounded-xl border border-line bg-[#eef1ea]">
       <svg
         ref={svg} viewBox={`0 0 ${w} ${h}`} className={`block h-auto w-full touch-none select-none ${drawing ? 'cursor-crosshair' : ''}`}
-        role="img" aria-label="Multan zones ka naqsha"
+        role="img" aria-label={tx('Map of Multan zones', 'ملتان زونز کا نقشہ')}
         onClick={(e) => { if (drawing && drag === null) onDraft([...draft, toLngLat(e)]); }}
         onPointerMove={(e) => { if (drawing && drag !== null) onDraft(draft.map((p, i) => (i === drag ? toLngLat(e) : p))); }}
         onPointerUp={() => setTimeout(() => setDrag(null), 0)}
@@ -122,7 +123,7 @@ export function ZoneMap({
       {tiles && <div className="absolute bottom-1 right-2 rounded bg-white/80 px-1.5 text-[11px] text-black/60">© OpenStreetMap contributors</div>}
       {drawing && (
         <div className="pointer-events-none absolute left-2 top-2 max-w-[80%] rounded-lg bg-white/90 px-2.5 py-1.5 text-sm shadow">
-          {draft.length < 3 ? `Naqshay par click kar ke kone lagayein (${draft.length}/3 kam az kam)` : 'Kone ko kheench kar sahi karein. Double-click se kona hatayein.'}
+          {draft.length < 3 ? tx(`Click the map to add corners (${draft.length}/3 minimum)`, `نقشے پر کلک کر کے کونے لگائیں (${draft.length}/3 کم از کم)`) : tx('Drag a corner to adjust it. Double-click to remove a corner.', 'کونے کو کھینچ کر درست کریں۔ ڈبل کلک سے کونا ہٹائیں۔')}
         </div>
       )}
     </div>

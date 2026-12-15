@@ -55,12 +55,12 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
     final home = _home();
     if (home != null && metresBetween(home.point, here) <= 300) {
       ref.read(deliveryAddressProvider.notifier).state = home;
-      setState(() => _gpsNote = 'Aap ghar par hain: delivery ghar ke pate par.');
+      setState(() => _gpsNote = tx('You are at home: delivery to your home address.', 'آپ گھر پر ہیں: ڈیلیوری گھر کے پتے پر۔'));
     } else {
       ref.read(deliveryAddressProvider.notifier).state = PickedAddress(point: here, text: gpsAddressText);
       setState(() => _gpsNote = home == null
-          ? 'Delivery aap ki mojooda jagah par. Ghar/gali ka pata likhne ke liye upar dabayein.'
-          : 'Aap ghar se door hain: delivery abhi ki jagah par hogi.');
+          ? tx('Delivery to your current location. Tap above to write the house/street address.', 'ڈیلیوری آپ کی موجودہ جگہ پر۔ گھر/گلی کا پتہ لکھنے کے لیے اوپر دبائیں۔')
+          : tx('You are away from home: delivery will be to where you are now.', 'آپ گھر سے دور ہیں: ڈیلیوری ابھی کی جگہ پر ہوگی۔'));
     }
   }
 
@@ -69,7 +69,17 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
     return a == null ? null : PickedAddress(point: LatLng(a.lat, a.lng), text: a.text);
   }
 
-  static const units = ['patta (strip)', 'dabba (box)', 'bottle', 'tube', 'adad (piece)', 'injection'];
+  /// Units: the first word is what the pharmacy receives; the label follows the chosen language.
+  static const units = ['strip', 'box', 'bottle', 'tube', 'piece', 'injection'];
+  static String unitLabel(String u) => switch (u) {
+        'strip' => tx('Strip', 'پتہ'),
+        'box' => tx('Box', 'ڈبہ'),
+        'bottle' => tx('Bottle', 'بوتل'),
+        'tube' => tx('Tube', 'ٹیوب'),
+        'piece' => tx('Piece', 'عدد'),
+        'injection' => tx('Injection', 'انجکشن'),
+        _ => u,
+      };
 
   Future<void> _pick(ImageSource src) async {
     final picker = ImagePicker();
@@ -89,13 +99,13 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
         if (r.name.text.trim().isNotEmpty) TypedMedicine(r.name.text.trim(), r.qty, r.unit.split(' ').first),
     ];
     if (_kind == RxKind.medicineList) {
-      if (items.isEmpty) return setState(() => _error = 'Kam az kam aik dawai ka naam likhein.');
-      if (items.any((i) => i.name.length < 2)) return setState(() => _error = 'Dawai ka naam poora likhein.');
+      if (items.isEmpty) return setState(() => _error = tx('Write at least one medicine name.', 'کم از کم ایک دوائی کا نام لکھیں۔'));
+      if (items.any((i) => i.name.length < 2)) return setState(() => _error = tx('Write the full medicine name.', 'دوائی کا نام پورا لکھیں۔'));
     } else if (_photos.isEmpty) {
-      return setState(() => _error = _kind == RxKind.prescription ? 'Kam az kam 1 photo lagayein.' : 'Dawai ke dabbe ya pattay ki photo lagayein.');
+      return setState(() => _error = _kind == RxKind.prescription ? tx('Add at least 1 photo.', 'کم از کم 1 تصویر لگائیں۔') : tx('Add a photo of the medicine box or strip.', 'دوائی کے ڈبے یا پتے کی تصویر لگائیں۔'));
     }
     final address = ref.read(deliveryAddressProvider);
-    if (address == null) return setState(() => _error = 'Naqshay par delivery ki jagah chunein.');
+    if (address == null) return setState(() => _error = tx('Choose the delivery location on the map.', 'نقشے پر ڈیلیوری کی جگہ چنیں۔'));
     setState(() {
       _busy = true;
       _error = null;
@@ -117,14 +127,14 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Dawai mangwayein')),
+      appBar: AppBar(title: Text(tx('Order medicine', 'دوائی منگوائیں'))),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
         SegmentedButton<RxKind>(
           showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: RxKind.prescription, icon: Icon(Icons.receipt_long_outlined), label: Text('Nuskha')),
-            ButtonSegment(value: RxKind.medicineList, icon: Icon(Icons.edit_note), label: Text('Naam likhein')),
-            ButtonSegment(value: RxKind.medicinePhoto, icon: Icon(Icons.medication_outlined), label: Text('Dabba/patta')),
+          segments: [
+            ButtonSegment(value: RxKind.prescription, icon: Icon(Icons.receipt_long_outlined), label: Text(tx('Prescription', 'نسخہ'))),
+            ButtonSegment(value: RxKind.medicineList, icon: Icon(Icons.edit_note), label: Text(tx('Type names', 'نام لکھیں'))),
+            ButtonSegment(value: RxKind.medicinePhoto, icon: Icon(Icons.medication_outlined), label: Text(tx('Box/strip', 'ڈبہ/پتہ'))),
           ],
           selected: {_kind},
           onSelectionChanged: _busy ? null : (s) => setState(() {
@@ -134,9 +144,9 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
         ),
         const SizedBox(height: 12),
         Text(switch (_kind) {
-          RxKind.prescription => 'Doctor ke nuskhay ki saaf photo lein. Sab dawaiyan aur doctor ka naam nazar aayein.',
-          RxKind.medicineList => 'Dawai ka naam aur kitni chahiye, likh dein. Pharmacist check kar ke qeemat bhejega.',
-          RxKind.medicinePhoto => 'Jo dawai pehle li thi, us ke dabbe ya pattay ki photo lein jahan naam likha ho. AI naam parh lega.',
+          RxKind.prescription => tx("Take a clear photo of the doctor's prescription. All medicines and the doctor's name should be visible.", 'ڈاکٹر کے نسخے کی صاف تصویر لیں۔ سب دوائیاں اور ڈاکٹر کا نام نظر آئیں۔'),
+          RxKind.medicineList => tx('Write the medicine name and how much you need. A pharmacist will check and send a price.', 'دوائی کا نام اور کتنی چاہیے، لکھ دیں۔ فارماسسٹ چیک کر کے قیمت بھیجے گا۔'),
+          RxKind.medicinePhoto => tx('Take a photo of the box or strip of the medicine you had before, where the name is written. The AI will read the name.', 'جو دوائی پہلے لی تھی، اس کے ڈبے یا پتے کی تصویر لیں جہاں نام لکھا ہو۔ AI نام پڑھ لے گا۔'),
         }, style: t.bodyMedium),
         const SizedBox(height: 12),
         if (_kind == RxKind.medicineList) ...[
@@ -146,7 +156,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             child: TextButton.icon(
               onPressed: _rows.length >= 30 ? null : () => setState(() => _rows.add(_MedRow())),
               icon: const Icon(Icons.add),
-              label: const Text('Aur dawai'),
+              label: Text(tx('More medicine', 'اور دوائی')),
             ),
           ),
         ] else ...[
@@ -159,10 +169,10 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: SkColors.line, width: 2),
             ),
-            child: const Column(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.receipt_long_outlined, size: 48, color: Colors.black38),
               SizedBox(height: 8),
-              Text('Abhi koi photo nahi', style: TextStyle(color: Colors.black54)),
+              Text(tx('No photo yet', 'ابھی کوئی تصویر نہیں'), style: TextStyle(color: Colors.black54)),
             ]),
           )
         else
@@ -177,7 +187,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
                   right: 2,
                   top: 2,
                   child: IconButton.filled(
-                    tooltip: 'Hatayein',
+                    tooltip: tx('Remove', 'ہٹائیں'),
                     style: IconButton.styleFrom(backgroundColor: Colors.black54),
                     iconSize: 18,
                     onPressed: () => setState(() => _photos.removeAt(i)),
@@ -192,7 +202,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             child: OutlinedButton.icon(
               onPressed: _photos.length >= maxPhotos || _busy ? null : () => _pick(ImageSource.camera),
               icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Camera'),
+              label: Text(tx('Camera', 'کیمرہ')),
             ),
           ),
           const SizedBox(width: 10),
@@ -200,13 +210,13 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             child: OutlinedButton.icon(
               onPressed: _photos.length >= maxPhotos || _busy ? null : () => _pick(ImageSource.gallery),
               icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('Gallery'),
+              label: Text(tx('Gallery', 'گیلری')),
             ),
           ),
         ]),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text('${_photos.length}/$maxPhotos photos', style: t.bodySmall),
+          child: Text('${_photos.length}/$maxPhotos ${tx('photos', 'تصویریں')}', style: t.bodySmall),
         ),
         if (_kind == RxKind.prescription) ...[
           const SizedBox(height: 14),
@@ -218,8 +228,8 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           margin: EdgeInsets.zero,
           child: ListTile(
             leading: const Icon(Icons.location_on, color: SkColors.brand),
-            title: Text(ref.watch(deliveryAddressProvider)?.text ?? 'Delivery ki jagah chunein'),
-            subtitle: Text(_locating ? 'Aap ki jagah dhoond rahe hain…' : 'Naqshay par badlein'),
+            title: Text(ref.watch(deliveryAddressProvider)?.text ?? tx('Choose delivery location', 'ڈیلیوری کی جگہ چنیں')),
+            subtitle: Text(_locating ? tx('Finding your location…', 'آپ کی جگہ ڈھونڈ رہے ہیں…') : tx('Change on map', 'نقشے پر بدلیں')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final picked = await context.push<PickedAddress>('/address', extra: ref.read(deliveryAddressProvider));
@@ -238,9 +248,9 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
                 TextButton(
                   onPressed: () => setState(() {
                     ref.read(deliveryAddressProvider.notifier).state = _home();
-                    _gpsNote = 'Delivery ghar ke pate par.';
+                    _gpsNote = tx('Delivery to your home address.', 'ڈیلیوری گھر کے پتے پر۔');
                   }),
-                  child: const Text('Ghar par bhejein'),
+                  child: Text(tx('Send to home', 'گھر پر بھیجیں')),
                 ),
             ]),
           ),
@@ -249,7 +259,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           controller: _note,
           maxLength: 300,
           decoration: InputDecoration(
-              labelText: _kind == RxKind.medicinePhoto ? 'Kitni chahiye? (jaise: 2 pattay)' : 'Pharmacist ke liye note (optional)'),
+              labelText: _kind == RxKind.medicinePhoto ? tx('How much? (e.g. 2 strips)', 'کتنی چاہیے؟ (جیسے: 2 پتے)') : tx('Note for the pharmacist (optional)', 'فارماسسٹ کے لیے نوٹ (اختیاری)')),
         ),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 8),
@@ -257,7 +267,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           onPressed: _busy ? null : _send,
           child: _busy
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-              : const Text('Bhejein'),
+              : Text(tx('Send', 'بھیجیں')),
         ),
       ]),
     );
@@ -276,10 +286,10 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           Row(children: [
             const Icon(Icons.calendar_month_outlined, color: SkColors.brand),
             const SizedBox(width: 8),
-            Expanded(child: Text('Dawai kitne din ki chahiye?', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+            Expanded(child: Text(tx('Medicine for how many days?', 'دوائی کتنے دن کی چاہیے؟'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
           ]),
           const SizedBox(height: 4),
-          Text('Pharmacy sirf itni hi dawai bhejegi, is se zyada nahi.', style: t.bodySmall?.copyWith(color: Colors.black54)),
+          Text(tx('The pharmacy will send only this much medicine, not more.', 'فارمیسی صرف اتنی ہی دوائی بھیجے گی، اس سے زیادہ نہیں۔'), style: t.bodySmall?.copyWith(color: Colors.black54)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in SupplyChoice.presets)
@@ -290,13 +300,13 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
               ),
             ChoiceChip(
               avatar: custom ? null : const Icon(Icons.edit_calendar_outlined, size: 18),
-              label: Text(custom ? 'Apni marzi: $_supplyDays din' : 'Apni marzi'),
+              label: Text(custom ? tx('Custom: $_supplyDays days', 'اپنی مرضی: $_supplyDays دن') : tx('Custom', 'اپنی مرضی')),
               selected: custom,
               onSelected: _busy ? null : (_) => _askDays(),
             ),
           ]),
           const SizedBox(height: 8),
-          Text('Chuna: ${SupplyChoice.describe(_supplyDays)}', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: SkColors.ok)),
+          Text(tx('Chosen: ${SupplyChoice.describe(_supplyDays)}', 'چنا: ${SupplyChoice.describe(_supplyDays)}'), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: SkColors.ok)),
         ]),
       ),
     );
@@ -312,18 +322,18 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
           if (n != null && n >= 1 && n <= 365) Navigator.of(ctx).pop(n);
         }
         return AlertDialog(
-          title: const Text('Kitne din ki dawai?'),
+          title: Text(tx('Medicine for how many days?', 'کتنے دن کی دوائی؟')),
           content: TextField(
             controller: c,
             autofocus: true,
             keyboardType: TextInputType.number,
             maxLength: 3,
-            decoration: const InputDecoration(labelText: 'Din (1 se 365)', hintText: 'jaise: 10'),
+            decoration: InputDecoration(labelText: tx('Days (1 to 365)', 'دن (1 سے 365)'), hintText: tx('e.g. 10', 'جیسے: 10')),
             onSubmitted: (_) => done(),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Wapas')),
-            FilledButton(onPressed: done, child: const Text('Theek hai')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(tx('Back', 'واپس'))),
+            FilledButton(onPressed: done, child: Text(tx('OK', 'ٹھیک ہے'))),
           ],
         );
       },
@@ -343,22 +353,22 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
               child: TextField(
                 controller: r.name,
                 textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(labelText: 'Dawai ${i + 1} ka naam', hintText: 'jaise: Panadol 500mg'),
+                decoration: InputDecoration(labelText: tx('Medicine ${i + 1} name', 'دوائی ${i + 1} کا نام'), hintText: tx('e.g. Panadol 500mg', 'جیسے: Panadol 500mg')),
               ),
             ),
             if (_rows.length > 1)
-              IconButton(tooltip: 'Hatayein', onPressed: () => setState(() => _rows.removeAt(i)), icon: const Icon(Icons.delete_outline)),
+              IconButton(tooltip: tx('Remove', 'ہٹائیں'), onPressed: () => setState(() => _rows.removeAt(i)), icon: const Icon(Icons.delete_outline)),
           ]),
           const SizedBox(height: 6),
           Row(children: [
             IconButton.outlined(
-              tooltip: 'Kam',
+              tooltip: tx('Less', 'کم'),
               onPressed: r.qty > 1 ? () => setState(() => r.qty--) : null,
               icon: const Icon(Icons.remove),
             ),
             SizedBox(width: 40, child: Text('${r.qty}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             IconButton.outlined(
-              tooltip: 'Zyada',
+              tooltip: tx('More', 'زیادہ'),
               onPressed: r.qty < 500 ? () => setState(() => r.qty++) : null,
               icon: const Icon(Icons.add),
             ),
@@ -367,7 +377,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
               child: DropdownButton<String>(
                 isExpanded: true,
                 value: r.unit,
-                items: [for (final u in units) DropdownMenuItem(value: u, child: Text(u))],
+                items: [for (final u in units) DropdownMenuItem(value: u, child: Text(unitLabel(u)))],
                 onChanged: (v) => setState(() => r.unit = v ?? r.unit),
               ),
             ),

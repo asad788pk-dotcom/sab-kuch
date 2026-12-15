@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'lang.dart';
 import 'link.dart';
 
 /// SAB KUCH partner app (shops, pharmacies, services) for Android.
@@ -23,8 +24,9 @@ import 'link.dart';
 /// What a phone browser would do by itself, the app does here: camera / gallery / file for uploads, location on
 /// the registration form, a sound for new work, links to other sites and printable bills in the phone's browser,
 /// and sheets (CSV) through Android's share menu.
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadAppLang(); // English unless Urdu was picked on this phone
   runApp(const PartnerApp());
 }
 
@@ -40,7 +42,7 @@ class PartnerApp extends StatelessWidget {
       title: 'SAB KUCH Partner',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: _plum, useMaterial3: true),
-      builder: (context, child) => UpdateNotice(asset: 'SAB-KUCH-partner.apk', child: child),
+      builder: (context, child) => LangDirection(child: UpdateNotice(asset: 'SAB-KUCH-partner.apk', child: child)),
       home: const _Start(),
     );
   }
@@ -104,7 +106,7 @@ class _LinkScreenState extends State<_LinkScreen> {
   Future<void> _go() async {
     final origin = normaliseLink(_c.text);
     if (origin == null) {
-      setState(() => _err = 'Link sahi nahi. Jaise: https://abc.trycloudflare.com');
+      setState(() => _err = tx('The link is not right. Example: https://abc.trycloudflare.com', 'لنک صحیح نہیں۔ جیسے: https://abc.trycloudflare.com'));
       return;
     }
     setState(() {
@@ -116,7 +118,7 @@ class _LinkScreenState extends State<_LinkScreen> {
     if (panel == null) {
       setState(() {
         _busy = false;
-        _err = 'Is link par SAB KUCH ka panel nahi mila. Internet check karein, ya start page se "Dukaan, pharmacy ya service" wala link dobara copy karein.';
+        _err = tx('No SAB KUCH panel found at this link. Check the internet, or copy the "Shop, pharmacy or service" link from the start page again.', 'اس لنک پر SAB KUCH کا پینل نہیں ملا۔ انٹرنیٹ چیک کریں، یا اسٹارٹ پیج سے "دکان، فارمیسی یا سروس" والا لنک دوبارہ کاپی کریں۔');
       });
       return;
     }
@@ -138,13 +140,15 @@ class _LinkScreenState extends State<_LinkScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Language switch at the top: English is the default.
+                    const Align(alignment: AlignmentDirectional.centerEnd, child: LangButton()),
                     const Text('SAB KUCH Partner', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    const Text('Dukaan, pharmacy aur service walon ki app'),
+                    Text(tx('The app for shops, pharmacies and services', 'دکان، فارمیسی اور سروس والوں کی ایپ')),
                     const SizedBox(height: 18),
-                    const Text('Panel ka link likhein (sirf pehli baar)', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(tx('Enter the panel link (first time only)', 'پینل کا لنک لکھیں (صرف پہلی بار)'), style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
-                    const Text('Yeh link start page par "Dukaan, pharmacy ya service walay" ke neeche hai. Server ka address bhi chalega.',
+                    Text(tx('This link is on the start page under "Shops, pharmacies or services". The server address also works.', 'یہ لنک اسٹارٹ پیج پر "دکان، فارمیسی یا سروس والے" کے نیچے ہے۔ سرور کا ایڈریس بھی چلے گا۔'),
                         style: TextStyle(color: Colors.black54)),
                     const SizedBox(height: 10),
                     TextField(
@@ -163,10 +167,10 @@ class _LinkScreenState extends State<_LinkScreen> {
                     FilledButton(
                       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: _plum),
                       onPressed: _busy ? null : _go,
-                      child: Text(_busy ? 'Check ho raha hai...' : 'Kholein'),
+                      child: Text(_busy ? tx('Checking...', 'چیک ہو رہا ہے...') : tx('Open', 'کھولیں')),
                     ),
                     const SizedBox(height: 10),
-                    const Text('Login wohi: dukaan ka mobile number aur password, jo computer par hai.',
+                    Text(tx("Same login as on the computer: the shop's mobile number and password.", 'لاگ اِن وہی: دکان کا موبائل نمبر اور پاس ورڈ، جو کمپیوٹر پر ہے۔'),
                         style: TextStyle(color: Colors.black54, fontSize: 13)),
                   ],
                 ),
@@ -204,6 +208,9 @@ class _PanelState extends State<_Panel> {
       ..setNavigationDelegate(NavigationDelegate(
         onProgress: (p) => setState(() => _progress = p),
         onPageStarted: (_) => setState(() => _error = null),
+        // The panel keeps its own language choice; make it the same as the app's (English or Urdu).
+        onPageFinished: (_) => _web.runJavaScript(
+            "try{if((localStorage.getItem('sk_lang')||'en')!=='${appLang.value == AppLang.ur ? 'ur' : 'en'}'){localStorage.setItem('sk_lang','${appLang.value == AppLang.ur ? 'ur' : 'en'}');location.reload();}}catch(e){}"),
         onNavigationRequest: (r) {
           final u = Uri.tryParse(r.url);
           if (u == null) return NavigationDecision.prevent;
@@ -216,7 +223,7 @@ class _PanelState extends State<_Panel> {
         },
         onWebResourceError: (e) {
           if (e.isForMainFrame ?? true) {
-            setState(() => _error = 'Panel nahi khula. Internet ya server check karein.');
+            setState(() => _error = tx('The panel did not open. Check the internet or the server.', 'پینل نہیں کھلا۔ انٹرنیٹ یا سرور چیک کریں۔'));
           }
         },
       ));
@@ -268,6 +275,9 @@ class _PanelState extends State<_Panel> {
       final f = File('${dir.path}/$name');
       await f.writeAsString(text);
       await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], title: name));
+    } else if (m['lang'] == 'ur' || m['lang'] == 'en') {
+      // The language switch in the panel: the app's own screens follow it.
+      await setAppLang(m['lang'] == 'ur' ? AppLang.ur : AppLang.en);
     } else if (m['changeLink'] == true) {
       widget.onChangeLink();
     }
@@ -283,10 +293,10 @@ class _PanelState extends State<_Panel> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera), title: const Text('Camera se tasveer'), onTap: () => Navigator.pop(c, 'camera')),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text('Gallery se tasveer'), onTap: () => Navigator.pop(c, 'gallery')),
+          ListTile(leading: const Icon(Icons.photo_camera), title: Text(tx('Photo from camera', 'کیمرے سے تصویر')), onTap: () => Navigator.pop(c, 'camera')),
+          ListTile(leading: const Icon(Icons.photo_library), title: Text(tx('Photo from gallery', 'گیلری سے تصویر')), onTap: () => Navigator.pop(c, 'gallery')),
           if (!onlyImages)
-            ListTile(leading: const Icon(Icons.description), title: const Text('File (Excel, CSV, PDF)'), onTap: () => Navigator.pop(c, 'file')),
+            ListTile(leading: const Icon(Icons.description), title: Text(tx('File (Excel, CSV, PDF)', 'فائل (Excel, CSV, PDF)')), onTap: () => Navigator.pop(c, 'file')),
         ]),
       ),
     );
@@ -350,10 +360,10 @@ class _PanelState extends State<_Panel> {
                         setState(() => _error = null);
                         _web.reload();
                       },
-                      child: const Text('Dobara koshish'),
+                      child: Text(tx('Try again', 'دوبارہ کوشش')),
                     ),
                     const SizedBox(height: 8),
-                    TextButton(onPressed: widget.onChangeLink, child: const Text('Link badlein')),
+                    TextButton(onPressed: widget.onChangeLink, child: Text(tx('Change link', 'لنک بدلیں'))),
                   ]),
                 ),
               ),

@@ -7,6 +7,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { t as tt } from '../../common/i18n';
 
 const UNIT_TYPES = ['piece', 'pack', 'strip', 'box', 'bottle', 'tube', 'dozen', 'kg', 'gram', 'liter', 'ml'] as const;
 
@@ -14,7 +15,7 @@ const Variant = z.object({
   label: z.string().max(60),                    // '500 g', '1 kg', 'Strip of 10'
   unitType: z.enum(UNIT_TYPES),
   unitValue: z.number().positive(),
-  price: z.number().positive('Qeemat 0 se zyada likhein'), // 0 would make the item free by mistake
+  price: z.number().positive(tt('Enter a price above 0', 'قیمت 0 سے زیادہ لکھیں')), // 0 would make the item free by mistake
   discountPrice: z.number().positive().nullable().optional(),
   stockQuantity: z.number().int().nonnegative().default(0),
   skuBarcode: z.string().optional(),
@@ -89,7 +90,7 @@ export class CatalogController {
   @Roles('vendor') @Patch('variants/:variantId')
   async updateVariant(@Param('variantId', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = z.object({
-      price: z.number().positive('Qeemat 0 se zyada likhein').optional(),
+      price: z.number().positive(tt('Enter a price above 0', 'قیمت 0 سے زیادہ لکھیں')).optional(),
       discountPrice: z.number().positive().nullable().optional(),
       stockDelta: z.number().int().optional(),
       isAvailable: z.boolean().optional(),
