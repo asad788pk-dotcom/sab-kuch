@@ -37,7 +37,7 @@ export const bookingsApi = {
 
 export const catalogApi = {
   list: (store: string, q?: string) => api<{ products: Product[]; categories: Category[] }>(`/my/businesses/${store}/products${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  add: (store: string, b: { name: string; categoryId?: number; description?: string; imageUrls?: string[]; variants: { label: string; unitType: string; unitValue: number; price: number; stockQuantity: number }[] }) =>
+  add: (store: string, b: { name: string; categoryId?: number; description?: string; imageUrls?: string[]; variants?: { label: string; unitType: string; unitValue: number; price: number; stockQuantity: number }[] }) =>
     post(`/stores/${store}/products`, b),
   product: (id: string, b: { name?: string; categoryId?: number | null; isAvailable?: boolean; imageUrls?: string[] }) => patch(`/my/products/${id}`, b),
   /** Uploads one product photo (camera, gallery or a picture saved from the internet); returns its address. */
@@ -47,7 +47,19 @@ export const catalogApi = {
     return api<{ url: string }>(`/my/businesses/${store}/product-photos`, { method: 'POST', body: f });
   },
   variant: (id: string, b: { price?: number; stockDelta?: number; isAvailable?: boolean }) => patch(`/variants/${id}`, b),
+  /** Reads a price list (Excel/CSV here on the server, PDF or list photos by AI) or one product photo (mode 'photo').
+   *  Nothing is saved: the shop checks the rows first. */
+  readList: (store: string, files: File[], mode: 'list' | 'photo' = 'list') => {
+    const f = new FormData();
+    f.append('mode', mode);
+    files.forEach((x) => f.append('files', x));
+    return api<{ rows: DraftRow[]; ai: boolean }>(`/my/businesses/${store}/products/read`, { method: 'POST', body: f });
+  },
+  /** Saves the checked rows. A name the shop already has is updated (rate, extra photo), not added twice. No rate = "qeemat poochein". */
+  bulk: (store: string, rows: { name: string; size?: string | null; price?: number | null; imageUrl?: string | null }[], categoryId?: number) =>
+    post<{ added: number; updated: number }>(`/my/businesses/${store}/products/bulk`, { rows, ...(categoryId ? { categoryId } : {}) }),
 };
+export interface DraftRow { name: string; size: string | null; price: number | null; exists?: boolean }
 
 export const connectionApi = {
   get: (store: string) => api<Connection>(`/my/businesses/${store}/connection`),

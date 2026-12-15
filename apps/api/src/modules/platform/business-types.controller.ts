@@ -180,8 +180,9 @@ export class BusinessTypesController {
        FROM products p JOIN stores s ON s.id = p.store_id AND s.is_verified
        JOIN verticals v ON v.id = s.vertical_id AND v.is_active AND v.kind = 'shop' ${live}
        WHERE p.is_available AND NOT p.is_rx_only AND ${match('p.search_text')}
+         AND (EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id AND x.is_available) OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))
        ORDER BY s.is_open DESC, ${near ? 'distance_m,' : ''} p.name LIMIT 30`, [p.cityId, ws, ...pt]);
-    return { types: types.rows, categories: categories.rows, businesses: businesses.rows, products: products.rows.filter((x) => x.price != null) };
+    return { types: types.rows, categories: categories.rows, businesses: businesses.rows, products: products.rows };
   }
 
   /** GET /businesses/nearby?type=home-services&categoryId=14&lat&lng : shops or providers, open ones first. */
@@ -223,11 +224,12 @@ export class BusinessTypesController {
        JOIN verticals v ON v.id = s.vertical_id AND v.is_active AND v.kind = 'shop'
        JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
        WHERE v.slug = $1 AND p.is_available AND NOT p.is_rx_only
+         AND (EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id AND x.is_available) OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))
          AND ($4::int IS NULL OR p.category_id = ANY (${CAT_DOWN('$4')}))
          AND ST_DWithin(s.location, pt.g, GREATEST(s.service_radius_m, cv.search_radius_m))
        ORDER BY s.is_open DESC, distance_m, p.name LIMIT $5`,
       [p.type, p.lng, p.lat, p.categoryId ?? null, p.limit]);
-    return r.rows.filter((x) => x.price != null);
+    return r.rows;
   }
 
   /** GET /businesses/:id : the shop / provider page (details, its sub-types, product categories). */

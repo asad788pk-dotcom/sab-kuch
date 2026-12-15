@@ -139,7 +139,7 @@ For a test server that stays on with a fixed address, use the Railway steps abov
 - Addresses: `SITE_DOMAIN` (start page, `/get.html` customer page, `/poster.html` printable QR posters, `/apk/`, iPhone web apps at `/customer/` and `/rider/`), `pharmacy.SITE_DOMAIN`, `admin.SITE_DOMAIN`. With an own domain, point three A records at the server.
 - Updates: a cron job runs `deploy/server/update.sh` every 5 minutes; when `main` has moved it rebuilds and restarts. APKs and web apps are rebuilt by the "Phone test APKs" workflow and committed, so they arrive the same way.
 - Fixed APK links: on `main` the same workflow also makes a GitHub release `apk-<run number>` (keeps the newest 5), so
-  `https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk` (and `SAB-KUCH-rider.apk`) always
+  `https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk` (and `SAB-KUCH-rider.apk`, `SAB-KUCH-partner.apk` for shops / pharmacies / services) always
   give the newest build while the repo is public. Android builds carry `BUILD_NO` and show an update card when a newer
   release exists (`packages/flutter_core/lib/widgets/update_notice.dart`). With the `APK_KEY_PASSWORD` secret (16+ chars)
   one fixed test key, made once on `main` and kept AES-encrypted in `local-test/signing/`, signs every build so updates

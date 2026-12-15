@@ -1,10 +1,10 @@
-# Android test apps (customer + rider) for real phones, built free on GitHub's runners.
+# Android test apps (customer, rider, and partner for shops / pharmacies / services) for real phones, built free on GitHub's runners.
 # Runs by itself when an app changes (or: Actions > "Phone test APKs" > Run workflow).
 # Free within GitHub's monthly minutes; with no spending limit set, GitHub never charges for it.
 # The APKs appear under the run's "Artifacts". On the login screen each app asks once for the
 # server address: the owner's computer on home Wi-Fi (PHONE-TEST.bat shows it) or an online server.
 # Fixed link: every build on main is also put in a GitHub release, so the newest APKs are always at
-#   https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk  (and SAB-KUCH-rider.apk)
+#   https://github.com/<owner>/<repo>/releases/latest/download/SAB-KUCH-customer.apk  (and SAB-KUCH-rider.apk, SAB-KUCH-partner.apk)
 # and the apps show "Naya version aa gaya hai" when a newer one is there (works while the repo is public).
 # Signing: with the APK_KEY_PASSWORD secret set, one fixed test key (made once, kept encrypted in
 # local-test/signing) signs every build, so updates install over the old app. Without it, a new debug key
@@ -13,7 +13,7 @@ name: Phone test APKs
 on:
   workflow_dispatch:
   push:
-    paths: ['apps/rider_app/**', 'apps/customer_app/**', 'packages/flutter_core/**', '.github/workflows/phone-test-apks.yml']
+    paths: ['apps/rider_app/**', 'apps/customer_app/**', 'apps/partner_app/**', 'packages/flutter_core/**', '.github/workflows/phone-test-apks.yml']
 permissions:
   contents: read
 # One run per branch at a time, so the test key is never made twice.
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [customer_app, rider_app]
+        app: [customer_app, rider_app, partner_app]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -125,7 +125,7 @@ jobs:
           name: web-builds
           path: local-test/web
           retention-days: 30
-  # Put both APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
+  # Put the APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
   # computer and WIFI-START.bat serves them to phones on the home Wi-Fi (http://<computer>:8090).
   # On main, also put both APKs in a GitHub release: the fixed "latest" link always gives the newest.
   publish:
@@ -146,12 +146,13 @@ jobs:
           tag="apk-${GITHUB_RUN_NUMBER}"
           cp dl/customer_app-phone-test/SAB-KUCH-customer_app-phone-test.apk SAB-KUCH-customer.apk
           cp dl/rider_app-phone-test/SAB-KUCH-rider_app-phone-test.apk SAB-KUCH-rider.apk
+          cp dl/partner_app-phone-test/SAB-KUCH-partner_app-phone-test.apk SAB-KUCH-partner.apk
           if [ "${{ needs.key.outputs.ready }}" = "true" ]; then
             note="Signed with the fixed test key: installs over the previous version."
           else
             note="Signed with a one-time debug key: remove the old app before installing."
           fi
-          gh release create "$tag" SAB-KUCH-customer.apk SAB-KUCH-rider.apk --repo "$GITHUB_REPOSITORY" \
+          gh release create "$tag" SAB-KUCH-customer.apk SAB-KUCH-rider.apk SAB-KUCH-partner.apk --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "SAB KUCH test apps (build ${GITHUB_RUN_NUMBER})" --latest \
             --notes "Test apps built from ${GITHUB_SHA::7}. ${note}"
           # Keep only the newest 5 test-app releases.

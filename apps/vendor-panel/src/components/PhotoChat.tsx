@@ -4,6 +4,7 @@ import { api, fileUrl } from '@/lib/api';
 import { getSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { ding } from '@/lib/timer';
+import { inPartnerApp, openOutside } from '@/lib/app-bridge';
 
 /** topic: booking (a service job), order (an order), shop (a customer's question before ordering). */
 export type Topic = 'booking' | 'order' | 'shop';
@@ -27,6 +28,12 @@ export const photoChat = {
 
 /** Opens the printable bill (order or service job) in a new tab; the browser's print screen also saves a PDF. */
 export async function openBill(kind: 'order' | 'booking', id: string) {
+  if (inPartnerApp()) {
+    // Android partner app: the bill opens in the phone's browser, which prints it or saves it as PDF.
+    try { const r = await api<{ url: string }>(`/bills/${kind}/${id}/link`); openOutside(fileUrl(r.url)); }
+    catch (e) { alert((e as Error).message); }
+    return;
+  }
   // Open the tab first (inside the click), so the browser doesn't block it as a pop-up.
   const w = window.open('', '_blank');
   try {
