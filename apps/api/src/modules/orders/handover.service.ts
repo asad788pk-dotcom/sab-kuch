@@ -187,7 +187,7 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
         const comm = applyCommission(terms, base);
         await this.db.query(
           `UPDATE orders SET subtotal = $2, total_amount = $3, commission_rate = $4, commission_amount = $5, commission_base = $6,
-             commission_source = $7, updated_at = NOW()
+             commission_source = $7, customer_changed = FALSE, updated_at = NOW()
            WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total, comm.rate, comm.amount, base, terms.source], c);
         await this.orders.transition(orderId, 'accepted', cr.requested_by, 'Customer ne naya bill maan liya', c);
       } else {

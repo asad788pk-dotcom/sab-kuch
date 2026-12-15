@@ -115,7 +115,7 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
   }
 
   /// "Cart mein rakhein": keep this bill in "Meri cart" to order it together with other shops' saman (one payment).
-  /// The pharmacist's checked bill and the customer's own (lower) quantities stay exactly as here.
+  /// The pharmacist's checked bill and the customer's own quantities stay exactly as here.
   Future<void> _keepInCart() async {
     setState(() {
       _busy = true;
@@ -163,13 +163,15 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
             child: Text(
                 q.supplyDays == null
                     ? 'Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.'
-                    : 'Pharmacist ne aap ka nuskha check kar ke ${SupplyChoice.describe(q.supplyDays)} ka hisaab lagaya hai. Is se zyada dawai is bill mein nahi aa sakti.',
+                    : 'Pharmacist ne aap ka nuskha check kar ke ${SupplyChoice.describe(q.supplyDays)} ka hisaab lagaya hai.',
                 style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w600)),
           ),
         ),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
-          child: Text('Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega.', style: TextStyle(color: Colors.black54)),
+          child: Text('Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega. '
+              'Tadaad badli to pharmacy ko "order update" ka paigham jayega aur pharmacist nayi tadaad check kar ke pack karega.',
+              style: TextStyle(color: Colors.black54)),
         ),
         for (var k = 0; k < q.items.length; k++) _BillLine(
           item: q.items[k],
@@ -192,7 +194,12 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
               _row('Delivery (${(q.distanceM / 1000).toStringAsFixed(1)} km)', rupees(q.deliveryFee)),
               const Divider(),
               _row('Kul', rupees(total), bold: true),
-              if (_changed) const Align(alignment: Alignment.centerLeft, child: Text('Aap ne tadaad badli hai: order isi bill par lagega.', style: TextStyle(color: SkColors.ok))),
+              if (_changed)
+                const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Aap ne tadaad badli hai: naya bill "order update" ke nishan ke saath pharmacy ko jayega. '
+                        'Pharmacist nayi tadaad check kar ke qubool karega (koi dawai itni na ho to naya bill aap ki manzoori ke liye aayega).',
+                        style: TextStyle(color: SkColors.ok))),
             ]),
           ),
         ),
