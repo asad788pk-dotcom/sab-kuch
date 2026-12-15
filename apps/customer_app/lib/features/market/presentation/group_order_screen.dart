@@ -3,6 +3,7 @@ import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../photos/photo_chat.dart';
 import '../data/basket.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
@@ -71,6 +72,8 @@ class GroupOrderScreen extends ConsumerWidget {
                   _row('Delivery', rs(o.deliveryFee)),
                   if (o.deliverySaving > 0) _row('Delivery mein bachat', rs(o.deliverySaving)),
                   _row('Rider ko cash dena hai', rs(o.amountDue), bold: true),
+                  const SizedBox(height: 8),
+                  PrintBillButton(kind: 'group', id: id, label: 'Poora bill print / PDF'),
                 ]),
               ),
             ),
@@ -116,7 +119,10 @@ class GroupOrderScreen extends ConsumerWidget {
             Text('Rider ko yeh code batayein: ${b.deliveryCode}', style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w700)),
           Align(
             alignment: Alignment.centerRight,
-            child: TextButton(onPressed: () => context.push('/order/${b.orderId}'), child: const Text('Tafseel dekhein')),
+            child: Wrap(spacing: 4, children: [
+              PhotoChatButton(topic: 'order', id: b.orderId, label: 'Tasveer / baat'),
+              TextButton(onPressed: () => context.push('/order/${b.orderId}'), child: const Text('Tafseel dekhein')),
+            ]),
           ),
         ]),
       ),

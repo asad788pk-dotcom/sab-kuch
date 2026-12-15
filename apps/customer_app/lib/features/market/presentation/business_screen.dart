@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/responsive.dart';
+import '../../photos/photo_chat.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
@@ -149,6 +150,10 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
         if ((b.visitFee ?? 0) > 0) Text('Visit fee ${rs(b.visitFee!)}. Kaam ki qeemat mauqay par tay hogi, aap ki manzoori se.'),
         const SizedBox(height: 8),
         const Text('Payment kaam mukammal hone par cash mein.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 16),
+        const Text('Pehle poochna hai? Masle ki tasveer bhej kar poochein.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 6),
+        Align(alignment: AlignmentDirectional.centerStart, child: PhotoChatButton(topic: 'shop', id: b.id, label: 'Tasveer bhej kar poochein')),
       ]),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -212,6 +217,11 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
             ]),
           ],
           const SizedBox(height: 10),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+            const Text('Jo cheez chahiye woh nahi dikh rahi?', style: TextStyle(color: Colors.black54)),
+            PhotoChatButton(topic: 'shop', id: b.id, label: 'Tasveer bhej kar poochein'),
+          ]),
+          const SizedBox(height: 10),
           if (shown.isEmpty)
             EmptyNote(_products.isEmpty ? 'Is dukaan ne abhi saman nahi dala.' : 'Yeh cheez is dukaan mein nahi mili.')
           else if (cols == 1)
@@ -250,6 +260,18 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (p.imageUrl != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6, bottom: 8),
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PhotoFullScreen(url: p.imageUrl!))),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(p.imageUrl!,
+                        height: 150, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  ),
+                ),
+              ),
             Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800)),
             for (final v in p.variants)
               Row(children: [

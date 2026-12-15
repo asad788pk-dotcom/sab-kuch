@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../photos/photo_chat.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import 'widgets.dart';
@@ -164,6 +165,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           if (b.description != null) _row('Masla', b.description!),
           if (b.address != null) _row('Pata', b.address!),
           const SizedBox(height: 16),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            PhotoChatButton(topic: 'booking', id: b.id, label: 'Tasveer / baat', filled: b.status.isOpen),
+            PrintBillButton(kind: 'booking', id: b.id),
+          ]),
+          const SizedBox(height: 12),
           if (b.status.canCancel)
             OutlinedButton(
               onPressed: _busy ? null : _cancel,

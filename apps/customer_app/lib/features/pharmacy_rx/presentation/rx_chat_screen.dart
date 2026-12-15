@@ -12,6 +12,8 @@ import 'package:record/record.dart';
 
 import '../../../app/config.dart';
 import '../../../app/providers.dart';
+import '../../photos/photo_chat.dart';
+import '../data/rx_repository.dart' show RxPhoto;
 import '../domain/models.dart';
 
 /// Chat with one pharmacy about this prescription: type, or tap the mic to record a voice message
@@ -81,8 +83,15 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
           _scroll.jumpTo(_scroll.position.maxScrollExtent);
       });
 
+  Future<void> _photo() async {
+    final picked = await pickPhotos(context, max: 4);
+    for (final p in picked) {
+      await _send(photo: RxPhoto(p.name, p.bytes, p.mimeType));
+    }
+  }
+
   Future<void> _send(
-      {String? text, List<int>? audio, String? mime, int? sec}) async {
+      {String? text, List<int>? audio, String? mime, int? sec, RxPhoto? photo}) async {
     setState(() => _busy = true);
     try {
       final m = await ref.read(rxRepositoryProvider).say(
@@ -90,7 +99,8 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
           text: text,
           audio: audio == null ? null : Uint8List.fromList(audio),
           audioMime: mime,
-          audioSec: sec);
+          audioSec: sec,
+          photo: photo);
       if (!mounted) return;
       setState(() {
         if (!_msgs.any((x) => x.id == m.id)) _msgs = [..._msgs, m];
@@ -188,7 +198,7 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                        'Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein ya mic dabayein.',
+                        'Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein, mic dabayein, ya dawai ke dabbay ki tasveer bhejein.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.black54)),
                   ),
@@ -214,6 +224,12 @@ class _RxChatScreenState extends ConsumerState<RxChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Row(children: [
+              if (!recording)
+                IconButton(
+                  tooltip: 'Tasveer bhejein',
+                  onPressed: _busy ? null : _photo,
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                ),
               Expanded(
                 child: recording
                     ? Text(
@@ -281,6 +297,20 @@ class _Bubble extends StatelessWidget {
             color: mine ? SkColors.plum : Colors.white,
             borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (m.imageUrl != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => PhotoFullScreen(url: fileUrl(m.imageUrl!)))),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(fileUrl(m.imageUrl!),
+                      width: 240, height: 180, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Text('Tasveer nahi khuli')),
+                ),
+              ),
+            ),
           if (m.body != null)
             Text(m.body!, style: TextStyle(color: fg, fontSize: 15)),
           if (m.audioUrl != null)

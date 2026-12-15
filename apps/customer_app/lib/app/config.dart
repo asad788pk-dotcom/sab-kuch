@@ -47,3 +47,11 @@ void useWebHostServer() {
   // Online server (https://<site>/customer/): the API sits behind the same address.
   apiBase = Uri.base.scheme == 'https' ? Uri.base.origin : 'http://$page:4000';
 }
+
+/// Server file paths ("/v1/files/...", "/v1/pub/products/...") become full addresses on [apiBase].
+/// Full http(s) addresses (an internet picture) stay as they are.
+String fileUrl(String path) {
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  final base = apiBase.replaceAll(RegExp(r'/+$'), '');
+  return path.startsWith('/') ? '$base$path' : '$base/$path';
+}

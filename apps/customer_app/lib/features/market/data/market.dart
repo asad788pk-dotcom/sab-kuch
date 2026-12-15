@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_core/flutter_core.dart';
+import '../../../app/config.dart';
 
 /// Every kind of business the admin has added (Grocery, Plumber, Wholesale ...), their businesses, products and
 /// service bookings. Pharmacy keeps its own screens; this is everything else.
@@ -180,7 +181,7 @@ class Product {
       id: '${j['id']}', name: '${j['name']}', categoryId: _nn(j['category_id'] ?? j['categoryId'])?.toInt(),
       variants: [for (final v in (j['variants'] as List? ?? const [])) Variant.fromJson(v as Map)],
       storeId: _s(j['store_id']), storeName: _s(j['store_name']), price: _nn(j['price']), listPrice: _nn(j['list_price']),
-      distanceM: _nn(j['distance_m']), imageUrl: imgs is List && imgs.isNotEmpty ? '${imgs.first}' : null, isOpen: j['is_open'] != false,
+      distanceM: _nn(j['distance_m']), imageUrl: imgs is List && imgs.isNotEmpty ? fileUrl('${imgs.first}') : null, isOpen: j['is_open'] != false,
     );
   }
 }

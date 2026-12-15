@@ -11,6 +11,7 @@ import '../../../app/providers.dart';
 import '../../alerts/answer_bell.dart';
 import '../../addresses/domain/picked_address.dart';
 import '../../pharmacy_rx/domain/models.dart' show rupees;
+import '../../photos/photo_chat.dart';
 import '../data/orders_repository.dart';
 import '../domain/order.dart';
 
@@ -406,6 +407,12 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                           ]),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    PhotoChatButton(
+                        topic: 'order', id: o.id, label: 'Dukaan ko tasveer / baat'),
+                    PrintBillButton(kind: 'order', id: o.id),
+                  ]),
                   if ((o.status == OrderStatus.placed &&
                           o.pendingChange == null) ||
                       o.status == OrderStatus.pendingPayment) ...[
