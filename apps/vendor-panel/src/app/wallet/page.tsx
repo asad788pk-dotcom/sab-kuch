@@ -8,8 +8,9 @@ import { rupees } from '@/lib/rx';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { HelpBox, PeriodLedger } from '@/components/Ledger';
 import { StoreBankCard } from '@/components/RegFields';
+import { tx } from '@/lib/lang';
 
-const WHERE: Record<string, string> = { rider: 'Rider ke paas', company: 'Company ke paas', shop: 'Aap ke paas (apna rider)' };
+const WHERE: Record<string, string> = { rider: tx('With the rider', 'رائیڈر کے پاس'), company: tx('With the company', 'کمپنی کے پاس'), shop: tx('With you (own rider)', 'آپ کے پاس (اپنا رائیڈر)') };
 
 /** Hisaab: per delivered order, the pharmacy's own share (bill minus commission), where the cash is, what is still to be paid. */
 export default function WalletPage() {
@@ -31,46 +32,46 @@ export default function WalletPage() {
     return () => clearInterval(t);
   }, [session]);
 
-  if (DEMO) return <main className="p-6"><h1 className="text-xl font-semibold">Hisaab (demo mein nahi)</h1></main>;
+  if (DEMO) return <main className="p-6"><h1 className="text-xl font-semibold">{tx('Accounts (not in demo)', 'حساب (ڈیمو میں نہیں)')}</h1></main>;
   if (!session) return null;
   const s = a?.summary;
   return (
     <Shell page="wallet" storeName={session.phone} onLogout={() => { setSession(null); window.location.href = '/login/'; }}>
       <div className="p-4 md:p-6">
-        <h1 className="text-2xl font-extrabold tracking-tight">Hisaab</h1>
-        <p className="text-sm text-black/55">Sirf deliver ho chuke orders. Delivery charges SAB KUCH rider ke hain, aap ke hisaab mein nahi aate.</p>
+        <h1 className="text-2xl font-extrabold tracking-tight">{tx('Accounts', 'حساب')}</h1>
+        <p className="text-sm text-black/55">{tx('Delivered orders only. Delivery charges belong to the SAB KUCH rider and are not part of your account.', 'صرف ڈیلیور ہو چکے آرڈر۔ ڈیلیوری چارجز SAB KUCH رائیڈر کے ہیں، آپ کے حساب میں نہیں آتے۔')}</p>
         {error && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         {s && (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Fig label="Aap ko milna hai (pending)" value={rupees(Math.max(0, s.pendingPayout))} strong
-              note={s.pendingPayout < 0 ? `Aap ne company ko ${rupees(-s.pendingPayout)} commission dena hai (apne rider wale orders)` : 'Har hafte aap ke account mein bheja jata hai'} />
-            <Fig label="Is mein se rider ke paas" value={rupees(s.withRiders)} note="Rider ne abhi company mein jama nahi karwaya" />
-            <Fig label="Is mein se company ke paas" value={rupees(s.withCompany)} note="Rider jama karwa chuka" />
-            <Fig label="Mil chuka" value={rupees(s.paidOut)} note="Pichli payments" />
-            <Fig label={`Dawaiyon ke bill (${s.orders} orders)`} value={rupees(s.bills)} />
-            <Fig label="Commission" value={rupees(s.commission)} />
-            <Fig label="Aap ka hissa" value={rupees(s.yourShare)} note="Bill − commission" />
-            <Fig label="Delivery (rider/company ki)" value={rupees(s.deliveryNotYours)} note="Aap ki raqam nahi" />
+            <Fig label={tx('Due to you (pending)', 'آپ کو ملنا ہے (باقی)')} value={rupees(Math.max(0, s.pendingPayout))} strong
+              note={s.pendingPayout < 0 ? tx(`You owe the company ${rupees(-s.pendingPayout)} commission (orders delivered by your own rider)`, `آپ نے کمپنی کو ${rupees(-s.pendingPayout)} کمیشن دینا ہے (اپنے رائیڈر والے آرڈر)`) : tx('Sent to your account every week', 'ہر ہفتے آپ کے اکاؤنٹ میں بھیجا جاتا ہے')} />
+            <Fig label={tx('Of this, with the rider', 'اس میں سے رائیڈر کے پاس')} value={rupees(s.withRiders)} note={tx('The rider has not deposited it with the company yet', 'رائیڈر نے ابھی کمپنی میں جمع نہیں کروایا')} />
+            <Fig label={tx('Of this, with the company', 'اس میں سے کمپنی کے پاس')} value={rupees(s.withCompany)} note={tx('The rider has deposited it', 'رائیڈر جمع کروا چکا')} />
+            <Fig label={tx('Paid out', 'مل چکا')} value={rupees(s.paidOut)} note={tx('Past payments', 'پچھلی ادائیگیاں')} />
+            <Fig label={tx(`Medicine bills (${s.orders} orders)`, `دوائیوں کے بل (${s.orders} آرڈر)`)} value={rupees(s.bills)} />
+            <Fig label={tx('Commission', 'کمیشن')} value={rupees(s.commission)} />
+            <Fig label={tx('Your share', 'آپ کا حصہ')} value={rupees(s.yourShare)} note={tx('Bill − commission', 'بل − کمیشن')} />
+            <Fig label={tx('Delivery (rider\'s/company\'s)', 'ڈیلیوری (رائیڈر/کمپنی کی)')} value={rupees(s.deliveryNotYours)} note={tx('Not your money', 'آپ کی رقم نہیں')} />
           </div>
         )}
         <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-white">
           <table className="rtable w-full text-sm">
             <thead className="bg-black/[.03] text-left text-black/60">
               <tr>
-                <th className="px-3 py-2">Order</th><th className="px-3 py-2 text-right">Dawai ka bill</th><th className="px-3 py-2 text-right">Commission</th>
-                <th className="px-3 py-2 text-right">Aap ka hissa</th><th className="px-3 py-2 text-right">Delivery</th>
-                <th className="px-3 py-2 text-right">Customer ne diye</th><th className="px-3 py-2">Cash kis ke paas</th>
+                <th className="px-3 py-2">{tx('Order', 'آرڈر')}</th><th className="px-3 py-2 text-right">{tx('Medicine bill', 'دوائی کا بل')}</th><th className="px-3 py-2 text-right">{tx('Commission', 'کمیشن')}</th>
+                <th className="px-3 py-2 text-right">{tx('Your share', 'آپ کا حصہ')}</th><th className="px-3 py-2 text-right">{tx('Delivery', 'ڈیلیوری')}</th>
+                <th className="px-3 py-2 text-right">{tx('Customer paid', 'کسٹمر نے دیے')}</th><th className="px-3 py-2">{tx('Who holds the cash', 'کیش کس کے پاس')}</th>
               </tr>
             </thead>
             <tbody>
-              {a?.orders.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-black/50">Abhi koi deliver hua order nahi.</td></tr>}
+              {a?.orders.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-black/50">{tx('No delivered orders yet.', 'ابھی کوئی ڈیلیور ہوا آرڈر نہیں۔')}</td></tr>}
               {a?.orders.map((o) => (
                 <tr key={o.id} className="border-t border-line">
                   <td className="px-3 py-2 font-semibold">{o.order_number}<div className="text-xs font-normal text-black/50">{new Date(o.delivered_at).toLocaleString('en-PK')}</div></td>
                   <td className="px-3 py-2 text-right tabular-nums">{rupees(o.bill)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">−{rupees(o.commission)}</td>
                   <td className="px-3 py-2 text-right font-bold tabular-nums">{rupees(o.your_share)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-black/50">{rupees(o.delivery_fee)}{o.delivery_mode === 'platform_rider' ? ' (rider)' : ' (aap ki)'}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-black/50">{rupees(o.delivery_fee)}{o.delivery_mode === 'platform_rider' ? tx('(rider)', '(رائیڈر)') : tx('(yours)', '(آپ کی)')}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-black/50">{rupees(o.customer_paid)}</td>
                   <td className="px-3 py-2">{WHERE[o.cash_with]}</td>
                 </tr>

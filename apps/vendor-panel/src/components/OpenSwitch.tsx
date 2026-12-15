@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, DEMO } from '@/lib/api';
 import { getMe, type MyStore } from '@/lib/me';
 import { getSession } from '@/lib/session';
+import { tx } from '@/lib/lang';
 
 /**
  * "Dukaan khuli hai / band hai": only open, approved pharmacies get new prescriptions.
@@ -30,9 +31,9 @@ export function OpenSwitch() {
       <div className="text-sm font-semibold text-white">{store.store_name}</div>
       <button onClick={flip} disabled={busy} role="switch" aria-checked={store.is_open}
         className={`mt-2 h-10 w-full rounded-lg text-sm font-bold ${store.is_open ? 'bg-ok text-white' : 'bg-white text-plum'}`}>
-        {store.is_open ? '● Dukaan khuli hai' : 'Dukaan kholein'}
+        {store.is_open ? tx('● Shop is open', '● دکان کھلی ہے') : tx('Open shop', 'دکان کھولیں')}
       </button>
-      {!store.is_open && <p className="mt-1 text-[12px] text-white/70">Band dukaan ko naye nuskhay nahi milte.</p>}
+      {!store.is_open && <p className="mt-1 text-[12px] text-white/70">{tx('A closed shop gets no new prescriptions.', 'بند دکان کو نئے نسخے نہیں ملتے۔')}</p>}
     </div>
   );
 }

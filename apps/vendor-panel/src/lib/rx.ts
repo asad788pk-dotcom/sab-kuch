@@ -1,6 +1,7 @@
 import type { ExtractedMedicine, PrescriptionExtraction, VerifiedLine } from '@sab/shared';
 import { api, DEMO } from './api';
 import * as demo from './demo-data';
+import { tx } from '@/lib/lang';
 
 /** Row of GET /pharmacy/:storeId/rx-requests */
 export type RxKind = 'prescription' | 'medicine_list' | 'medicine_photo';
@@ -104,17 +105,17 @@ export const rxApi = {
 
 /** Short, readable name for a request (UUIDs are too long to say on the phone). */
 export const rxName = (id: string, kind?: RxKind) =>
-  (id.length > 20 ? (kind === 'medicine_list' ? 'List #' : kind === 'medicine_photo' ? 'Dabba #' : 'Nuskha #') + id.slice(0, 6).toUpperCase() : id);
+  (id.length > 20 ? (kind === 'medicine_list' ? tx('List #', 'فہرست #') : kind === 'medicine_photo' ? tx('Pack #', 'ڈبہ #') : tx('Rx #', 'نسخہ #')) + id.slice(0, 6).toUpperCase() : id);
 
 /** What the customer sent, in plain words. */
 export const kindLabel = (k?: RxKind) =>
-  k === 'medicine_list' ? 'Customer ne dawaiyan khud likhi' : k === 'medicine_photo' ? 'Dawai ke dabbe/pattay ki photo' : 'Doctor ka nuskha';
+  k === 'medicine_list' ? tx('Medicines typed by the customer', 'کسٹمر نے دوائیاں خود لکھیں') : k === 'medicine_photo' ? tx('Photo of a medicine pack/strip', 'دوائی کے ڈبے/پتے کی تصویر') : tx('Doctor\'s prescription', 'ڈاکٹر کا نسخہ');
 
 /** "3 din ki dawai" / "1 mahine ki dawai" / "Nuskhay ke mutabiq poori dawai" (same words as the API). */
 export const supplyLabel = (days?: number | null) =>
-  !days ? 'Nuskhay ke mutabiq poori dawai'
-    : days % 30 === 0 ? (days === 30 ? '1 mahine ki dawai' : `${days / 30} mahine ki dawai`)
-    : `${days} din ki dawai`;
+  !days ? tx('Full course as prescribed', 'نسخے کے مطابق پوری دوائی')
+    : days % 30 === 0 ? (days === 30 ? tx('1 month of medicine', '1 مہینے کی دوائی') : tx(`${days / 30} months of medicine`, `${days / 30} مہینے کی دوائی`))
+    : tx(`${days} days of medicine`, `${days} دن کی دوائی`);
 
 /** Most units for the chosen days (same formula as the API): ceil(days x per day / per unit), at least 1. */
 export const maxUnits = (days: number, perDay: number, perUnit: number) =>

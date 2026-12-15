@@ -1,4 +1,5 @@
 import { api } from './api';
+import { tx } from '@/lib/lang';
 
 /** Row of GET /orders/store/:storeId */
 export interface StoreOrder {
@@ -46,16 +47,16 @@ export interface OrderDetail extends StoreOrder {
 export const ACTIVE = ['placed', 'accepted', 'ready_for_pickup', 'rider_assigned', 'picked_up'];
 
 export const STATUS_UR: Record<string, string> = {
-  pending_payment: 'Payment ka intezar',
-  placed: 'Naya order',
-  accepted: 'Tayyar ho raha hai',
-  ready_for_pickup: 'Pack hai, rider ka intezar',
-  rider_assigned: 'Rider aa raha hai',
-  picked_up: 'Rider le gaya',
-  delivered: 'Deliver ho gaya',
-  cancelled: 'Cancel',
-  rejected: 'Mana kar diya',
-  returned: 'Wapis',
+  pending_payment: tx('Waiting for payment', 'ادائیگی کا انتظار'),
+  placed: tx('New order', 'نیا آرڈر'),
+  accepted: tx('Being prepared', 'تیار ہو رہا ہے'),
+  ready_for_pickup: tx('Packed, waiting for rider', 'پیک ہے، رائیڈر کا انتظار'),
+  rider_assigned: tx('Rider on the way', 'رائیڈر آ رہا ہے'),
+  picked_up: tx('Picked up by rider', 'رائیڈر لے گیا'),
+  delivered: tx('Delivered', 'ڈیلیور ہو گیا'),
+  cancelled: tx('Cancelled', 'کینسل'),
+  rejected: tx('Rejected', 'منع کر دیا'),
+  returned: tx('Returned', 'واپس'),
 };
 
 export const ordersApi = {

@@ -4,6 +4,7 @@ import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
 import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
+import { tx } from '@/lib/lang';
 
 type Decision = 'pending' | 'confirmed' | 'edited' | 'rejected' | 'added';
 
@@ -50,7 +51,7 @@ function capped(l: Line, patch: Partial<Line>, days: number | null): Line {
 }
 
 /** Units pharmacists use most; any other word can be typed too. */
-const UNITS = ['goli', 'tablet', 'capsule', 'patta (strip)', 'dabba (pack)', 'bottle', 'injection', 'drip', 'tube', 'sachet'];
+const UNITS = ['tablet', 'capsule', 'strip', 'pack', 'bottle', 'injection', 'drip', 'tube', 'sachet', 'spoon'];
 
 const pickSuggestion = (s: CatalogSuggestion[] = []) => s.find((x) => (x.stock_quantity ?? 1) > 0) ?? s[0];
 
@@ -58,13 +59,13 @@ function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem: { uni
   const s = pickSuggestion(sugg);
   const aiName = m.brand_name ?? m.generic_name ?? m.raw_text;
   const sub = !!s && !!m.brand_name && !s.name.toLowerCase().includes(m.brand_name.toLowerCase());
-  const unitLabel = s?.label ?? mem?.unit_label ?? m.unit ?? m.dosage_form ?? 'goli';
+  const unitLabel = s?.label ?? mem?.unit_label ?? m.unit ?? m.dosage_form ?? 'tablet';
   const line: Line = {
     key: `ai-${m.line_index}`, ai: m, decision: 'pending', editing: false,
     name: s ? s.name.replace(/\s+\d.*$/, '') : aiName, strength: m.strength ?? '',
     quantity: m.quantity_suggested ?? 1, unitLabel,
     unitPrice: s ? num(s.price) : mem?.unit_price ?? 0, variantId: s?.variant_id ?? null,
-    isSubstitute: sub, isAvailable: true, note: sub ? `${aiName} ki jagah` : '',
+    isSubstitute: sub, isAvailable: true, note: sub ? tx(`instead of ${aiName}`, `${aiName} کی جگہ`) : '',
     priceFrom: s ? 'catalog' : mem ? 'memory' : null,
     // Filled from the prescription where the AI could read it; the pharmacist checks and corrects.
     perDay: days ? perDayFromAi(m.frequency, m.dose) : null,
@@ -75,7 +76,7 @@ function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem: { uni
 
 const blank = (): Line => ({
   key: `add-${Math.random().toString(36).slice(2, 8)}`, ai: null, decision: 'added', editing: true,
-  name: '', strength: '', quantity: 1, unitLabel: 'goli', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
+  name: '', strength: '', quantity: 1, unitLabel: 'tablet', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
   perDay: null, perUnit: 1,
 });
 
@@ -109,12 +110,12 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   const overDays = days ? billable.some((l) => l.isAvailable && l.quantity > (lineMax(l, days) ?? Infinity)) : false;
   const canSend = session.isPharmacist && pending === 0 && billable.length > 0 && !incomplete && !noDose && !overDays && !busy;
 
-  const blockReason = !session.isPharmacist ? 'Sirf registered pharmacist qeemat bhej sakta hai.'
-    : pending ? `${pending} dawai par abhi faisla baqi hai.`
-    : !billable.length ? 'Kam az kam aik dawai honi chahiye.'
-    : incomplete ? 'Har dawai ka naam, miqdar aur qeemat bharein.'
-    : noDose ? `${noDose} dawai ka "rozana kitni" aur "aik unit mein kitni" likhein (customer ne sirf ${supplyLabel(days)} mangi hai).`
-    : overDays ? `Customer ne sirf ${supplyLabel(days)} mangi hai: tadaad hadd se zyada hai.` : null;
+  const blockReason = !session.isPharmacist ? tx('Only a registered pharmacist can send a price.', 'صرف رجسٹرڈ فارماسسٹ قیمت بھیج سکتا ہے۔')
+    : pending ? tx(`${pending} medicines still need a decision.`, `${pending} دوائی پر ابھی فیصلہ باقی ہے۔`)
+    : !billable.length ? tx('There must be at least one medicine.', 'کم از کم ایک دوائی ہونی چاہیے۔')
+    : incomplete ? tx('Fill in the name, quantity and price of every medicine.', 'ہر دوائی کا نام، مقدار اور قیمت بھریں۔')
+    : noDose ? tx(`Fill in "per day" and "per unit" for ${noDose} medicines (the customer asked for only ${supplyLabel(days)}).`, `${noDose} دوائی کا "روزانہ کتنی" اور "ایک یونٹ میں کتنی" لکھیں (کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے)۔`)
+    : overDays ? tx(`The customer asked for only ${supplyLabel(days)}: the quantity is over the limit.`, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے: تعداد حد سے زیادہ ہے۔`) : null;
 
   async function send() {
     setBusy(true);
@@ -161,16 +162,16 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       <div className="xl:sticky xl:top-6 xl:self-start">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-2xl font-extrabold tracking-tight">{rxName(rx.id, rx.kind)}</h2>
-          <span className={`font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} minute baqi · {km.toFixed(1)} km</span>
+          <span className={`font-semibold ${left < 10 ? 'text-brand' : 'text-black/55'}`}>{left} {tx('minutes left ·', 'منٹ باقی ·')} {km.toFixed(1)} {tx('km', 'کلومیٹر')}</span>
         </div>
         {rx.kind && rx.kind !== 'prescription' && (
           <p className="mb-3 rounded-xl bg-warnbg p-3 text-[15px] text-warn">
-            <b>{kindLabel(rx.kind)}</b> · doctor ka nuskha nahi. Sirf woh dawaiyan dein jo baghair nuskhay di ja sakti hain; baqi ke liye customer se nuskha mangwayein.
+            <b>{kindLabel(rx.kind)}</b> {tx('· not a doctor\'s prescription. Give only medicines that can be sold without a prescription; ask the customer for a prescription for the rest.', '· ڈاکٹر کا نسخہ نہیں۔ صرف وہ دوائیاں دیں جو بغیر نسخے دی جا سکتی ہیں؛ باقی کے لیے کسٹمر سے نسخہ منگوائیں۔')}
           </p>
         )}
         {rx.image_urls.length === 0 ? (
           <div className="rounded-2xl border border-line bg-white p-4">
-            <div className="mb-2 font-semibold">Customer ki list</div>
+            <div className="mb-2 font-semibold">{tx('Customer\'s list', 'کسٹمر کی فہرست')}</div>
             <ol className="list-decimal space-y-1 pl-5 text-[17px]">
               {(rx.customer_items ?? []).map((it, i) => <li key={i}><b>{it.name}</b> × {it.quantity} {it.unit ?? ''}</li>)}
             </ol>
@@ -180,7 +181,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={fileUrl(rx.image_urls[img])}
-            alt={`Nuskha photo ${img + 1}`}
+            alt={tx(`Prescription photo ${img + 1}`, `نسخے کی تصویر ${img + 1}`)}
             onClick={() => setZoom((z) => !z)}
             className={`block cursor-zoom-in transition-transform ${zoom ? 'max-w-none' : 'w-full'}`}
             style={{ width: zoom ? '180%' : undefined, transform: `rotate(${rotate}deg)` }}
@@ -189,40 +190,40 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
         )}
         <div className="mt-2 flex flex-wrap gap-2">
           {rx.image_urls.length > 1 && rx.image_urls.map((_, i) => (
-            <button key={i} onClick={() => setImg(i)} className={`h-11 rounded-xl border px-4 ${i === img ? 'border-brand font-semibold' : 'border-line bg-white'}`}>Photo {i + 1}</button>
+            <button key={i} onClick={() => setImg(i)} className={`h-11 rounded-xl border px-4 ${i === img ? 'border-brand font-semibold' : 'border-line bg-white'}`}>{tx('Photo', 'تصویر')} {i + 1}</button>
           ))}
           {rx.image_urls.length > 0 && <>
-          <button onClick={() => setZoom((z) => !z)} className="h-11 rounded-xl border border-line bg-white px-4">{zoom ? 'Chhota' : 'Bara karein'}</button>
-          <button onClick={() => setRotate((r) => (r + 90) % 360)} className="h-11 rounded-xl border border-line bg-white px-4">Ghumayein</button>
+          <button onClick={() => setZoom((z) => !z)} className="h-11 rounded-xl border border-line bg-white px-4">{zoom ? tx('Smaller', 'چھوٹا') : tx('Enlarge', 'بڑا کریں')}</button>
+          <button onClick={() => setRotate((r) => (r + 90) % 360)} className="h-11 rounded-xl border border-line bg-white px-4">{tx('Rotate', 'گھمائیں')}</button>
           </>}
         </div>
-        {rx.customer_note && <p className="mt-3 rounded-xl bg-white p-3 text-[15px]"><b>Customer ka note:</b> {rx.customer_note}</p>}
-        {ex?.doctor_name && <p className="mt-2 text-sm text-black/55">AI ke mutabiq doctor: {ex.doctor_name} · likhai: {ex.legibility === 'clear' ? 'saaf' : ex.legibility === 'partial' ? 'thori saaf' : 'parhi nahi ja rahi'}</p>}
+        {rx.customer_note && <p className="mt-3 rounded-xl bg-white p-3 text-[15px]"><b>{tx('Customer\'s note:', 'کسٹمر کا نوٹ:')}</b> {rx.customer_note}</p>}
+        {ex?.doctor_name && <p className="mt-2 text-sm text-black/55">{tx('Doctor according to AI:', 'AI کے مطابق ڈاکٹر:')} {ex.doctor_name} {tx('· handwriting:', '· لکھائی:')} {ex.legibility === 'clear' ? tx('clear', 'صاف') : ex.legibility === 'partial' ? tx('partly clear', 'تھوڑی صاف') : tx('unreadable', 'پڑھی نہیں جا رہی')}</p>}
       </div>
 
       {/* Right: AI draft -> pharmacist decisions -> quotation */}
       <div className="min-w-0">
         {days ? (
           <div className="mb-3 rounded-2xl border-2 border-warn bg-warnbg p-4 text-warn">
-            <div className="text-lg font-extrabold">Customer ko sirf {supplyLabel(days)} chahiye</div>
-            <p className="mt-1 text-[15px]">Har dawai ke neeche <b>rozana kitni</b> (goli / chammach / puff) aur <b>aik unit mein kitni</b> (patta 10 goli = 10) likhein. Tadaad khud {days} din ke hisaab se lag jayegi; is se zyada nahi bhej sakte, kam kar sakte hain.</p>
+            <div className="text-lg font-extrabold">{tx('The customer needs only', 'کسٹمر کو صرف')} {supplyLabel(days)} {tx('chahiye', 'چاہیے')}</div>
+            <p className="mt-1 text-[15px]">{tx('Under each medicine write', 'ہر دوائی کے نیچے')} <b>{tx('how many per day', 'روزانہ کتنی')}</b> {tx('(tablet / spoon / puff) and', '(گولی / چمچ / پف) اور')} <b>{tx('how many in one unit', 'ایک یونٹ میں کتنی')}</b> {tx('(strip of 10 tablets = 10). The quantity is set automatically for', '(پتہ 10 گولی = 10) لکھیں۔ تعداد خود')} {days} {tx('days; you cannot send more, you can send less.', 'دن کے حساب سے لگ جائے گی؛ اس سے زیادہ نہیں بھیج سکتے، کم کر سکتے ہیں۔')}</p>
           </div>
         ) : null}
         {!ex && (
           <div className="mb-3 rounded-2xl bg-warnbg p-4 text-warn">
-            <b>AI yeh nuskha parh nahi saka.</b> Photo dekh kar dawaiyan khud "Dawai shamil karein" se likhein, ya chhor dein.
+            <b>{tx('AI could not read this prescription.', 'AI یہ نسخہ پڑھ نہیں سکا۔')}</b> {tx('Look at the photo and add medicines yourself with "Add medicine", or skip it.', 'تصویر دیکھ کر دوائیاں خود "دوائی شامل کریں" سے لکھیں، یا چھوڑ دیں۔')}
           </div>
         )}
-        {ex && rx.kind === 'medicine_list' && !rx.image_urls.length && <p className="mb-2 text-[15px] text-black/60">Customer ne {ex.medicines.length} dawaiyan likhi. Har aik ka naam check kar ke <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
-        {ex && !(rx.kind === 'medicine_list' && !rx.image_urls.length) && <p className="mb-2 text-[15px] text-black/60">AI ne {ex.medicines.length} dawaiyan parhi. Har aik ko photo se mila kar <b>Sahi</b>, <b>Badlein</b> ya <b>Hatayein</b> chunein.</p>}
+        {ex && rx.kind === 'medicine_list' && !rx.image_urls.length && <p className="mb-2 text-[15px] text-black/60">{tx('The customer wrote', 'کسٹمر نے')} {ex.medicines.length} {tx('medicines. Check each name and choose', 'دوائیاں لکھیں۔ ہر ایک کا نام چیک کر کے')} <b>{tx('Correct', 'صحیح')}</b>, <b>{tx('Change', 'بدلیں')}</b> {tx('or', 'یا')} <b>{tx('Remove', 'ہٹائیں')}</b> {tx('.', 'چنیں۔')}</p>}
+        {ex && !(rx.kind === 'medicine_list' && !rx.image_urls.length) && <p className="mb-2 text-[15px] text-black/60">{tx('AI read', 'AI نے')} {ex.medicines.length} {tx('medicines. Match each one with the photo and choose', 'دوائیاں پڑھیں۔ ہر ایک کو تصویر سے ملا کر')} <b>{tx('Correct', 'صحیح')}</b>, <b>{tx('Change', 'بدلیں')}</b> {tx('or', 'یا')} <b>{tx('Remove', 'ہٹائیں')}</b> {tx('.', 'چنیں۔')}</p>}
 
         {lines.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-okbg/60 p-3 text-[15px]">
-            <span>Har dawai ke neeche <b>tadaad</b> aur <b>qeemat</b> seedha likhein (Enter = agli dawai). Pichli dafa ki qeemat khud bhar jati hai.</span>
+            <span>{tx('Under each medicine write', 'ہر دوائی کے نیچے')} <b>{tx('quantity', 'تعداد')}</b> {tx('and', 'اور')} <b>{tx('price', 'قیمت')}</b> {tx('directly (Enter = next medicine). Last time\'s price fills in by itself.', 'سیدھا لکھیں (Enter = اگلی دوائی)۔ پچھلی دفعہ کی قیمت خود بھر جاتی ہے۔')}</span>
             <button
               onClick={() => setLines((ls) => ls.map((l) => (l.decision === 'pending' && !l.ai?.is_controlled_suspected && l.unitPrice > 0 ? { ...l, decision: 'confirmed', editing: false } : l)))}
               disabled={!lines.some((l) => l.decision === 'pending' && !l.ai?.is_controlled_suspected && l.unitPrice > 0)}
-              className="h-10 rounded-xl bg-ok px-4 font-semibold text-white disabled:opacity-40">Jin ki qeemat hai, sab sahi</button>
+              className="h-10 rounded-xl bg-ok px-4 font-semibold text-white disabled:opacity-40">{tx('Mark all priced ones correct', 'جن کی قیمت ہے، سب صحیح')}</button>
           </div>
         )}
         <ol className="space-y-3">
@@ -232,36 +233,36 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
           ))}
         </ol>
         <button onClick={() => setLines((ls) => [...ls, blank()])} className="mt-3 h-11 w-full rounded-xl border-2 border-dashed border-line font-semibold text-black/60 hover:border-black/30">
-          + Dawai shamil karein (jo AI se reh gayi)
+          {tx('+ Add medicine (one AI missed)', '+ دوائی شامل کریں (جو AI سے رہ گئی)')}
         </button>
 
         <div className="mt-5 rounded-2xl border border-line bg-white p-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-semibold">Delivery kaun karega
+            <label className="block text-sm font-semibold">{tx('Who delivers', 'ڈیلیوری کون کرے گا')}
               <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal">
-                <option value="platform_rider">SAB KUCH rider</option>
-                <option value="store_rider">Hamara apna rider</option>
+                <option value="platform_rider">{tx('SAB KUCH rider', 'SAB KUCH رائیڈر')}</option>
+                <option value="store_rider">{tx('Our own rider', 'ہمارا اپنا رائیڈر')}</option>
               </select>
             </label>
-            <label className="block text-sm font-semibold">Kitni dair mein (minute)
+            <label className="block text-sm font-semibold">{tx('Ready in (minutes)', 'کتنی دیر میں (منٹ)')}
               <input type="number" min={5} max={240} value={eta} onChange={(e) => setEta(Number(e.target.value))} className="mt-1 h-11 w-full rounded-xl border border-line px-3 text-base font-normal" />
             </label>
           </div>
-          <label className="mt-3 block text-sm font-semibold">Customer ke liye note (optional)
-            <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Maslan: Risek ki jagah Omeprazole, wahi dawai hai" className="mt-1 h-11 w-full rounded-xl border border-line px-3 text-base font-normal" />
+          <label className="mt-3 block text-sm font-semibold">{tx('Note for the customer (optional)', 'کسٹمر کے لیے نوٹ (اختیاری)')}
+            <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={tx('e.g. Omeprazole instead of Risek, same medicine', 'مثلاً: Risek کی جگہ Omeprazole، وہی دوائی ہے')} className="mt-1 h-11 w-full rounded-xl border border-line px-3 text-base font-normal" />
           </label>
           <dl className="mt-4 space-y-1 text-[15px]">
-            <div className="flex justify-between"><dt>Dawaiyan ({billable.filter((l) => l.isAvailable).length})</dt><dd className="font-semibold tabular-nums">{rupees(subtotal)}</dd></div>
-            <div className="flex justify-between text-black/60"><dt>Delivery (andaza, server pakka karega)</dt><dd className="tabular-nums">{rupees(deliveryEst)}</dd></div>
-            <div className="flex justify-between border-t border-line pt-2 text-lg font-extrabold"><dt>Customer ko total</dt><dd className="tabular-nums">{rupees(subtotal + deliveryEst)}</dd></div>
+            <div className="flex justify-between"><dt>{tx('Medicines (', 'دوائیاں (')}{billable.filter((l) => l.isAvailable).length})</dt><dd className="font-semibold tabular-nums">{rupees(subtotal)}</dd></div>
+            <div className="flex justify-between text-black/60"><dt>{tx('Delivery (estimate, the server confirms)', 'ڈیلیوری (اندازہ، سرور پکا کرے گا)')}</dt><dd className="tabular-nums">{rupees(deliveryEst)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-lg font-extrabold"><dt>{tx('Total for the customer', 'کسٹمر کو کل')}</dt><dd className="tabular-nums">{rupees(subtotal + deliveryEst)}</dd></div>
           </dl>
           {err && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
           {blockReason && <p className="mt-3 text-sm font-semibold text-warn">{blockReason}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <button disabled={!canSend} onClick={send} className="min-h-12 flex-[2_1_240px] rounded-xl px-4 bg-ok font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
-              {busy ? 'Bhej rahe hain…' : 'Approve kar ke qeemat bhejein'}
+              {busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Approve and send price', 'منظور کر کے قیمت بھیجیں')}
             </button>
-            <button disabled={busy} onClick={decline} className="min-h-12 flex-[1_1_180px] rounded-xl px-4 border border-line bg-white font-semibold">Hamare paas nahi, chhor dein</button>
+            <button disabled={busy} onClick={decline} className="min-h-12 flex-[1_1_180px] rounded-xl px-4 border border-line bg-white font-semibold">{tx('We don\'t have it, skip', 'ہمارے پاس نہیں، چھوڑ دیں')}</button>
           </div>
         </div>
       </div>
@@ -296,9 +297,9 @@ function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: numbe
     <li className={`rounded-2xl border-2 bg-white p-4 ${border}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-sm text-black/50">{n}. {ai ? (ai.source === 'customer_typed' ? `Customer ne likha: "${ai.raw_text}"` : `AI ne parha: "${ai.raw_text}"`) : 'Pharmacist ne shamil ki'}</div>
-          <div className="text-lg font-bold">{l.name || 'Nayi dawai'} {l.strength}</div>
-          {ai && <div className="text-[15px] text-black/60">{[ai.dose, ai.frequency, ai.duration_days ? `${ai.duration_days} din` : null].filter(Boolean).join(' · ')}</div>}
+          <div className="text-sm text-black/50">{n}. {ai ? (ai.source === 'customer_typed' ? tx(`The customer wrote: "${ai.raw_text}"`, `کسٹمر نے لکھا: "${ai.raw_text}"`) : tx(`AI read: "${ai.raw_text}"`, `AI نے پڑھا: "${ai.raw_text}"`)) : tx('Added by the pharmacist', 'فارماسسٹ نے شامل کی')}</div>
+          <div className="text-lg font-bold">{l.name || tx('New medicine', 'نئی دوائی')} {l.strength}</div>
+          {ai && <div className="text-[15px] text-black/60">{[ai.dose, ai.frequency, ai.duration_days ? tx(`${ai.duration_days} days`, `${ai.duration_days} دن`) : null].filter(Boolean).join(' · ')}</div>}
         </div>
         {conf != null && ai?.source !== 'customer_typed' && (
           <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${conf >= 85 ? 'bg-okbg text-ok' : 'bg-warnbg text-warn'}`}>AI {conf}%</span>
@@ -306,25 +307,25 @@ function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: numbe
       </div>
 
       {controlled && (
-        <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">Yeh controlled dawai lagti hai. Qanoon ke mutabiq delivery par nahi di ja sakti: isay <b>Hatayein</b>.</p>
+        <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{tx('This looks like a controlled medicine. By law it cannot be delivered:', 'یہ کنٹرولڈ دوائی لگتی ہے۔ قانون کے مطابق ڈیلیوری پر نہیں دی جا سکتی: اسے')} <b>{tx('Remove', 'ہٹائیں')}</b>.</p>
       )}
       {!controlled && ai?.needs_review && l.decision === 'pending' && (
-        <p className="mt-2 text-sm font-semibold text-warn">{ai.source === 'customer_typed' ? 'Customer ne khud likha hai: naam aur taqat (mg) check karein.' : 'AI ko yaqeen kam hai. Photo se zaroor milayein.'}</p>
+        <p className="mt-2 text-sm font-semibold text-warn">{ai.source === 'customer_typed' ? tx('The customer typed this: check the name and strength (mg).', 'کسٹمر نے خود لکھا ہے: نام اور طاقت (mg) چیک کریں۔') : tx('AI is not sure. Be sure to match it with the photo.', 'AI کو یقین کم ہے۔ تصویر سے ضرور ملائیں۔')}</p>
       )}
 
       {days && l.decision !== 'rejected' && l.isAvailable && !controlled ? <SupplyRow l={l} n={n} days={days} set={set} /> : null}
 
       {!showFields && l.decision !== 'rejected' && (
         <QuickPrice l={l} n={n} max={lineMax(l, days)} set={set} disabled={controlled}>
-          {chosen && (chosen.stock_quantity ?? 1) > 0 && <span className="text-ok">stock mein {chosen.stock_quantity}</span>}
-          {l.isSubstitute && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] text-warn">Mutabadil</span>}
+          {chosen && (chosen.stock_quantity ?? 1) > 0 && <span className="text-ok">{tx('in stock', 'اسٹاک میں')} {chosen.stock_quantity}</span>}
+          {l.isSubstitute && <span className="rounded-full bg-warnbg px-2 py-0.5 text-[13px] text-warn">{tx('Substitute', 'متبادل')}</span>}
         </QuickPrice>
       )}
 
       {showFields && (
         <div className="mt-3 grid gap-2 sm:grid-cols-6">
           {sugg.length > 0 && (
-            <label className="text-sm font-semibold sm:col-span-6">Catalog se chunein
+            <label className="text-sm font-semibold sm:col-span-6">{tx('Choose from catalog', 'کیٹلاگ سے چنیں')}
               <select
                 value={l.variantId ?? ''}
                 onChange={(e) => {
@@ -333,50 +334,50 @@ function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: numbe
                 }}
                 className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 font-normal"
               >
-                <option value="">Catalog ke baghair (khud likhein)</option>
+                <option value="">{tx('Without catalog (type it)', 'کیٹلاگ کے بغیر (خود لکھیں)')}</option>
                 {sugg.map((s) => (
                   <option key={s.variant_id} value={s.variant_id}>
-                    {s.name} · {rupees(num(s.price))}/{s.label} · {(s.stock_quantity ?? 1) > 0 ? (s.stock_quantity != null ? `stock ${s.stock_quantity}` : 'stock mein') : 'stock khatam'}
+                    {s.name} · {rupees(num(s.price))}/{s.label} · {(s.stock_quantity ?? 1) > 0 ? (s.stock_quantity != null ? tx(`stock ${s.stock_quantity}`, `اسٹاک ${s.stock_quantity}`) : tx('in stock', 'اسٹاک میں')) : tx('out of stock', 'اسٹاک ختم')}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <Field className="sm:col-span-3" label="Dawai ka naam" value={l.name} onChange={(v) => set({ name: v })} />
+          <Field className="sm:col-span-3" label={tx('Medicine name', 'دوائی کا نام')} value={l.name} onChange={(v) => set({ name: v })} />
           {remembered.length > 0 && !l.variantId && (
             <div className="flex flex-wrap gap-1.5 sm:col-span-6">
               {remembered.slice(0, 4).map((m) => (
                 <button key={m.name + m.unit_label} type="button" onClick={() => set({ unitLabel: m.unit_label, unitPrice: m.unit_price, priceFrom: 'memory' })}
-                  className="rounded-full border border-ok/40 bg-okbg px-3 py-1 text-sm text-ok">Pichli qeemat: {m.name} · {rupees(m.unit_price)}/{m.unit_label}</button>
+                  className="rounded-full border border-ok/40 bg-okbg px-3 py-1 text-sm text-ok">{tx('Last price:', 'پچھلی قیمت:')} {m.name} · {rupees(m.unit_price)}/{m.unit_label}</button>
               ))}
             </div>
           )}
-          <Field className="sm:col-span-3" label="Taqat (strength)" value={l.strength} onChange={(v) => set({ strength: v })} />
-          <Field className="sm:col-span-2" label="Miqdar" type="number" value={String(l.quantity)} onChange={(v) => set({ quantity: Math.max(1, Math.round(Number(v) || 1)) })} />
-          <Field className="sm:col-span-2" label="Unit" value={l.unitLabel} onChange={(v) => set({ unitLabel: v })} />
-          <Field className="sm:col-span-2" label="Qeemat fi unit (Rs)" type="number" value={String(l.unitPrice)} disabled={!!l.variantId} onChange={(v) => set({ unitPrice: Math.max(0, Number(v) || 0) })} />
-          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" className="h-5 w-5" checked={l.isSubstitute} onChange={(e) => set({ isSubstitute: e.target.checked })} /> Mutabadil (wahi dawai, doosri company)</label>
-          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" className="h-5 w-5" checked={!l.isAvailable} onChange={(e) => set({ isAvailable: !e.target.checked })} /> Is waqt stock mein nahi</label>
-          <Field className="sm:col-span-6" label="Note (optional)" value={l.note} onChange={(v) => set({ note: v })} />
+          <Field className="sm:col-span-3" label={tx('Strength', 'طاقت (strength)')} value={l.strength} onChange={(v) => set({ strength: v })} />
+          <Field className="sm:col-span-2" label={tx('Quantity', 'مقدار')} type="number" value={String(l.quantity)} onChange={(v) => set({ quantity: Math.max(1, Math.round(Number(v) || 1)) })} />
+          <Field className="sm:col-span-2" label={tx('Unit', 'یونٹ')} value={l.unitLabel} onChange={(v) => set({ unitLabel: v })} />
+          <Field className="sm:col-span-2" label={tx('Price per unit (Rs)', 'قیمت فی یونٹ (روپے)')} type="number" value={String(l.unitPrice)} disabled={!!l.variantId} onChange={(v) => set({ unitPrice: Math.max(0, Number(v) || 0) })} />
+          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" className="h-5 w-5" checked={l.isSubstitute} onChange={(e) => set({ isSubstitute: e.target.checked })} /> {tx('Substitute (same medicine, other company)', 'متبادل (وہی دوائی، دوسری کمپنی)')}</label>
+          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" className="h-5 w-5" checked={!l.isAvailable} onChange={(e) => set({ isAvailable: !e.target.checked })} /> {tx('Not in stock right now', 'اس وقت اسٹاک میں نہیں')}</label>
+          <Field className="sm:col-span-6" label={tx('Note (optional)', 'نوٹ (اختیاری)')} value={l.note} onChange={(v) => set({ note: v })} />
         </div>
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
         {ai ? (
           <>
-            <Choice on={l.decision === 'confirmed'} disabled={controlled} tone="ok" onClick={() => set({ decision: 'confirmed', editing: false })}>Sahi hai</Choice>
-            <Choice on={l.decision === 'edited'} disabled={controlled} tone="warn" onClick={() => set({ decision: 'edited', editing: true })}>Badlein</Choice>
-            <Choice on={l.decision === 'rejected'} tone="bad" onClick={() => set({ decision: 'rejected', editing: false })}>Hatayein</Choice>
-            {l.decision === 'edited' && l.editing && <Choice on={false} tone="ok" onClick={() => set({ editing: false })}>Theek hai, band karein</Choice>}
+            <Choice on={l.decision === 'confirmed'} disabled={controlled} tone="ok" onClick={() => set({ decision: 'confirmed', editing: false })}>{tx('Correct', 'صحیح ہے')}</Choice>
+            <Choice on={l.decision === 'edited'} disabled={controlled} tone="warn" onClick={() => set({ decision: 'edited', editing: true })}>{tx('Change', 'بدلیں')}</Choice>
+            <Choice on={l.decision === 'rejected'} tone="bad" onClick={() => set({ decision: 'rejected', editing: false })}>{tx('Remove', 'ہٹائیں')}</Choice>
+            {l.decision === 'edited' && l.editing && <Choice on={false} tone="ok" onClick={() => set({ editing: false })}>{tx('OK, close', 'ٹھیک ہے، بند کریں')}</Choice>}
           </>
         ) : (
           <>
-            {l.editing && <Choice on={false} tone="ok" onClick={() => set({ editing: false })}>Mehfooz karein</Choice>}
-            {!l.editing && <Choice on={false} tone="warn" onClick={() => set({ editing: true })}>Badlein</Choice>}
-            <Choice on={false} tone="bad" onClick={remove}>Nikaal dein</Choice>
+            {l.editing && <Choice on={false} tone="ok" onClick={() => set({ editing: false })}>{tx('Save', 'محفوظ کریں')}</Choice>}
+            {!l.editing && <Choice on={false} tone="warn" onClick={() => set({ editing: true })}>{tx('Change', 'بدلیں')}</Choice>}
+            <Choice on={false} tone="bad" onClick={remove}>{tx('Remove', 'نکال دیں')}</Choice>
           </>
         )}
-        {decided && ai && <span className="self-center text-sm text-black/50">Faisla: {l.decision === 'confirmed' ? 'sahi' : l.decision === 'edited' ? 'badla gaya' : 'hataya gaya'}</span>}
+        {decided && ai && <span className="self-center text-sm text-black/50">{tx('Decision:', 'فیصلہ:')} {l.decision === 'confirmed' ? 'sahi' : l.decision === 'edited' ? tx('changed', 'بدلا گیا') : tx('removed', 'ہٹایا گیا')}</span>}
       </div>
     </li>
   );
@@ -400,37 +401,37 @@ function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number
     <div className="mt-3 rounded-xl bg-screen p-2.5">
       <div className="flex flex-wrap items-end gap-2">
         <div>
-          <div className="text-[12px] font-semibold text-black/55">Tadaad</div>
+          <div className="text-[12px] font-semibold text-black/55">{tx('Quantity', 'تعداد')}</div>
           <div className="mt-0.5 flex h-11 items-center rounded-xl border border-line bg-white">
-            <button type="button" aria-label="Kam karein" disabled={disabled} onClick={() => set({ quantity: Math.max(1, l.quantity - 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">−</button>
-            <input aria-label={`Dawai ${n} tadaad`} inputMode="numeric" value={l.quantity} disabled={disabled}
+            <button type="button" aria-label={tx('Less', 'کم کریں')} disabled={disabled} onClick={() => set({ quantity: Math.max(1, l.quantity - 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">−</button>
+            <input aria-label={tx(`Medicine ${n} quantity`, `دوائی ${n} تعداد`)} inputMode="numeric" value={l.quantity} disabled={disabled}
               onChange={(e) => set({ quantity: Math.max(1, Math.min(500, Math.round(Number(e.target.value.replace(/\D/g, '')) || 1))) })}
               className="h-full w-12 border-x border-line text-center text-lg font-bold tabular-nums" />
-            <button type="button" aria-label="Zyada karein" disabled={disabled || (max != null && l.quantity >= max)} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
+            <button type="button" aria-label={tx('More', 'زیادہ کریں')} disabled={disabled || (max != null && l.quantity >= max)} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
           </div>
         </div>
         <label className="block">
-          <span className="text-[12px] font-semibold text-black/55">Unit</span>
+          <span className="text-[12px] font-semibold text-black/55">{tx('Unit', 'یونٹ')}</span>
           <input list="sk-units" value={l.unitLabel} disabled={disabled} onChange={(e) => set({ unitLabel: e.target.value })}
             className="mt-0.5 block h-11 w-36 rounded-xl border border-line bg-white px-3" />
         </label>
         <label className="block">
-          <span className="text-[12px] font-semibold text-black/55">Qeemat fi unit (Rs)</span>
-          <input data-price aria-label={`Dawai ${n} qeemat`} inputMode="decimal" value={l.unitPrice ? String(l.unitPrice) : ''} placeholder="0"
+          <span className="text-[12px] font-semibold text-black/55">{tx('Price per unit (Rs)', 'قیمت فی یونٹ (روپے)')}</span>
+          <input data-price aria-label={tx(`Medicine ${n} price`, `دوائی ${n} قیمت`)} inputMode="decimal" value={l.unitPrice ? String(l.unitPrice) : ''} placeholder="0"
             disabled={disabled || !!l.variantId} onKeyDown={next} onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => { const v = Math.max(0, Number(e.target.value.replace(/[^\d.]/g, '')) || 0); accept({ unitPrice: v, priceFrom: null }); }}
             className={`mt-0.5 block h-11 w-28 rounded-xl border bg-white px-3 text-lg font-bold tabular-nums disabled:bg-screen ${l.unitPrice > 0 ? 'border-line' : 'border-warn'}`} />
         </label>
         <div className="ml-auto text-right">
-          <div className="text-[12px] font-semibold text-black/55">Kul</div>
+          <div className="text-[12px] font-semibold text-black/55">{tx('Total', 'کل')}</div>
           <div className="text-xl font-extrabold tabular-nums">{rupees(l.quantity * l.unitPrice)}</div>
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
-        {l.priceFrom === 'memory' && <span className="text-ok">Pichli dafa wali qeemat</span>}
-        {l.priceFrom === 'catalog' && <span className="text-ok">Catalog ki qeemat</span>}
-        {!l.unitPrice && <span className="font-semibold text-warn">Qeemat likhein</span>}
-        {max != null && <span className="font-semibold text-warn">Hadd: {max} {l.unitLabel}</span>}
+        {l.priceFrom === 'memory' && <span className="text-ok">{tx('Last time\'s price', 'پچھلی دفعہ والی قیمت')}</span>}
+        {l.priceFrom === 'catalog' && <span className="text-ok">{tx('Catalog price', 'کیٹلاگ کی قیمت')}</span>}
+        {!l.unitPrice && <span className="font-semibold text-warn">{tx('Enter price', 'قیمت لکھیں')}</span>}
+        {max != null && <span className="font-semibold text-warn">{tx('Limit:', 'حد:')} {max} {l.unitLabel}</span>}
         {children}
       </div>
       <datalist id="sk-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
@@ -449,21 +450,21 @@ function SupplyRow({ l, n, days, set }: { l: Line; n: number; days: number; set:
     <div className={`mt-3 rounded-xl border p-2.5 ${max == null ? 'border-warn bg-warnbg/60' : 'border-line bg-screen'}`}>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
-          <span className="text-[12px] font-semibold text-black/55">Rozana kitni (goli / chammach / puff)</span>
-          <input aria-label={`Dawai ${n} rozana kitni`} inputMode="decimal" value={l.perDay ?? ''} placeholder="maslan 2"
+          <span className="text-[12px] font-semibold text-black/55">{tx('Per day (tablet / spoon / puff)', 'روزانہ کتنی (گولی / چمچ / پف)')}</span>
+          <input aria-label={tx(`Medicine ${n} per day`, `دوائی ${n} روزانہ کتنی`)} inputMode="decimal" value={l.perDay ?? ''} placeholder={tx('e.g. 2', 'مثلاً 2')}
             onChange={(e) => set({ perDay: numIn(e.target.value) })}
             className="mt-0.5 block h-11 w-32 rounded-xl border border-line bg-white px-3 text-lg font-bold tabular-nums" />
         </label>
         <label className="block">
-          <span className="text-[12px] font-semibold text-black/55">Aik unit ({l.unitLabel || 'unit'}) mein kitni</span>
-          <input aria-label={`Dawai ${n} aik unit mein kitni`} inputMode="numeric" value={l.perUnit ?? ''} placeholder="maslan 10"
+          <span className="text-[12px] font-semibold text-black/55">{tx('In one unit (', 'ایک یونٹ (')}{l.unitLabel || 'unit'}{tx(')', ') میں کتنی')}</span>
+          <input aria-label={tx(`Medicine ${n} per unit`, `دوائی ${n} ایک یونٹ میں کتنی`)} inputMode="numeric" value={l.perUnit ?? ''} placeholder={tx('e.g. 10', 'مثلاً 10')}
             onChange={(e) => { const x = numIn(e.target.value); set({ perUnit: x ? Math.max(1, Math.round(x)) : null }); }}
             className="mt-0.5 block h-11 w-32 rounded-xl border border-line bg-white px-3 text-lg font-bold tabular-nums" />
         </label>
         <div className="ml-auto text-right text-sm">
           {max == null
-            ? <span className="font-semibold text-warn">Dono likhein, tadaad khud lagegi</span>
-            : <span><span className="text-black/55">{days} din ke liye zyada se zyada</span><br /><b className="text-lg">{max} {l.unitLabel}</b></span>}
+            ? <span className="font-semibold text-warn">{tx('Fill in both, the quantity is set for you', 'دونوں لکھیں، تعداد خود لگے گی')}</span>
+            : <span><span className="text-black/55">{days} {tx('days: at most', 'دن کے لیے زیادہ سے زیادہ')}</span><br /><b className="text-lg">{max} {l.unitLabel}</b></span>}
         </div>
       </div>
     </div>

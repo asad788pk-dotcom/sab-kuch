@@ -7,6 +7,7 @@ import { kindLabel, rupees, rxApi, rxName, supplyLabel, type InboxRow } from '@/
 import { getSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { ding, left, useNow, used } from '@/lib/timer';
+import { tx } from '@/lib/lang';
 
 type Item = { kind: 'rx'; row: InboxRow } | { kind: 'order'; row: StoreOrder } | { kind: 'booking'; row: Booking };
 
@@ -88,15 +89,15 @@ export function NewWorkAlert() {
     return (
       <div role="alertdialog" aria-modal="true" aria-labelledby="nwa-title" className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4">
         <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">
-          <div className="text-sm font-semibold uppercase tracking-wide text-brand">Nayi kaam ki request</div>
+          <div className="text-sm font-semibold uppercase tracking-wide text-brand">{tx('New job request', 'نئے کام کی درخواست')}</div>
           <h2 id="nwa-title" className="text-2xl font-extrabold">{b.category ?? b.type_name}</h2>
-          <p className="mt-2 text-[15px] text-black/70">{b.area ?? ''}{b.distance_m != null ? ` · ${(b.distance_m / 1000).toFixed(1)} km door` : ''}</p>
+          <p className="mt-2 text-[15px] text-black/70">{b.area ?? ''}{b.distance_m != null ? tx(`· ${(b.distance_m / 1000).toFixed(1)} km away`, `· ${(b.distance_m / 1000).toFixed(1)} کلومیٹر دور`) : ''}</p>
           {b.description && <p className="mt-2 rounded-xl bg-black/5 p-3 text-sm">{b.description}</p>}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <button onClick={later} className="h-12 rounded-xl border border-line font-semibold">Baad mein</button>
-            <button autoFocus onClick={() => { window.location.href = '/bookings/'; }} className="h-12 rounded-xl bg-brand font-bold text-white">Khol kar dekhein</button>
+            <button onClick={later} className="h-12 rounded-xl border border-line font-semibold">{tx('Later', 'بعد میں')}</button>
+            <button autoFocus onClick={() => { window.location.href = '/bookings/'; }} className="h-12 rounded-xl bg-brand font-bold text-white">{tx('Open and view', 'کھول کر دیکھیں')}</button>
           </div>
-          {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">Aur {items.length - 1} intezar mein</p>}
+          {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">{tx('Aur', 'مزید')} {items.length - 1} {tx('waiting', 'انتظار میں')}</p>}
         </div>
       </div>
     );
@@ -121,7 +122,7 @@ export function NewWorkAlert() {
       <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? 'Naya nuskha aaya' : handover ? 'Dusri pharmacy se order aaya' : updated ? 'Order update hua (naya bill)' : 'Naya order aaya'}</div>
+            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? tx('New prescription arrived', 'نیا نسخہ آیا') : handover ? tx('Order passed on from another pharmacy', 'دوسری فارمیسی سے آرڈر آیا') : updated ? tx('Order updated (new bill)', 'آرڈر اپڈیٹ ہوا (نیا بل)') : tx('New order arrived', 'نیا آرڈر آیا')}</div>
             <h2 id="nwa-title" className="text-2xl font-extrabold">
               {top.kind === 'rx' ? rxName(top.row.id, top.row.kind) : top.row.order_number}
             </h2>
@@ -131,14 +132,14 @@ export function NewWorkAlert() {
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/10"><div className="h-full bg-brand transition-all" style={{ width: `${Math.round(Math.min(1, Math.max(0, pct)) * 100)}%` }} /></div>
         {top.kind === 'rx' ? (
           <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
-            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{(top.row.distance_m / 1000).toFixed(1)} km door</span>
+            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{(top.row.distance_m / 1000).toFixed(1)} {tx('km away', 'کلومیٹر دور')}</span>
             <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-sky-800">{kindLabel(top.row.kind)}</span>
-            {top.row.supply_days ? <span className="rounded-full bg-warnbg px-2.5 py-0.5 font-semibold text-warn">Sirf {supplyLabel(top.row.supply_days)}</span> : null}
-            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{top.row.ai_reading ? 'AI parh raha hai…' : top.row.ai_line_count ? `${top.row.ai_line_count} dawaiyan` : 'Photo khud parhein'}</span>
+            {top.row.supply_days ? <span className="rounded-full bg-warnbg px-2.5 py-0.5 font-semibold text-warn">{tx('Only', 'صرف')} {supplyLabel(top.row.supply_days)}</span> : null}
+            <span className="rounded-full bg-black/5 px-2.5 py-0.5">{top.row.ai_reading ? tx('AI is reading…', 'AI پڑھ رہا ہے…') : top.row.ai_line_count ? tx(`${top.row.ai_line_count} medicines`, `${top.row.ai_line_count} دوائیاں`) : tx('Read the photo yourself', 'تصویر خود پڑھیں')}</span>
           </div>
         ) : (
           <>
-            <p className="mt-3 text-[15px] text-black/70">{rupees(Number(top.row.total_amount))} · {top.row.payment_method === 'COD' ? 'Cash on delivery' : top.row.payment_method}</p>
+            <p className="mt-3 text-[15px] text-black/70">{rupees(Number(top.row.total_amount))} · {top.row.payment_method === 'COD' ? tx('Cash on delivery', 'کیش آن ڈیلیوری') : top.row.payment_method}</p>
             {lines?.id === top.row.id && lines.items.length > 0 && (
               <ul className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-line text-sm">
                 {lines.items.map((i) => (
@@ -152,41 +153,41 @@ export function NewWorkAlert() {
           </>
         )}
         <p className={`mt-3 rounded-xl p-3 text-sm font-semibold ${top.kind === 'rx' ? 'bg-amber-50 text-amber-900' : 'text-black/60'}`}>
-          {top.kind === 'rx' ? '⚠ Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.'
-            : handover ? 'Customer is bill par raazi hai. Khol kar nuskha aur dawaiyan ghaur se dekhein, phir qubool karein ya bill badlein.'
-            : updated ? 'Customer ne aap ke bill ki tadaad badli hai (kuch cheezein barhayi ya kam ki). Khol kar nayi tadaad dekhein, phir qubool karein ya bill badlein.'
-            : 'Qubool karein aur pack karna shuru karein.'}
+          {top.kind === 'rx' ? tx('⚠ Accept before time runs out, or the prescription goes to another pharmacy.', '⚠ وقت ختم ہونے سے پہلے قبول کریں، ورنہ نسخہ دوسری فارمیسی کو چلا جائے گا۔')
+            : handover ? tx('The customer agrees to this bill. Open it, check the prescription and medicines carefully, then accept or change the bill.', 'کسٹمر اس بل پر راضی ہے۔ کھول کر نسخہ اور دوائیاں غور سے دیکھیں، پھر قبول کریں یا بل بدلیں۔')
+            : updated ? tx('The customer changed quantities on your bill (raised or lowered some items). Open it to see the new quantities, then accept or change the bill.', 'کسٹمر نے آپ کے بل کی تعداد بدلی ہے (کچھ چیزیں بڑھائیں یا کم کیں)۔ کھول کر نئی تعداد دیکھیں، پھر قبول کریں یا بل بدلیں۔')
+            : tx('Accept and start packing.', 'قبول کریں اور پیک کرنا شروع کریں۔')}
         </p>
-        {top.kind === 'rx' && <p className="mt-2 text-xs text-black/50">Customer ka naam aur number qubool ke baad bhi chhupa rahega.</p>}
+        {top.kind === 'rx' && <p className="mt-2 text-xs text-black/50">{tx('The customer\'s name and number stay hidden even after you accept.', 'کسٹمر کا نام اور نمبر قبول کے بعد بھی چھپا رہے گا۔')}</p>}
         {err && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
         {sure ? (
           // One tap must never lose a customer's order: "Mana karein" asks once more.
           <div className="mt-4 rounded-2xl bg-red-50 p-3">
             <p className="text-sm font-semibold text-red-800">
-              {top.kind === 'rx' ? 'Pakka? Yeh nuskha doosri pharmacy ko chala jayega.' : 'Pakka mana karna hai? Customer ka yeh order aap se hat jayega.'}
+              {top.kind === 'rx' ? tx('Sure? This prescription will go to another pharmacy.', 'پکا؟ یہ نسخہ دوسری فارمیسی کو چلا جائے گا۔') : tx('Sure you want to reject? This customer\'s order will be taken away from you.', 'پکا منع کرنا ہے؟ کسٹمر کا یہ آرڈر آپ سے ہٹ جائے گا۔')}
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <button disabled={busy} onClick={() => setSure(false)} className="h-11 rounded-xl border border-line bg-white font-semibold">Nahi, wapas</button>
+              <button disabled={busy} onClick={() => setSure(false)} className="h-11 rounded-xl border border-line bg-white font-semibold">{tx('No, go back', 'نہیں، واپس')}</button>
               <button disabled={busy} onClick={() => act(
-                  () => (top.kind === 'rx' ? rxApi.decline(s.storeId, top.row.id, 'not_available') : ordersApi.reject(top.row.id, 'Store ne mana kar diya')))}
-                className="h-11 rounded-xl bg-red-600 font-bold text-white disabled:opacity-50">Haan, mana karein</button>
+                  () => (top.kind === 'rx' ? rxApi.decline(s.storeId, top.row.id, 'not_available') : ordersApi.reject(top.row.id, 'Rejected by the store')))}
+                className="h-11 rounded-xl bg-red-600 font-bold text-white disabled:opacity-50">{tx('Yes, reject', 'ہاں، منع کریں')}</button>
             </div>
           </div>
         ) : null}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button disabled={busy || sure} onClick={() => setSure(true)}
-            className="h-12 rounded-xl border border-line font-semibold disabled:opacity-50">Mana karein</button>
+            className="h-12 rounded-xl border border-line font-semibold disabled:opacity-50">{tx('Reject', 'منع کریں')}</button>
           {handover || updated ? (
             <button autoFocus onClick={() => { window.location.href = '/orders/'; }}
-              className="h-12 rounded-xl bg-brand font-bold text-white">Khol kar dekhein</button>
+              className="h-12 rounded-xl bg-brand font-bold text-white">{tx('Open and view', 'کھول کر دیکھیں')}</button>
           ) : (
           <button disabled={busy} autoFocus onClick={() => act(
               () => (top.kind === 'rx' ? rxApi.accept(s.storeId, top.row.id) : ordersApi.accept(top.row.id)),
               () => { window.location.href = top.kind === 'rx' ? `/prescriptions/?id=${top.row.id}` : '/orders/'; })}
-            className="h-12 rounded-xl bg-brand font-bold text-white disabled:opacity-50">Qubool karein</button>
+            className="h-12 rounded-xl bg-brand font-bold text-white disabled:opacity-50">{tx('Accept', 'قبول کریں')}</button>
           )}
         </div>
-        {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">Aur {items.length - 1} intezar mein</p>}
+        {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">{tx('Aur', 'مزید')} {items.length - 1} {tx('waiting', 'انتظار میں')}</p>}
       </div>
     </div>
   );

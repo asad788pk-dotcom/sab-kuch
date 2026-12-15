@@ -4,6 +4,8 @@ import { ApiError } from '@/lib/api';
 import { getSession, setSession } from '@/lib/session';
 import { getMe, type Me } from '@/lib/me';
 import { BANK_EMPTY, BankSection, OWNER_EMPTY, OwnerMore, type Form } from '@/components/RegFields';
+import { lang, tx } from '@/lib/lang';
+import { LangSwitch } from '@/components/Lang';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 const AREAS: [string, number, number][] = [
@@ -35,8 +37,8 @@ export default function BusinessRegisterPage() {
       setF((x) => ({ ...x, ownerName: x.ownerName || (m.full_name ?? ''), ownerFatherName: x.ownerFatherName || (m.father_name ?? ''),
         ownerAltPhone: x.ownerAltPhone || (m.alt_phone ?? ''), whatsappPhone: x.whatsappPhone || (m.whatsapp_phone ?? '') }));
     }).catch(() => undefined);
-    fetch(`${BASE}/business-types?cityId=1&forRegistration=1`).then((r) => r.json())
-      .then((x: BType[]) => setTypes(x.filter((t) => t.kind !== 'rx'))).catch(() => setErr({ msg: 'Qismein load nahi hui. Internet check karein.' }));
+    fetch(`${BASE}/business-types?cityId=1&forRegistration=1`, { headers: { 'x-lang': lang() } }).then((r) => r.json())
+      .then((x: BType[]) => setTypes(x.filter((t) => t.kind !== 'rx'))).catch(() => setErr({ msg: tx('Categories did not load. Check the internet.', 'قسمیں لوڈ نہیں ہوئیں۔ انٹرنیٹ چیک کریں۔') }));
   }, []);
   const t = useMemo(() => types.find((x) => x.id === typeId), [types, typeId]);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -44,13 +46,13 @@ export default function BusinessRegisterPage() {
   function gps() {
     navigator.geolocation?.getCurrentPosition(
       (p) => setF((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })),
-      () => setErr({ msg: 'GPS nahi mila. Neeche ilaqa chunein.' }), { enableHighAccuracy: true, timeout: 10000 });
+      () => setErr({ msg: tx('GPS not found. Choose an area below.', 'GPS نہیں ملا۔ نیچے علاقہ چنیں۔') }), { enableHighAccuracy: true, timeout: 10000 });
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!t) return setErr({ msg: 'Pehle karobar ki qisam chunein.' });
-    if (!f.lat || !f.lng) return setErr({ msg: 'Jagah chunein (ilaqa ya GPS).', field: 'lat' });
+    if (!t) return setErr({ msg: tx('First choose the type of business.', 'پہلے کاروبار کی قسم چنیں۔') });
+    if (!f.lat || !f.lng) return setErr({ msg: tx('Choose the location (area or GPS).', 'جگہ چنیں (علاقہ یا GPS)۔'), field: 'lat' });
     setBusy(true); setErr(null);
     try {
       const fd = new FormData();
@@ -60,7 +62,7 @@ export default function BusinessRegisterPage() {
       fd.append('hasOwnRiders', String(ownRiders));
       files.slice(0, 4).forEach((file) => fd.append('docs', file));
       const s = getSession()!;
-      const res = await fetch(BASE + '/register/business', { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}` }, body: fd });
+      const res = await fetch(BASE + '/register/business', { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}`, 'x-lang': lang() }, body: fd });
       const body = await res.json();
       if (!res.ok) throw new ApiError(res.status, body);
       setSession({ ...s, accessToken: body.accessToken, refreshToken: body.refreshToken, storeId: body.storeId, isPharmacist: false });
@@ -82,12 +84,12 @@ export default function BusinessRegisterPage() {
     <main className="min-h-screen bg-screen p-4">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center justify-between">
-          <div><div className="text-2xl font-extrabold tracking-tight text-brand">SAB KUCH</div><div className="text-black/60">Karobar registration</div></div>
-          <a className="text-sm underline" href="/register/">Pharmacy ka form</a>
+          <div><div className="text-2xl font-extrabold tracking-tight text-brand">SAB KUCH</div><div className="text-black/60">{tx('Business registration', 'کاروبار رجسٹریشن')}</div></div><LangSwitch className="text-plum" />
+          <a className="text-sm underline" href="/register/">{tx('Pharmacy form', 'فارمیسی کا فارم')}</a>
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <div>
-            <h2 className="font-bold">Aap ka karobar kis qisam ka hai?</h2>
+            <h2 className="font-bold">{tx('What type of business do you have?', 'آپ کا کاروبار کس قسم کا ہے؟')}</h2>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {types.map((x) => (
                 <button type="button" key={x.id} onClick={() => { setTypeId(x.id); setCatIds([]); }}
@@ -103,7 +105,7 @@ export default function BusinessRegisterPage() {
             <>
               {t.categories.length > 0 && (
                 <div>
-                  <h2 className="font-bold">{t.kind === 'service' ? 'Aap kya kya kaam karte hain?' : 'Aap kya bechte hain?'}</h2>
+                  <h2 className="font-bold">{t.kind === 'service' ? tx('What work do you do?', 'آپ کیا کیا کام کرتے ہیں؟') : tx('What do you sell?', 'آپ کیا بیچتے ہیں؟')}</h2>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {t.categories.map((c) => {
                       const on = catIds.includes(c.id);
@@ -113,40 +115,40 @@ export default function BusinessRegisterPage() {
                   </div>
                 </div>
               )}
-              <h2 className="pt-2 font-bold">Karobar</h2>
-              {input('businessName', 'Karobar ka naam *', { placeholder: t.kind === 'service' ? 'Akram Plumbing Services' : 'Usman Karyana Store' })}
-              {input('businessPhone', 'Karobar ka phone (agar alag ho)', { inputMode: 'tel', placeholder: '03xx xxxxxxx' })}
-              {input('address', t.kind === 'service' ? 'Aap ka pata / dukaan *' : 'Dukaan ka pata *')}
+              <h2 className="pt-2 font-bold">{tx('Business', 'کاروبار')}</h2>
+              {input('businessName', tx('Business name *', 'کاروبار کا نام *'), { placeholder: t.kind === 'service' ? 'Akram Plumbing Services' : 'Usman Karyana Store' })}
+              {input('businessPhone', tx('Business phone (if different)', 'کاروبار کا فون (اگر الگ ہو)'), { inputMode: 'tel', placeholder: '03xx xxxxxxx' })}
+              {input('address', t.kind === 'service' ? tx('Your address / shop *', 'آپ کا پتہ / دکان *') : tx('Shop address *', 'دکان کا پتہ *'))}
               <div className="rounded-xl bg-screen p-3">
-                <div className="text-sm font-semibold">Jagah *</div>
+                <div className="text-sm font-semibold">{tx('Location *', 'جگہ *')}</div>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" onClick={gps} className="h-10 rounded-lg bg-plum px-3 text-sm font-semibold text-white">📍 Meri mojooda jagah</button>
+                  <button type="button" onClick={gps} className="h-10 rounded-lg bg-plum px-3 text-sm font-semibold text-white">{tx('📍 My current location', '📍 میری موجودہ جگہ')}</button>
                   <select className="h-10 rounded-lg border border-line px-2 text-sm" value=""
                     onChange={(e) => { const a = AREAS[Number(e.target.value)]; if (a) setF((x) => ({ ...x, lat: String(a[1]), lng: String(a[2]) })); }}>
-                    <option value="">…ya ilaqa chunein</option>{AREAS.map((a, i) => <option key={a[0]} value={i}>{a[0]}</option>)}
+                    <option value="">{tx('…or choose an area', '…یا علاقہ چنیں')}</option>{AREAS.map((a, i) => <option key={a[0]} value={i}>{a[0]}</option>)}
                   </select>
                 </div>
                 {f.lat && f.lng && <p className="mt-2 text-sm text-black/60">{f.lat}, {f.lng}</p>}
               </div>
-              {t.kind === 'service' && input('visitFee', `Aap ki visit fee (Rs) · khali = Rs ${Number(t.visit_fee)}`, { inputMode: 'numeric' })}
-              {t.kind === 'shop' && <label className="flex items-center gap-2 text-[15px]"><input type="checkbox" checked={ownRiders} onChange={(e) => setOwnRiders(e.target.checked)} className="h-5 w-5" />Hamare apne delivery wale hain</label>}
-              {input('websiteUrl', 'Apni website (agar ho)', { placeholder: 'https://' })}
-              <label className="block text-sm font-semibold">Thori tafseel
-                <textarea value={String(f.description)} onChange={set('description')} className="mt-1 min-h-20 w-full rounded-xl border border-line p-3 text-base font-normal" placeholder="Jaise: 10 saal ka tajurba, Sunday bhi kaam" />
+              {t.kind === 'service' && input('visitFee', tx(`Your visit fee (Rs) · empty = Rs ${Number(t.visit_fee)}`, `آپ کی وزٹ فیس (روپے) · خالی = ${Number(t.visit_fee)} روپے`), { inputMode: 'numeric' })}
+              {t.kind === 'shop' && <label className="flex items-center gap-2 text-[15px]"><input type="checkbox" checked={ownRiders} onChange={(e) => setOwnRiders(e.target.checked)} className="h-5 w-5" />{tx('We have our own delivery staff', 'ہمارے اپنے ڈیلیوری والے ہیں')}</label>}
+              {input('websiteUrl', tx('Your website (if any)', 'اپنی ویب سائٹ (اگر ہو)'), { placeholder: 'https://' })}
+              <label className="block text-sm font-semibold">{tx('A few details', 'تھوڑی تفصیل')}
+                <textarea value={String(f.description)} onChange={set('description')} className="mt-1 min-h-20 w-full rounded-xl border border-line p-3 text-base font-normal" placeholder={tx('e.g. 10 years\' experience, also work on Sundays', 'جیسے: 10 سال کا تجربہ، اتوار بھی کام')} />
               </label>
-              <h2 className="pt-2 font-bold">Malik</h2>
-              {input('ownerName', 'Malik ka naam *')}
-              {input('ownerCnic', me?.has_cnic ? `Malik ka CNIC (pehle diya hua: ${me.cnic}; khaali chhor sakte hain)` : 'Malik ka CNIC *', { placeholder: '36302-1234567-1', inputMode: 'numeric' })}
+              <h2 className="pt-2 font-bold">{tx('Owner', 'مالک')}</h2>
+              {input('ownerName', tx('Owner\'s name *', 'مالک کا نام *'))}
+              {input('ownerCnic', me?.has_cnic ? tx(`Owner's CNIC (given earlier: ${me.cnic}; can be left empty)`, `مالک کا شناختی کارڈ (پہلے دیا ہوا: ${me.cnic}؛ خالی چھوڑ سکتے ہیں)`) : tx('Owner\'s CNIC *', 'مالک کا شناختی کارڈ *'), { placeholder: '36302-1234567-1', inputMode: 'numeric' })}
               <OwnerMore f={f} setF={setF} errField={err?.field} />
-              {input('regNo', 'Trade licence / registration number (agar ho)')}
+              {input('regNo', tx('Trade licence / registration number (if any)', 'ٹریڈ لائسنس / رجسٹریشن نمبر (اگر ہو)'))}
               <BankSection f={f} setF={setF} errField={err?.field} />
-              <label className="block text-sm font-semibold">Documents (CNIC dono taraf, dukaan ki photo) — 4 tak
+              <label className="block text-sm font-semibold">{tx('Documents (CNIC both sides, shop photo) — up to 4', 'کاغذات (شناختی کارڈ دونوں طرف، دکان کی تصویر) — 4 تک')}
                 <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-sm" />
               </label>
             </>
           )}
           {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{err.msg}</p>}
-          <button disabled={busy || !t} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? 'Bhej rahe hain…' : 'Darkhwast bhejein'}</button>
+          <button disabled={busy || !t} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Send application', 'درخواست بھیجیں')}</button>
         </form>
       </div>
     </main>

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { changeAppLink, inPartnerApp } from '@/lib/app-bridge';
+import { tx } from '@/lib/lang';
 
 /**
  * "Mobile view" or "Computer view" on a phone. Mobile view (the default) fits the panel to the phone screen; computer
@@ -36,8 +37,8 @@ export function ViewSwitch({ dark = false }: { dark?: boolean }) {
       className={`min-h-9 flex-1 rounded-lg px-3 text-sm font-semibold ${mode === m ? (dark ? 'bg-white text-plum' : 'bg-plum text-white') : (dark ? 'text-white/80' : 'text-black/70')}`}>{label}</button>
   );
   return (
-    <div role="group" aria-label="Screen ka andaaz" className={`flex gap-1 rounded-xl p-1 ${dark ? 'bg-white/10' : 'border border-line bg-white'}`}>
-      {btn('mobile', '📱 Mobile view')}{btn('computer', '🖥 Computer view')}
+    <div role="group" aria-label={tx('Screen layout', 'اسکرین کا انداز')} className={`flex gap-1 rounded-xl p-1 ${dark ? 'bg-white/10' : 'border border-line bg-white'}`}>
+      {btn('mobile', tx('📱 Mobile view', '📱 موبائل ویو'))}{btn('computer', tx('🖥 Computer view', '🖥 کمپیوٹر ویو'))}
     </div>
   );
 }
@@ -47,5 +48,5 @@ export function AppLinkButton() {
   const [show, setShow] = useState(false);
   useEffect(() => { setShow(inPartnerApp()); }, []);
   if (!show) return null;
-  return <button type="button" className="min-h-9 text-sm text-white/75 underline" onClick={() => { if (window.confirm('App mein panel ka link badlein?')) changeAppLink(); }}>App: panel ka link badlein</button>;
+  return <button type="button" className="min-h-9 text-sm text-white/75 underline" onClick={() => { if (window.confirm(tx('Change the panel link in the app?', 'ایپ میں پینل کا لنک بدلیں؟'))) changeAppLink(); }}>{tx('App: change panel link', 'ایپ: پینل کا لنک بدلیں')}</button>;
 }
