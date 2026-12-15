@@ -1,14 +1,17 @@
 <!doctype html>
-<html lang="ur" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SAB KUCH: دوائیں گھر پر</title>
-<meta name="description" content="ملتان میں دوائیں گھر پر۔ نسخے کی تصویر بھیجیں، فارمیسی دیکھ کر قیمت بتائے گی، ادائیگی ڈیلیوری پر۔">
+<title>SAB KUCH: medicine at home</title>
+<meta name="description" content="Medicine delivered at home in Multan. Send a prescription photo, the pharmacy checks it and tells you the price, pay on delivery.">
 <style>
   :root { --g: #0f766e; --bg: #f6f7f8; --line: #e3e6ea; --muted: #5b6470; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.9 "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.6 system-ui, "Segoe UI", Roboto, Tahoma, sans-serif; }
+  html[lang="ur"] body { line-height: 1.9; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  .langbar { text-align: end; margin: -14px -4px 6px; }
+  .langbar button { background: #fff; color: var(--g); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 15px; font-weight: bold; cursor: pointer; }
   header { background: var(--g); color: #fff; padding: 26px 16px 22px; text-align: center; }
   header h1 { margin: 0; font-size: 34px; letter-spacing: 1px; }
   header p { margin: 6px 0 0; font-size: 20px; }
@@ -25,58 +28,77 @@
   .test { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
   footer { text-align: center; color: var(--muted); font-size: 14px; padding: 16px; }
 </style>
+<script>
+/* English by default; the top button switches to Urdu and the choice is kept on this device. */
+var UR = (function () {
+  try {
+    var q = new URLSearchParams(location.search).get('lang');
+    if (q === 'ur' || q === 'en') localStorage.setItem('sk_lang', q);
+    return localStorage.getItem('sk_lang') === 'ur';
+  } catch (e) { return false; }
+})();
+if (UR) { document.documentElement.lang = 'ur'; document.documentElement.dir = 'rtl'; document.title = 'SAB KUCH: دوائیں گھر پر'; }
+</script>
 </head>
 <body>
 <header>
+  <div class="langbar"><button type="button" id="langBtn">🌐 اردو</button></div>
   <h1>SAB KUCH</h1>
-  <p>ملتان میں دوائیں، گھر کے دروازے پر</p>
+  <p data-ur="ملتان میں دوائیں، گھر کے دروازے پر">Medicine in Multan, at your door</p>
 </header>
 <main>
 
-<section class="test" id="testNote" hidden>
-  ابھی یہ ٹیسٹ چل رہا ہے۔ آرڈر اصل میں نہیں پہنچتے اور کوئی پیسہ نہیں لگتا۔
+<section class="test" id="testNote" hidden data-ur="ابھی یہ ٹیسٹ چل رہا ہے۔ آرڈر اصل میں نہیں پہنچتے اور کوئی پیسہ نہیں لگتا۔">
+  This is a test right now. Orders are not really delivered and no money is charged.
 </section>
 
 <section>
-  <h2>آرڈر کیسے دیں</h2>
+  <h2 data-ur="آرڈر کیسے دیں">How to order</h2>
   <ol class="steps">
-    <li><span class="n">1</span><span>ایپ کھولیں اور اپنا موبائل نمبر لکھیں۔</span></li>
-    <li><span class="n">2</span><span>نسخے کی تصویر بھیجیں، دواؤں کے نام لکھ دیں، یا دوا کے ڈبے کی تصویر لیں۔</span></li>
-    <li><span class="n">3</span><span>قریبی فارمیسی کا فارماسسٹ ہر دوا دیکھ کر قیمت بتائے گا۔</span></li>
-    <li><span class="n">4</span><span>قیمت ٹھیک لگے تو آرڈر پکا کریں۔ رائیڈر دوا لے کر آپ کے گھر آئے گا۔</span></li>
-    <li><span class="n">5</span><span>پیسے دوا ملنے پر نقد دیں (کیش آن ڈیلیوری)۔</span></li>
+    <li><span class="n">1</span><span data-ur="ایپ کھولیں اور اپنا موبائل نمبر لکھیں۔">Open the app and enter your mobile number.</span></li>
+    <li><span class="n">2</span><span data-ur="نسخے کی تصویر بھیجیں، دواؤں کے نام لکھ دیں، یا دوا کے ڈبے کی تصویر لیں۔">Send a prescription photo, type the medicine names, or take a photo of the medicine box.</span></li>
+    <li><span class="n">3</span><span data-ur="قریبی فارمیسی کا فارماسسٹ ہر دوا دیکھ کر قیمت بتائے گا۔">A pharmacist at a nearby pharmacy checks each medicine and tells you the price.</span></li>
+    <li><span class="n">4</span><span data-ur="قیمت ٹھیک لگے تو آرڈر پکا کریں۔ رائیڈر دوا لے کر آپ کے گھر آئے گا۔">If the price looks right, confirm the order. A rider brings the medicine to your home.</span></li>
+    <li><span class="n">5</span><span data-ur="پیسے دوا ملنے پر نقد دیں (کیش آن ڈیلیوری)۔">Pay cash when you get the medicine (cash on delivery).</span></li>
   </ol>
 </section>
 
 <section>
-  <h2>ایپ لیں</h2>
-  <a class="btn" href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>Android فون کے لیے ایپ ڈاؤن لوڈ کریں</a>
-  <p class="note">فون پوچھے کہ اس ایپ کو انسٹال کرنے کی اجازت دیں؟ تو اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔</p>
+  <h2 data-ur="ایپ لیں">Get the app</h2>
+  <a class="btn" href="/apk/SAB-KUCH-customer_app-phone-test.apk" download data-ur="Android فون کے لیے ایپ ڈاؤن لوڈ کریں">Download the app for Android phones</a>
+  <p class="note" data-ur="فون پوچھے کہ اس ایپ کو انسٹال کرنے کی اجازت دیں؟ تو اجازت دے دیں۔ Play Protect کا پیغام آئے تو &quot;پھر بھی انسٹال کریں&quot; دبائیں۔">If the phone asks whether to allow installing this app, allow it. If Play Protect shows a message, tap "Install anyway".</p>
   <div id="iphone" hidden>
-    <a class="btn light" href="/customer/">کمپیوٹر یا iPhone پر کھولیں</a>
-    <p class="note">کمپیوٹر پر یہ بٹن براؤزر میں کھلے گا، موبائل نمبر اور پاس ورڈ سے لاگ ان کریں۔ iPhone پر یہ بٹن Safari میں کھولیں، پھر نیچے شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔</p>
+    <a class="btn light" href="/customer/" data-ur="کمپیوٹر یا iPhone پر کھولیں">Open on a computer or iPhone</a>
+    <p class="note" data-ur="کمپیوٹر پر یہ بٹن براؤزر میں کھلے گا، موبائل نمبر اور پاس ورڈ سے لاگ ان کریں۔ iPhone پر یہ بٹن Safari میں کھولیں، پھر نیچے شیئر کا نشان دبا کر &quot;Add to Home Screen&quot; چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔">On a computer this button opens in the browser; log in with your mobile number and password. On an iPhone open it in Safari, tap the Share icon at the bottom and choose "Add to Home Screen". The app will appear on your home screen.</p>
   </div>
 </section>
 
 <section>
-  <h2>کیوں SAB KUCH</h2>
+  <h2 data-ur="کیوں SAB KUCH">Why SAB KUCH</h2>
   <ul>
-    <li>ہر دوا رجسٹرڈ فارمیسی کا فارماسسٹ خود دیکھ کر دیتا ہے۔</li>
-    <li>قیمت پہلے پتا چل جاتی ہے، پھر آپ فیصلہ کرتے ہیں۔</li>
-    <li>آرڈر کہاں پہنچا، ایپ میں ہر لمحہ نظر آتا ہے۔</li>
-    <li>رائیڈر کو دوا دیتے وقت ایپ والا کوڈ بتائیں، تاکہ دوا صحیح ہاتھوں میں جائے۔</li>
+    <li data-ur="ہر دوا رجسٹرڈ فارمیسی کا فارماسسٹ خود دیکھ کر دیتا ہے۔">A pharmacist at a registered pharmacy checks every medicine.</li>
+    <li data-ur="قیمت پہلے پتا چل جاتی ہے، پھر آپ فیصلہ کرتے ہیں۔">You see the price first, then you decide.</li>
+    <li data-ur="آرڈر کہاں پہنچا، ایپ میں ہر لمحہ نظر آتا ہے۔">The app shows where your order is at every moment.</li>
+    <li data-ur="رائیڈر کو دوا دیتے وقت ایپ والا کوڈ بتائیں، تاکہ دوا صحیح ہاتھوں میں جائے۔">Tell the rider the code from the app at handover, so the medicine reaches the right hands.</li>
   </ul>
 </section>
 
 <section id="rider">
-  <h2>فارمیسی یا رائیڈر ہیں؟</h2>
-  <p>فارمیسی والے اپنی دکان SAB KUCH پر لانے کے لیے، اور موٹر سائیکل والے رائیڈر بننے کے لیے ہم سے رابطہ کریں۔</p>
-  <a class="btn light" href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر کی ایپ (Android)</a>
+  <h2 data-ur="فارمیسی یا رائیڈر ہیں؟">A pharmacy or a rider?</h2>
+  <p data-ur="فارمیسی والے اپنی دکان SAB KUCH پر لانے کے لیے، اور موٹر سائیکل والے رائیڈر بننے کے لیے ہم سے رابطہ کریں۔">Pharmacies who want to join SAB KUCH, and motorcyclists who want to become riders, please contact us.</p>
+  <a class="btn light" href="/apk/SAB-KUCH-rider_app-phone-test.apk" download data-ur="رائیڈر کی ایپ (Android)">Rider app (Android)</a>
 </section>
 
 </main>
-<footer>SAB KUCH، ملتان</footer>
+<footer data-ur="SAB KUCH، ملتان">SAB KUCH, Multan</footer>
 <script>
+  if (UR) document.querySelectorAll('[data-ur]').forEach(function (el) { el.innerHTML = el.getAttribute('data-ur'); });
+  var lb = document.getElementById('langBtn');
+  lb.textContent = UR ? '🌐 English' : '🌐 اردو';
+  lb.addEventListener('click', function () {
+    try { localStorage.setItem('sk_lang', UR ? 'en' : 'ur'); } catch (e) {}
+    location.replace(location.pathname);
+  });
   fetch('/links.json', { cache: 'no-store' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (l) {

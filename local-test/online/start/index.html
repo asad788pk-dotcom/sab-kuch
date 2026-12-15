@@ -1,30 +1,33 @@
 <!doctype html>
-<html lang="ur" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>SAB KUCH ٹیسٹ</title>
+<title>SAB KUCH test</title>
 <style>
   :root { --g: #0f766e; --bg: #f6f7f8; --card: #fff; --line: #e3e6ea; --muted: #5b6470; --warn: #b45309; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.8 "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  body { margin: 0; background: var(--bg); color: #1d232b; font: 17px/1.6 system-ui, "Segoe UI", Roboto, Tahoma, sans-serif; }
+  html[lang="ur"] body { line-height: 1.8; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", Tahoma, sans-serif; }
   header { background: var(--g); color: #fff; padding: 18px 16px; }
   header h1 { margin: 0; font-size: 24px; }
   header p { margin: 4px 0 0; opacity: .9; }
+  .langbar { float: inline-end; }
+  .langbar button { background: #fff; color: var(--g); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: bold; cursor: pointer; }
   main { max-width: 760px; margin: 0 auto; padding: 12px; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
   h2 { margin: 0 0 8px; font-size: 20px; color: var(--g); }
   .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, Menlo, Consolas, monospace; }
-  .btn { display: inline-block; background: var(--g); color: #fff; text-decoration: none; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; cursor: pointer; margin: 4px 0 4px 8px; }
+  .btn { display: inline-block; background: var(--g); color: #fff; text-decoration: none; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; cursor: pointer; margin-block: 4px; margin-inline-end: 8px; }
   .btn.light { background: #e6f2f1; color: var(--g); }
   .box { background: #f1f5f4; border-radius: 10px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .big { font-size: 22px; font-weight: bold; }
   table { width: 100%; border-collapse: collapse; }
-  td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: right; vertical-align: top; }
+  td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: start; vertical-align: top; }
   .note { color: var(--muted); font-size: 15px; }
   .warn { color: var(--warn); }
-  ol, ul { margin: 4px 0; padding-right: 22px; }
+  ol, ul { margin: 4px 0; padding-inline-start: 22px; }
   label { display: block; margin-top: 10px; font-weight: bold; }
   input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #c9ced5; border-radius: 8px; background: #fff; }
   textarea { min-height: 90px; }
@@ -32,170 +35,193 @@
   .role h3 { margin: 0 0 4px; font-size: 19px; }
   #fbMsg { margin-top: 10px; font-weight: bold; }
 </style>
+<script>
+/* Language: English by default. The top button switches to Urdu (and back); the choice is kept on this device. */
+var UR = (function () {
+  try {
+    var q = new URLSearchParams(location.search).get('lang');
+    if (q === 'ur' || q === 'en') localStorage.setItem('sk_lang', q);
+    return localStorage.getItem('sk_lang') === 'ur';
+  } catch (e) { return false; }
+})();
+function T(en, ur) { return UR ? ur : en; }
+if (UR) { document.documentElement.lang = 'ur'; document.documentElement.dir = 'rtl'; }
+</script>
 </head>
 <body>
 <header>
-  <h1>SAB KUCH: ٹیسٹ کا صفحہ</h1>
-  <p>ملتان میں دوائی، سودا اور سروس گھر تک۔ کمپیوٹر اور موبائل دونوں پر۔ یہ ابھی ٹیسٹ ہے، اصل آرڈر نہیں بنتے۔</p>
+  <div class="langbar"><button type="button" id="langBtn">🌐 اردو</button></div>
+  <h1 data-ur="SAB KUCH: ٹیسٹ کا صفحہ">SAB KUCH: test page</h1>
+  <p data-ur="ملتان میں دوائی، سودا اور سروس گھر تک۔ کمپیوٹر اور موبائل دونوں پر۔ یہ ابھی ٹیسٹ ہے، اصل آرڈر نہیں بنتے۔">Medicine, groceries and services to your door in Multan, on computer and mobile. This is a test, so no real orders are made.</p>
 </header>
 <main>
 
 <section>
-  <h2>پہلے یہ پڑھ لیں</h2>
+  <h2 data-ur="پہلے یہ پڑھ لیں">Read this first</h2>
   <ul>
-    <li>یہ ٹیسٹ سرور ہے۔ کوئی دوا اصل میں نہیں آئے گی اور کوئی پیسہ نہیں لگے گا۔</li>
-    <li class="warn">اپنا یا کسی کا اصل نسخہ، اصل نام، اصل پتا یا شناختی کارڈ نمبر نہ ڈالیں۔ نسخے کی تصویر چاہیے ہو تو کوئی پرانا یا فرضی نسخہ استعمال کریں۔</li>
-    <li>سرور کبھی بند ملے تو تھوڑی دیر بعد دوبارہ کوشش کریں یا ٹیسٹ چلانے والے سے پوچھیں۔</li>
+    <li data-ur="یہ ٹیسٹ سرور ہے۔ کوئی دوا اصل میں نہیں آئے گی اور کوئی پیسہ نہیں لگے گا۔">This is a test server. No medicine will really arrive and no money is charged.</li>
+    <li class="warn" data-ur="اپنا یا کسی کا اصل نسخہ، اصل نام، اصل پتا یا شناختی کارڈ نمبر نہ ڈالیں۔ نسخے کی تصویر چاہیے ہو تو کوئی پرانا یا فرضی نسخہ استعمال کریں۔">Don't enter your own or anyone's real prescription, real name, real address or CNIC number. If you need a prescription photo, use an old or made-up one.</li>
+    <li data-ur="سرور کبھی بند ملے تو تھوڑی دیر بعد دوبارہ کوشش کریں یا ٹیسٹ چلانے والے سے پوچھیں۔">If the server is down, try again a little later or ask the person running the test.</li>
   </ul>
 </section>
 
 <section id="open">
-  <h2>1. SAB KUCH کھولیں: کمپیوٹر پر یا موبائل پر</h2>
-  <p>ہر ایک کا لاگ ان ایک جیسا ہے: <b>یوزر آئی ڈی = موبائل نمبر</b>، پھر <b>پاس ورڈ</b>۔ کوئی SMS نہیں آتا۔</p>
+  <h2 data-ur="1. SAB KUCH کھولیں: کمپیوٹر پر یا موبائل پر">1. Open SAB KUCH: on computer or mobile</h2>
+  <p data-ur="ہر ایک کا لاگ ان ایک جیسا ہے: <b>یوزر آئی ڈی = موبائل نمبر</b>، پھر <b>پاس ورڈ</b>۔ کوئی SMS نہیں آتا۔">Everyone logs in the same way: <b>user ID = mobile number</b>, then <b>password</b>. No SMS is sent.</p>
 
   <div class="role">
-    <h3>گاہک</h3>
-    <p><b>کمپیوٹر پر:</b> یہ لنک براؤزر (Chrome یا Edge) میں کھولیں اور نمبر اور پاس ورڈ سے لاگ ان کریں۔</p>
-    <div class="box"><a class="ltr" id="customerLink" href="#">...</a><button class="btn light" type="button" data-copy="customerLink">کاپی کریں</button></div>
-    <p><b>Android موبائل پر:</b> ایپ ڈاؤن لوڈ کر کے انسٹال کریں۔</p>
-    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-customer.apk">گاہک کی ایپ (APK)</a>
-    <p><b>iPhone پر:</b> اوپر والا کمپیوٹر والا لنک <b>Safari</b> میں کھولیں، پھر شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ کا نشان ہوم اسکرین پر آ جائے گا۔</p>
+    <h3 data-ur="گاہک">Customer</h3>
+    <p data-ur="<b>کمپیوٹر پر:</b> یہ لنک براؤزر (Chrome یا Edge) میں کھولیں اور نمبر اور پاس ورڈ سے لاگ ان کریں۔"><b>On a computer:</b> open this link in a browser (Chrome or Edge) and log in with the number and password.</p>
+    <div class="box"><a class="ltr" id="customerLink" href="#">...</a><button class="btn light" type="button" data-copy="customerLink" data-ur="کاپی کریں">Copy</button></div>
+    <p data-ur="<b>Android موبائل پر:</b> ایپ ڈاؤن لوڈ کر کے انسٹال کریں۔"><b>On an Android phone:</b> download and install the app.</p>
+    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-customer.apk" data-ur="گاہک کی ایپ (APK)">Customer app (APK)</a>
+    <p data-ur="<b>iPhone پر:</b> اوپر والا کمپیوٹر والا لنک <b>Safari</b> میں کھولیں، پھر شیئر کا نشان دبا کر &quot;Add to Home Screen&quot; چنیں۔ ایپ کا نشان ہوم اسکرین پر آ جائے گا۔"><b>On an iPhone:</b> open the computer link above in <b>Safari</b>, tap the Share icon and choose "Add to Home Screen". The app icon will appear on the home screen.</p>
   </div>
 
   <div class="role">
-    <h3>دکان، فارمیسی یا سروس والے</h3>
-    <p><b>کمپیوٹر پر:</b> یہ لنک براؤزر میں کھولیں اور دکان والے نمبر اور پاس ورڈ سے لاگ ان کریں۔ آرڈر، بکنگ، سامان، تصویریں، حساب اور بل سب یہیں ہیں۔</p>
-    <div class="box"><a class="ltr" id="pharmacyLink" href="#">...</a><button class="btn light" type="button" data-copy="pharmacyLink">کاپی کریں</button></div>
-    <p><b>Android موبائل پر:</b> دکان کی اپنی ایپ ڈاؤن لوڈ کریں۔ پہلی بار کھولنے پر اوپر والا لنک (یا اس صفحے کا پتا) لکھیں، پھر وہی نمبر اور پاس ورڈ۔</p>
-    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-partner.apk">دکان / فارمیسی / سروس کی ایپ (APK)</a>
-    <p><b>iPhone پر (یا Android پر ایپ کے بغیر):</b> یہی لنک فون کے براؤزر میں کھولیں۔ iPhone پر Safari میں شیئر کے نشان سے "Add to Home Screen" چنیں۔ اصل iPhone ایپ بعد میں آئے گی۔</p>
-    <p class="note">فون پر مینو میں "📱 Mobile view" اور "🖥 Computer view" کا بٹن ہے: کمپیوٹر جیسی پوری اسکرین چاہیے تو Computer view دبائیں۔</p>
+    <h3 data-ur="دکان، فارمیسی یا سروس والے">Shop, pharmacy or service provider</h3>
+    <p data-ur="<b>کمپیوٹر پر:</b> یہ لنک براؤزر میں کھولیں اور دکان والے نمبر اور پاس ورڈ سے لاگ ان کریں۔ آرڈر، بکنگ، سامان، تصویریں، حساب اور بل سب یہیں ہیں۔"><b>On a computer:</b> open this link in a browser and log in with the shop's number and password. Orders, bookings, products, photos, accounts and bills are all here.</p>
+    <div class="box"><a class="ltr" id="pharmacyLink" href="#">...</a><button class="btn light" type="button" data-copy="pharmacyLink" data-ur="کاپی کریں">Copy</button></div>
+    <p data-ur="<b>Android موبائل پر:</b> دکان کی اپنی ایپ ڈاؤن لوڈ کریں۔ پہلی بار کھولنے پر اوپر والا لنک (یا اس صفحے کا پتا) لکھیں، پھر وہی نمبر اور پاس ورڈ۔"><b>On an Android phone:</b> download the shop app. The first time you open it, enter the link above (or this page's address), then the same number and password.</p>
+    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-partner.apk" data-ur="دکان / فارمیسی / سروس کی ایپ (APK)">Shop / pharmacy / service app (APK)</a>
+    <p data-ur="<b>iPhone پر (یا Android پر ایپ کے بغیر):</b> یہی لنک فون کے براؤزر میں کھولیں۔ iPhone پر Safari میں شیئر کے نشان سے &quot;Add to Home Screen&quot; چنیں۔ اصل iPhone ایپ بعد میں آئے گی۔"><b>On an iPhone (or Android without the app):</b> open the same link in the phone's browser. On iPhone, use the Share icon in Safari and choose "Add to Home Screen". A real iPhone app will come later.</p>
+    <p class="note" data-ur="فون پر مینو میں &quot;📱 Mobile view&quot; اور &quot;🖥 Computer view&quot; کا بٹن ہے: کمپیوٹر جیسی پوری اسکرین چاہیے تو Computer view دبائیں۔">On a phone the menu has a "📱 Mobile view" / "🖥 Computer view" button: tap Computer view for the full computer screen.</p>
   </div>
 
   <div class="role">
-    <h3>رائیڈر (صرف موبائل)</h3>
-    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-rider.apk">رائیڈر کی ایپ (APK)</a>
-    <p id="riderIphone" hidden><b>iPhone پر:</b> <a href="/rider/">یہ لنک</a> Safari میں کھولیں اور "Add to Home Screen" چنیں۔</p>
+    <h3 data-ur="رائیڈر (صرف موبائل)">Rider (mobile only)</h3>
+    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-rider.apk" data-ur="رائیڈر کی ایپ (APK)">Rider app (APK)</a>
+    <p id="riderIphone" hidden data-ur="<b>iPhone پر:</b> <a href=&quot;/rider/&quot;>یہ لنک</a> Safari میں کھولیں اور &quot;Add to Home Screen&quot; چنیں۔"><b>On an iPhone:</b> open <a href="/rider/">this link</a> in Safari and choose "Add to Home Screen".</p>
   </div>
 
-  <p class="note">APK کے لنک ہمیشہ ایک جیسے رہتے ہیں اور ان پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ اگر نہ کھلیں تو یہاں سے لیں: <a href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>گاہک</a>، <a href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر</a>، <a href="/apk/SAB-KUCH-partner_app-phone-test.apk" download>دکان</a>۔</p>
-  <p class="note">فون پوچھے کہ "نامعلوم ایپ" انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔ اگر "App not installed" آئے تو پرانا ورژن ہٹا کر دوبارہ انسٹال کریں۔ نیا ورژن آنے پر ایپ میں سبز پیغام آئے گا: "Naya version aa gaya hai"۔</p>
-  <p class="note">ایڈمن پینل صرف مالک اور ان کے عملے کے لیے ہے۔ اس کا پتا اور لاگ ان ٹیسٹ چلانے والے سے لیں۔</p>
+  <p class="note" data-ur="APK کے لنک ہمیشہ ایک جیسے رہتے ہیں اور ان پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ اگر نہ کھلیں تو یہاں سے لیں: <a href=&quot;/apk/SAB-KUCH-customer_app-phone-test.apk&quot; download>گاہک</a>، <a href=&quot;/apk/SAB-KUCH-rider_app-phone-test.apk&quot; download>رائیڈر</a>، <a href=&quot;/apk/SAB-KUCH-partner_app-phone-test.apk&quot; download>دکان</a>۔">The APK links never change and always have the newest version. If they don't open, get them here: <a href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>customer</a>, <a href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>rider</a>, <a href="/apk/SAB-KUCH-partner_app-phone-test.apk" download>shop</a>.</p>
+  <p class="note" data-ur="فون پوچھے کہ &quot;نامعلوم ایپ&quot; انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو &quot;پھر بھی انسٹال کریں&quot; دبائیں۔ اگر &quot;App not installed&quot; آئے تو پرانا ورژن ہٹا کر دوبارہ انسٹال کریں۔ نیا ورژن آنے پر ایپ میں سبز پیغام آئے گا: &quot;نیا ورژن آ گیا ہے&quot;۔">If the phone asks about installing an "unknown app", allow it this time. If Play Protect shows a message, tap "Install anyway". If you see "App not installed", remove the old version and install again. When a new version comes out, the app shows a green message: "A new version is available".</p>
+  <p class="note" data-ur="ایڈمن پینل صرف مالک اور ان کے عملے کے لیے ہے۔ اس کا پتا اور لاگ ان ٹیسٹ چلانے والے سے لیں۔">The admin panel is only for the owner and their staff. Get its address and login from the person running the test.</p>
 </section>
 
 <section>
-  <h2>2. Android ایپ میں سرور کا پتا لکھیں</h2>
-  <p>Android ایپ کھولنے پر "Server ka address" مانگے گی (کمپیوٹر والے لنک اور iPhone میں یہ ضرورت نہیں)۔ وہاں یہ لکھیں:</p>
-  <div class="box"><span class="ltr big" id="server">...</span><button class="btn light" type="button" data-copy="server">کاپی کریں</button></div>
-  <p class="note" id="serverChanges">یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔</p>
+  <h2 data-ur="2. Android ایپ میں سرور کا پتا لکھیں">2. Enter the server address in the Android app</h2>
+  <p data-ur="Android ایپ کھولنے پر سرور کا پتا مانگے گی (کمپیوٹر والے لنک اور iPhone میں یہ ضرورت نہیں)۔ وہاں یہ لکھیں:">When you open the Android app it asks for the "Server address" (not needed on the computer link or iPhone). Enter this:</p>
+  <div class="box"><span class="ltr big" id="server">...</span><button class="btn light" type="button" data-copy="server" data-ur="کاپی کریں">Copy</button></div>
+  <p class="note" id="serverChanges" data-ur="یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔">This address changes sometimes. If the app says it can't find the server, open this page again and enter the new address.</p>
 </section>
 
 <section>
-  <h2>3. ٹیسٹ والے نمبر اور پاس ورڈ</h2>
-  <p>SMS نہیں آتا۔ موبائل نمبر لکھ کر "Aage" دبائیں، پھر پاس ورڈ لکھیں (کمپیوٹر اور موبائل دونوں پر یہی)۔ ان سب نمبروں کا پاس ورڈ یہی ہے:</p>
-  <div class="box"><span>پاس ورڈ:</span><span class="ltr big" id="password">...</span><button class="btn light" type="button" data-copy="password">کاپی کریں</button></div>
-  <p class="note">ہر ٹیسٹر الگ نمبر لے، تاکہ ایک دوسرے کے آرڈر نہ ملیں۔</p>
+  <h2 data-ur="3. ٹیسٹ والے نمبر اور پاس ورڈ">3. Test numbers and password</h2>
+  <p data-ur="SMS نہیں آتا۔ موبائل نمبر لکھ کر آگے کا بٹن دبائیں، پھر پاس ورڈ لکھیں (کمپیوٹر اور موبائل دونوں پر یہی)۔ ان سب نمبروں کا پاس ورڈ یہی ہے:">No SMS is sent. Enter the mobile number, tap "Next", then enter the password (same on computer and mobile). All these numbers use this password:</p>
+  <div class="box"><span data-ur="پاس ورڈ:">Password:</span><span class="ltr big" id="password">...</span><button class="btn light" type="button" data-copy="password" data-ur="کاپی کریں">Copy</button></div>
+  <p class="note" data-ur="ہر ٹیسٹر الگ نمبر لے، تاکہ ایک دوسرے کے آرڈر نہ ملیں۔">Each tester should take a different number, so orders don't get mixed up.</p>
   <table>
-    <tr><th>کس کے لیے</th><th>نمبر</th><th>کہاں</th></tr>
-    <tr><td>گاہک (علی)</td><td class="ltr">03001111111</td><td>گاہک کی ایپ</td></tr>
-    <tr><td>گاہک 1</td><td class="ltr">03000000001</td><td>گاہک کی ایپ</td></tr>
-    <tr><td>گاہک 2</td><td class="ltr">03000000002</td><td>گاہک کی ایپ</td></tr>
-    <tr><td>گاہک 3</td><td class="ltr">03000000003</td><td>گاہک کی ایپ</td></tr>
-    <tr><td>گاہک 4</td><td class="ltr">03000000004</td><td>گاہک کی ایپ</td></tr>
-    <tr><td>رائیڈر (بلال)</td><td class="ltr">03003333333</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>رائیڈر (کاشف)</td><td class="ltr">03007777777</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>رائیڈر 1</td><td class="ltr">03000000021</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>رائیڈر 2</td><td class="ltr">03000000022</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>رائیڈر 3</td><td class="ltr">03000000023</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>فارمیسی (گلگشت فارمیسی)</td><td class="ltr">03002222222</td><td>دکان / فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>دکان / فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (ٹیسٹ فارمیسی کینٹ)</td><td class="ltr">03000000011</td><td>دکان / فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (ٹیسٹ فارمیسی بوسن روڈ)</td><td class="ltr">03000000012</td><td>دکان / فارمیسی پینل</td></tr>
-    <tr><td>سروس (پلمبر وغیرہ) 1 سے 3</td><td class="ltr">03000000031 سے 33</td><td>دکان / فارمیسی پینل</td></tr>
-    <tr><td>دکان (سودا وغیرہ) 1 سے 3</td><td class="ltr">03000000041 سے 43</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><th data-ur="کس کے لیے">For</th><th data-ur="نمبر">Number</th><th data-ur="کہاں">Where</th></tr>
+    <tr><td data-ur="گاہک (علی)">Customer (Ali)</td><td class="ltr">03001111111</td><td data-ur="گاہک کی ایپ">Customer app</td></tr>
+    <tr><td data-ur="گاہک 1">Customer 1</td><td class="ltr">03000000001</td><td data-ur="گاہک کی ایپ">Customer app</td></tr>
+    <tr><td data-ur="گاہک 2">Customer 2</td><td class="ltr">03000000002</td><td data-ur="گاہک کی ایپ">Customer app</td></tr>
+    <tr><td data-ur="گاہک 3">Customer 3</td><td class="ltr">03000000003</td><td data-ur="گاہک کی ایپ">Customer app</td></tr>
+    <tr><td data-ur="گاہک 4">Customer 4</td><td class="ltr">03000000004</td><td data-ur="گاہک کی ایپ">Customer app</td></tr>
+    <tr><td data-ur="رائیڈر (بلال)">Rider (Bilal)</td><td class="ltr">03003333333</td><td data-ur="رائیڈر کی ایپ">Rider app</td></tr>
+    <tr><td data-ur="رائیڈر (کاشف)">Rider (Kashif)</td><td class="ltr">03007777777</td><td data-ur="رائیڈر کی ایپ">Rider app</td></tr>
+    <tr><td data-ur="رائیڈر 1">Rider 1</td><td class="ltr">03000000021</td><td data-ur="رائیڈر کی ایپ">Rider app</td></tr>
+    <tr><td data-ur="رائیڈر 2">Rider 2</td><td class="ltr">03000000022</td><td data-ur="رائیڈر کی ایپ">Rider app</td></tr>
+    <tr><td data-ur="رائیڈر 3">Rider 3</td><td class="ltr">03000000023</td><td data-ur="رائیڈر کی ایپ">Rider app</td></tr>
+    <tr><td data-ur="فارمیسی (گلگشت فارمیسی)">Pharmacy (Gulgasht Pharmacy)</td><td class="ltr">03002222222</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
+    <tr><td data-ur="فارمیسی (شاہ رکنِ عالم میڈیکل)">Pharmacy (Shah Rukn-e-Alam Medical)</td><td class="ltr">03006666666</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
+    <tr><td data-ur="فارمیسی (ٹیسٹ فارمیسی کینٹ)">Pharmacy (Test Pharmacy Cantt)</td><td class="ltr">03000000011</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
+    <tr><td data-ur="فارمیسی (ٹیسٹ فارمیسی بوسن روڈ)">Pharmacy (Test Pharmacy Bosan Road)</td><td class="ltr">03000000012</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
+    <tr><td data-ur="سروس (پلمبر وغیرہ) 1 سے 3">Service (plumber etc.) 1 to 3</td><td class="ltr" data-ur="03000000031 سے 33">03000000031 to 33</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
+    <tr><td data-ur="دکان (سودا وغیرہ) 1 سے 3">Shop (groceries etc.) 1 to 3</td><td class="ltr" data-ur="03000000041 سے 43">03000000041 to 43</td><td data-ur="دکان / فارمیسی پینل">Shop / pharmacy panel</td></tr>
   </table>
-  <p class="note">کسی اور نمبر سے لاگ ان کرنا ہو تو ٹیسٹ چلانے والا ایڈمن پینل سے اس نمبر کا اکاؤنٹ اور پاس ورڈ بناتا ہے۔</p>
+  <p class="note" data-ur="کسی اور نمبر سے لاگ ان کرنا ہو تو ٹیسٹ چلانے والا ایڈمن پینل سے اس نمبر کا اکاؤنٹ اور پاس ورڈ بناتا ہے۔">To log in with another number, the person running the test makes an account and password for it in the admin panel.</p>
 </section>
 
 <section>
-  <h2>4. کیا کیا ٹیسٹ کریں</h2>
-  <p><b>گاہک:</b></p>
+  <h2 data-ur="4. کیا کیا ٹیسٹ کریں">4. What to test</h2>
+  <p data-ur="<b>گاہک:</b>"><b>Customer:</b></p>
   <ol>
-    <li>لاگ ان کریں اور اپنا پتا ملتان میں نقشے پر لگائیں (ٹیسٹ صرف ملتان میں چلتا ہے، آپ کہیں بھی ہوں پن ملتان میں رکھیں)۔</li>
-    <li>آرڈر تین طرح سے دیں: نسخے کی تصویر، لکھی ہوئی لسٹ، دوا کے ڈبے کی تصویر۔</li>
-    <li>دیکھیں کہ فارمیسی کی منظوری اور قیمت آتی ہے، پھر آرڈر کنفرم کریں (کیش آن ڈیلیوری)۔</li>
-    <li>آرڈر کا حال آخر تک دیکھتے رہیں، پھر آرڈر کی تاریخ اور منسوخی بھی دیکھیں۔</li>
+    <li data-ur="لاگ ان کریں اور اپنا پتا ملتان میں نقشے پر لگائیں (ٹیسٹ صرف ملتان میں چلتا ہے، آپ کہیں بھی ہوں پن ملتان میں رکھیں)۔">Log in and set your address on the map in Multan (the test works only in Multan, so wherever you are, put the pin in Multan).</li>
+    <li data-ur="آرڈر تین طرح سے دیں: نسخے کی تصویر، لکھی ہوئی لسٹ، دوا کے ڈبے کی تصویر۔">Place orders three ways: prescription photo, typed list, photo of the medicine box.</li>
+    <li data-ur="دیکھیں کہ فارمیسی کی منظوری اور قیمت آتی ہے، پھر آرڈر کنفرم کریں (کیش آن ڈیلیوری)۔">Check that the pharmacy's approval and price arrive, then confirm the order (cash on delivery).</li>
+    <li data-ur="آرڈر کا حال آخر تک دیکھتے رہیں، پھر آرڈر کی تاریخ اور منسوخی بھی دیکھیں۔">Follow the order to the end, then also check order history and cancelling.</li>
   </ol>
-  <p><b>فارمیسی:</b></p>
+  <p data-ur="<b>فارمیسی:</b>"><b>Pharmacy:</b></p>
   <ol>
-    <li>نیا آرڈر آئے تو ہر دوا دیکھ کر منظور کریں، قیمت لکھیں یا کوئی دوا ہٹا دیں۔</li>
-    <li>آرڈر تیار ہونے پر "تیار" کریں تاکہ رائیڈر کو جائے۔</li>
+    <li data-ur="نیا آرڈر آئے تو ہر دوا دیکھ کر منظور کریں، قیمت لکھیں یا کوئی دوا ہٹا دیں۔">When a new order comes, check each medicine and approve it, enter the price or remove a medicine.</li>
+    <li data-ur="آرڈر تیار ہونے پر &quot;تیار&quot; کریں تاکہ رائیڈر کو جائے۔">When the order is packed, mark it "Ready" so it goes to a rider.</li>
   </ol>
-  <p><b>رائیڈر:</b></p>
+  <p data-ur="<b>رائیڈر:</b>"><b>Rider:</b></p>
   <ol>
-    <li>آن لائن ہو جائیں اور مقام کی اجازت دیں۔ آپ ملتان سے دور ہوں تب بھی ٹیسٹ میں آرڈر آپ کو ملیں گے۔</li>
-    <li>آرڈر قبول کریں، فارمیسی سے اٹھائیں، گاہک کو پہنچائیں اور ڈیلیوری کا چار ہندسوں والا کوڈ لکھیں۔ یہ کوڈ گاہک کی ایپ میں ہوتا ہے، گاہک والے ٹیسٹر سے پوچھ لیں۔</li>
+    <li data-ur="آن لائن ہو جائیں اور مقام کی اجازت دیں۔ آپ ملتان سے دور ہوں تب بھی ٹیسٹ میں آرڈر آپ کو ملیں گے۔">Go online and allow location. Even if you are far from Multan, you will get orders in the test.</li>
+    <li data-ur="آرڈر قبول کریں، فارمیسی سے اٹھائیں، گاہک کو پہنچائیں اور ڈیلیوری کا چار ہندسوں والا کوڈ لکھیں۔ یہ کوڈ گاہک کی ایپ میں ہوتا ہے، گاہک والے ٹیسٹر سے پوچھ لیں۔">Accept the order, pick it up from the pharmacy, deliver it to the customer and enter the 4-digit delivery code. The code is in the customer app, so ask the customer tester.</li>
   </ol>
-  <p class="note">سب سے اچھا ٹیسٹ تین لوگ مل کر کرتے ہیں: ایک گاہک، ایک فارمیسی، ایک رائیڈر۔</p>
+  <p class="note" data-ur="سب سے اچھا ٹیسٹ تین لوگ مل کر کرتے ہیں: ایک گاہک، ایک فارمیسی، ایک رائیڈر۔">The best test is three people together: one customer, one pharmacy, one rider.</p>
 </section>
 
 <section id="feedback">
-  <h2>5. کوئی مسئلہ ملا؟ یہاں بتائیں</h2>
-  <p class="note">جو کچھ عجیب لگے، غلط ہو یا سمجھ نہ آئے، سب لکھیں۔ چھوٹی بات بھی کام کی ہے۔</p>
+  <h2 data-ur="5. کوئی مسئلہ ملا؟ یہاں بتائیں">5. Found a problem? Tell us here</h2>
+  <p class="note" data-ur="جو کچھ عجیب لگے، غلط ہو یا سمجھ نہ آئے، سب لکھیں۔ چھوٹی بات بھی کام کی ہے۔">Write down anything that looks odd, is wrong or is hard to understand. Small things help too.</p>
   <form id="fb">
-    <label for="fbName">آپ کا نام</label>
+    <label for="fbName" data-ur="آپ کا نام">Your name</label>
     <input id="fbName" maxlength="80" required>
-    <label for="fbContact">فون یا واٹس ایپ (اگر ہم آپ سے پوچھنا چاہیں، اختیاری)</label>
+    <label for="fbContact" data-ur="فون یا واٹس ایپ (اگر ہم آپ سے پوچھنا چاہیں، اختیاری)">Phone or WhatsApp (in case we want to ask you, optional)</label>
     <input id="fbContact" maxlength="40" class="ltr">
-    <label for="fbApp">کس حصے میں؟</label>
+    <label for="fbApp" data-ur="کس حصے میں؟">Which part?</label>
     <select id="fbApp">
-      <option value="customer">گاہک کی ایپ</option>
-      <option value="rider">رائیڈر کی ایپ</option>
-      <option value="pharmacy">فارمیسی پینل</option>
-      <option value="admin">ایڈمن پینل</option>
-      <option value="other">کچھ اور</option>
+      <option value="customer" data-ur="گاہک کی ایپ">Customer app</option>
+      <option value="rider" data-ur="رائیڈر کی ایپ">Rider app</option>
+      <option value="pharmacy" data-ur="فارمیسی پینل">Pharmacy panel</option>
+      <option value="admin" data-ur="ایڈمن پینل">Admin panel</option>
+      <option value="other" data-ur="کچھ اور">Something else</option>
     </select>
-    <label for="fbSeverity">کتنا بڑا مسئلہ؟</label>
+    <label for="fbSeverity" data-ur="کتنا بڑا مسئلہ؟">How big is the problem?</label>
     <select id="fbSeverity">
-      <option value="stop">کام رک گیا، آگے نہیں بڑھ سکے</option>
-      <option value="wrong" selected>کچھ غلط ہوا، مگر آگے چل گیا</option>
-      <option value="small">چھوٹی بات یا مشورہ</option>
+      <option value="stop" data-ur="کام رک گیا، آگے نہیں بڑھ سکے">Work stopped, couldn't go on</option>
+      <option value="wrong" selected data-ur="کچھ غلط ہوا، مگر آگے چل گیا">Something went wrong, but I could go on</option>
+      <option value="small" data-ur="چھوٹی بات یا مشورہ">Small thing or suggestion</option>
     </select>
-    <label for="fbDevice">فون کا نام (جیسے Samsung A14، اختیاری)</label>
+    <label for="fbDevice" data-ur="فون کا نام (جیسے Samsung A14، اختیاری)">Phone model (like Samsung A14, optional)</label>
     <input id="fbDevice" maxlength="80">
-    <label for="fbDid">آپ کیا کر رہے تھے؟</label>
+    <label for="fbDid" data-ur="آپ کیا کر رہے تھے؟">What were you doing?</label>
     <textarea id="fbDid" maxlength="2000" required></textarea>
-    <label for="fbHappened">کیا ہوا؟ (جو پیغام آیا وہ بھی لکھیں)</label>
+    <label for="fbHappened" data-ur="کیا ہوا؟ (جو پیغام آیا وہ بھی لکھیں)">What happened? (write any message you saw too)</label>
     <textarea id="fbHappened" maxlength="2000" required></textarea>
-    <button class="btn" type="submit" id="fbSend">بھیج دیں</button>
+    <button class="btn" type="submit" id="fbSend" data-ur="بھیج دیں">Send</button>
     <div id="fbMsg" role="status"></div>
   </form>
-  <p class="note">اسکرین شاٹ ہو تو ٹیسٹ چلانے والے کو واٹس ایپ پر بھیج دیں اور اوپر لکھ دیں کہ تصویر بھیجی ہے۔</p>
+  <p class="note" data-ur="اسکرین شاٹ ہو تو ٹیسٹ چلانے والے کو واٹس ایپ پر بھیج دیں اور اوپر لکھ دیں کہ تصویر بھیجی ہے۔">If you have a screenshot, send it to the person running the test on WhatsApp and mention above that you sent a picture.</p>
 </section>
 
 <section id="marketing" hidden>
-  <h2>مارکیٹنگ</h2>
-  <a class="btn" href="/get.html">گاہکوں کا صفحہ</a>
-  <a class="btn light" href="/poster.html">QR والا پوسٹر پرنٹ کریں</a>
-  <p class="note">گاہکوں کو "گاہکوں کا صفحہ" والا لنک بھیجیں۔ پوسٹر میں گاہک، فارمیسی یا رائیڈر چن کر پرنٹ کریں۔</p>
+  <h2 data-ur="مارکیٹنگ">Marketing</h2>
+  <a class="btn" href="/get.html" data-ur="گاہکوں کا صفحہ">Customer page</a>
+  <a class="btn light" href="/poster.html" data-ur="QR والا پوسٹر پرنٹ کریں">Print the QR poster</a>
+  <p class="note" data-ur="گاہکوں کو &quot;گاہکوں کا صفحہ&quot; والا لنک بھیجیں۔ پوسٹر میں گاہک، فارمیسی یا رائیڈر چن کر پرنٹ کریں۔">Send customers the "Customer page" link. On the poster, choose customer, pharmacy or rider and print.</p>
 </section>
 
 </main>
 <script>
 (function () {
+  // Language: swap every data-ur text into Urdu, and wire the top button.
+  if (UR) document.querySelectorAll('[data-ur]').forEach(function (el) { el.innerHTML = el.getAttribute('data-ur'); });
+  var lb = document.getElementById('langBtn');
+  lb.textContent = UR ? '🌐 English' : '🌐 اردو';
+  lb.addEventListener('click', function () {
+    try { localStorage.setItem('sk_lang', UR ? 'en' : 'ur'); } catch (e) {}
+    location.replace(location.pathname);
+  });
+
   var host = location.host;
   document.getElementById('server').textContent = host;
+  var ASK = T('Ask the person running the test', 'ٹیسٹ چلانے والے سے پوچھیں');
 
   function setLink(id, url) {
     var a = document.getElementById(id);
-    if (!url) { a.textContent = 'ابھی دستیاب نہیں، ٹیسٹ چلانے والے سے پوچھیں'; a.removeAttribute('href'); return; }
+    if (!url) { a.textContent = T('Not available yet, ask the person running the test', 'ابھی دستیاب نہیں، ٹیسٹ چلانے والے سے پوچھیں'); a.removeAttribute('href'); return; }
     a.textContent = url; a.href = url; a.target = '_blank'; a.rel = 'noopener';
   }
 
   fetch('/links.json', { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
     .then(function (j) {
-      document.getElementById('password').textContent = /^\S{6,40}$/.test(j.password || '') ? j.password : 'ٹیسٹ چلانے والے سے پوچھیں';
+      document.getElementById('password').textContent = /^\S{6,40}$/.test(j.password || '') ? j.password : ASK;
       setLink('pharmacyLink', /^https:\/\/[a-z0-9.-]+$/.test(j.pharmacy || '') ? j.pharmacy : '');
       setLink('customerLink', j.web === true ? location.origin + '/customer/' : '');
       if (j.fixed === true) document.getElementById('serverChanges').hidden = true;
@@ -203,7 +229,7 @@
       if (j.web === true) document.getElementById('riderIphone').hidden = false;
     })
     .catch(function () {
-      document.getElementById('password').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';
+      document.getElementById('password').textContent = ASK;
       setLink('pharmacyLink', '');
       setLink('customerLink', '');
     });
@@ -211,9 +237,9 @@
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
       var t = document.getElementById(b.getAttribute('data-copy')).textContent.trim();
-      var done = function () { var o = b.textContent; b.textContent = 'کاپی ہو گیا'; setTimeout(function () { b.textContent = o; }, 1500); };
-      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('کاپی کریں:', t); });
-      else prompt('کاپی کریں:', t);
+      var done = function () { var o = b.textContent; b.textContent = T('Copied', 'کاپی ہو گیا'); setTimeout(function () { b.textContent = o; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt(T('Copy:', 'کاپی کریں:'), t); });
+      else prompt(T('Copy:', 'کاپی کریں:'), t);
     });
   });
 
@@ -221,23 +247,23 @@
   function v(id) { return document.getElementById(id).value.trim(); }
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    send.disabled = true; msg.textContent = 'بھیج رہے ہیں...';
+    send.disabled = true; msg.textContent = T('Sending...', 'بھیج رہے ہیں...');
     fetch('/v1/feedback', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Lang': UR ? 'ur' : 'en' },
       body: JSON.stringify({
         name: v('fbName'), contact: v('fbContact'), app: v('fbApp'), severity: v('fbSeverity'),
         device: v('fbDevice'), whatDid: v('fbDid'), whatHappened: v('fbHappened')
       })
     }).then(function (r) {
-      if (r.status === 429) throw new Error('آج بہت زیادہ پیغام آ چکے ہیں۔ تھوڑی دیر بعد بھیجیں یا واٹس ایپ پر بتا دیں۔');
-      if (!r.ok) throw new Error('پیغام نہیں گیا۔ سب خانے بھر کر دوبارہ کوشش کریں، یا واٹس ایپ پر بتا دیں۔');
+      if (r.status === 429) throw new Error(T('Too many messages today. Send later or tell us on WhatsApp.', 'آج بہت زیادہ پیغام آ چکے ہیں۔ تھوڑی دیر بعد بھیجیں یا واٹس ایپ پر بتا دیں۔'));
+      if (!r.ok) throw new Error(T("The message didn't go. Fill in every box and try again, or tell us on WhatsApp.", 'پیغام نہیں گیا۔ سب خانے بھر کر دوبارہ کوشش کریں، یا واٹس ایپ پر بتا دیں۔'));
       return r.json();
     }).then(function (j) {
-      msg.textContent = 'شکریہ! آپ کی بات پہنچ گئی (نمبر ' + j.id + ')۔ کچھ اور ملے تو دوبارہ بھیجیں۔';
+      msg.textContent = T('Thank you! Your message arrived (number ' + j.id + '). Send again if you find more.', 'شکریہ! آپ کی بات پہنچ گئی (نمبر ' + j.id + ')۔ کچھ اور ملے تو دوبارہ بھیجیں۔');
       document.getElementById('fbDid').value = ''; document.getElementById('fbHappened').value = '';
     }).catch(function (err) {
-      msg.textContent = (err && err.message) || 'سرور تک نہیں پہنچ سکے۔ واٹس ایپ پر بتا دیں۔';
+      msg.textContent = (err && err.message) || T("Couldn't reach the server. Tell us on WhatsApp.", 'سرور تک نہیں پہنچ سکے۔ واٹس ایپ پر بتا دیں۔');
     }).then(function () { send.disabled = false; });
   });
 })();
