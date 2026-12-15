@@ -24,6 +24,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _sentTo;
   bool _usesPassword = false; // server: number + password, no SMS
   bool _hide = true; // password dots
+  bool _creating = false; // "Naya account": name + new password (number + password servers)
+  final _name = TextEditingController();
+  final _pw2 = TextEditingController();
   String? _error;
   bool _busy = false;
   int _wait = 0; // seconds until "Code dobara bhejein" works
@@ -76,6 +79,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _sends++;
           _code.clear();
         });
+      });
+
+  Future<void> _create() => _run(() async {
+        if (_name.text.trim().length < 3) throw Exception('Apna poora naam likhein.');
+        if (_code.text.length < 6) throw Exception('Password kam az kam 6 harf/hindsay ka rakhein.');
+        if (_code.text != _pw2.text) throw Exception('Dono password ek jaise likhein.');
+        final t = await ref
+            .read(authRepositoryProvider)
+            .signup(_sentTo!, _code.text, _name.text.trim());
+        await ref
+            .read(sessionProvider.notifier)
+            .signIn(t.access, _sentTo!, refreshToken: t.refresh);
       });
 
   Future<void> _verify() => _run(() async {
@@ -154,9 +169,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: _busy ? null : _send,
                 child: const Text('Aage')),
             const SizedBox(height: 10),
-            Text('Naye hain? Bas number likhein, account khud ban jayega.',
+            Text('Naye hain? Number likh kar "Aage" dabayein, wahan naya account ban jayega.',
                 textAlign: TextAlign.center,
                 style: t.bodySmall!.copyWith(color: Colors.black54)),
+          ] else if (_usesPassword && _creating) ...[
+            Text('Naya account: $_sentTo', style: t.bodyLarge),
+            const SizedBox(height: 4),
+            Text('Apna naam aur apni marzi ka password likhein. Agle qadam par baqi form (pata, CNIC, numbers) bharein.',
+                style: t.bodySmall!.copyWith(color: Colors.black54)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Aap ka poora naam'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _code,
+              obscureText: _hide,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                  labelText: 'Naya password',
+                  helperText: 'Kam az kam 6 harf/hindsay, apna mobile number nahi',
+                  suffixIcon: IconButton(
+                      tooltip: _hide ? 'Password dikhayein' : 'Password chhupayein',
+                      icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
+                      onPressed: () => setState(() => _hide = !_hide))),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _pw2,
+              obscureText: _hide,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _busy ? null : _create(),
+              decoration: const InputDecoration(labelText: 'Password dobara'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+                onPressed: _busy ? null : _create,
+                child: const Text('Account banayein')),
+            TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _creating = false;
+                          _code.clear();
+                          _pw2.clear();
+                        }),
+                child: const Text('Pehle se account hai? Login')),
           ] else if (_usesPassword) ...[
             Text('$_sentTo ka password likhein.', style: t.bodyLarge),
             const SizedBox(height: 12),
@@ -179,6 +241,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const SizedBox(height: 8),
             FilledButton(
                 onPressed: _busy ? null : _verify, child: const Text('Login')),
+            OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _creating = true;
+                          _code.clear();
+                          _error = null;
+                        }),
+                child: const Text('Pehli dafa? Naya account banayein')),
             TextButton(
                 onPressed: _busy ? null : () => setState(() => _sentTo = null),
                 child: const Text('Number badlein')),
@@ -208,6 +279,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: _busy ? null : () => setState(() => _sentTo = null),
                 child: const Text('Number badlein')),
           ],
+          // Website / app: the same sign-up works on the computer link (/customer/) and in the APK.
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

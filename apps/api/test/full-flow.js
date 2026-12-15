@@ -81,7 +81,8 @@ const SHOP = { address: 'Shop 7, Chowk Kumharanwala, Multan', lat: 30.2235, lng:
   let shop = await login(shopPhone);
   const shopFields = { storeName: 'Al-Shifa Pharmacy', ownerName: 'Dr. Naveed Ahmed', ownerCnic: '3630212345671', licenseNo: 'DSL-MLT-2291',
     licenseExpiry: '2027-12-31', address: SHOP.address, lat: String(SHOP.lat), lng: String(SHOP.lng), is24Hours: 'false', hasOwnRiders: 'false',
-    ownerIsPharmacist: 'true', pharmacistRegNo: 'PPC-55123' };
+    ownerIsPharmacist: 'true', pharmacistRegNo: 'PPC-55123',
+    bankMethod: 'bank', bankName: 'HBL', accountTitle: 'Al-Shifa Pharmacy', accountNumber: 'PK36SCBL0000001123456702' };
   const shopApp = await call('POST', '/register/store', shop.accessToken, form(shopFields, [['docs', PNG, 'license.png', 'image/png']]));
   ok('pharmacy application pending, login now has the store', shopApp.status === 'pending' && shopApp.user.storeIds.includes(shopApp.storeId) && shopApp.user.pharmacistStoreIds.includes(shopApp.storeId));
   await call('POST', `/admin/applications/store/${shopApp.storeId}/decision`, admin, { approve: false, note: 'License ki photo saaf nahi' });

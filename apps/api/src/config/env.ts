@@ -115,6 +115,18 @@ const Env = z.object({
   STAFF_LOGIN_PER_IP_10MIN: z.coerce.number().int().min(5).default(20),
   /** Key that encrypts authenticator secrets in the database (32+ chars). Empty = derived from JWT_SECRET. */
   TOTP_ENC_KEY: z.string().default(''),
+  // ---- Self-registration (people make their own account in the apps and on the web) ----
+  /** 'false' = only the office can make accounts (Registration desk). */
+  SELF_SIGNUP: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  /** New accounts per network address per hour (stops someone filling the system with fake accounts). */
+  SIGNUP_PER_IP_HOUR: z.coerce.number().int().min(1).default(10),
+  /** 'true' = customers must give their CNIC number on the sign-up form (shops, pharmacies and riders always do). */
+  CUSTOMER_CNIC_REQUIRED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /**
+   * Key that locks bank / wallet account numbers in the database (32+ random chars). Empty = derived from
+   * JWT_SECRET. Set it once and never change it: numbers locked with an old key can't be opened with a new one.
+   */
+  PII_ENC_KEY: z.string().default(''),
 });
 export type AppEnv = z.infer<typeof Env>;
 

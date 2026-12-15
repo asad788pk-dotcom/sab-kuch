@@ -52,11 +52,19 @@ export interface PayoutRow {
   commission: string | number; net_amount: string | number; status: string; method: string | null; account_number: string | null; transfer_ref: string | null;
 }
 
-export interface RiderApplication {
+/** A payout / refund account as the panel gets it: number masked; the whole number only via adminApi.revealBank. */
+export interface BankMasked { method: 'bank' | 'jazzcash' | 'easypaisa' | 'raast'; bank_name: string | null; account_title: string; number_masked: string; checked: boolean; updated_at: string }
+export type BankKind = 'customer' | 'store' | 'rider';
+/** Fields every self-registration form adds (father name, all numbers, where the sign-up came from). */
+export interface RegExtra { father_name?: string | null; cnic_expiry?: string | null; whatsapp_phone?: string | null; is_phone_verified?: boolean; signup_source?: string | null; bank?: BankMasked | null }
+
+export interface RiderApplication extends RegExtra {
   id: string; kind: 'rider'; full_name: string | null; phone: string; cnic: string | null; emergency_phone: string | null; vehicle_type: string;
   vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
 }
 export interface StoreApplication {
+  owner_father_name?: string | null; owner_alt_phone?: string | null; owner_cnic_expiry?: string | null; owner_phone_verified?: boolean; signup_source?: string | null;
+  whatsapp_phone?: string | null; ntn_no?: string | null; timings_text?: string | null; bank?: BankMasked | null;
   id: string; kind: 'store'; store_name: string; address: string; store_phone: string | null; license_or_reg_no: string | null; license_expiry: string | null;
   is_24_hours: boolean; has_own_riders: boolean; doc_urls: string[]; kyc_status: string; kyc_note: string | null; applied_at: string | null;
   lat: number; lng: number; owner_name: string | null; owner_phone: string; owner_cnic: string | null; vertical: string;
@@ -64,6 +72,7 @@ export interface StoreApplication {
 }
 export interface Applications { riders: RiderApplication[]; stores: StoreApplication[] }
 export interface CustomerRow {
+  signup_source?: string | null; is_phone_verified?: boolean;
   id: string; full_name: string | null; phone: string; email: string | null; registered_at: string | null; created_at: string; last_login_at: string | null;
   address: string | null; orders: number; delivered: number; requests: number;
 }
@@ -74,15 +83,17 @@ export interface PersonRow {
 }
 export interface AddressRow { id: string; label: string; address_line: string; landmark: string | null; is_default: boolean; lat: number; lng: number }
 export interface PersonRider {
+  bank?: BankMasked | null;
   id: string; vehicle_type: string; vehicle_reg_no: string | null; driving_license_no: string | null; doc_urls: string[]; is_verified: boolean;
   kyc_status: string; kyc_note: string | null; cod_limit: number;
 }
 export interface PersonStore {
+  bank?: BankMasked | null; whatsapp_phone?: string | null; ntn_no?: string | null; timings_text?: string | null;
   id: string; store_name: string; license_or_reg_no: string | null; license_expiry: string | null; store_phone: string | null; address: string;
   is_24_hours: boolean; has_own_riders: boolean; is_open: boolean; is_verified: boolean; kyc_status: string; kyc_note: string | null;
   doc_urls: string[]; service_radius_m: number; lat: number; lng: number;
 }
-export interface Person {
+export interface Person extends RegExtra {
   id: string; phone: string; full_name: string | null; email: string | null; role: string; cnic: string | null; alt_phone: string | null;
   gender: string | null; is_active: boolean; registered_at: string | null; created_at: string; last_login_at: string | null;
   addresses: AddressRow[]; rider: PersonRider | null; stores: PersonStore[];
@@ -165,6 +176,11 @@ export const adminApi = {
     DEMO ? Promise.resolve({ userId: 'demo' }) : api('/admin/customers', { method: 'POST', body: JSON.stringify(b) }),
   people: (q?: string, role?: string): Promise<PersonRow[]> => (DEMO ? Promise.resolve([]) : api(`/admin/people${qs({ q, role })}`)),
   person: (id: string): Promise<Person> => api(`/admin/users/${id}`),
+  /** Whole account number (owner / admin / accounts). Every look is written in the audit log. */
+  revealBank: (kind: BankKind, id: string): Promise<{ account_number: string }> => api(`/admin/bank/${kind}/${id}`),
+  bankChecked: (kind: BankKind, id: string): Promise<BankMasked> => api(`/admin/bank/${kind}/${id}/checked`, { method: 'POST', body: '{}' }),
+  setBank: (kind: BankKind, id: string, b: Record<string, unknown>): Promise<BankMasked> =>
+    api(`/admin/bank/${kind}/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
   editPerson: (id: string, b: Record<string, unknown>): Promise<Person> => api(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   /** New app login password for this person; empty = the server makes one. Shown once. */
   setPassword: (id: string, password?: string): Promise<{ password: string }> =>

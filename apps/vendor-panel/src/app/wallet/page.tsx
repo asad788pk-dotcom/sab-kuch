@@ -7,6 +7,7 @@ import { accountApi, type Account } from '@/lib/orders';
 import { rupees } from '@/lib/rx';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { HelpBox, PeriodLedger } from '@/components/Ledger';
+import { StoreBankCard } from '@/components/RegFields';
 
 const WHERE: Record<string, string> = { rider: 'Rider ke paas', company: 'Company ke paas', shop: 'Aap ke paas (apna rider)' };
 
@@ -77,6 +78,7 @@ export default function WalletPage() {
             </tbody>
           </table>
         </div>
+        <StoreBankCard storeId={session.storeId} />
         <PeriodLedger storeId={session.storeId} />
         <HelpBox />
       </div>

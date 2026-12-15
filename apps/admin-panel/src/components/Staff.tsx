@@ -32,6 +32,7 @@ const PERM_LABEL: [string, string][] = [
   ['tickets.act', 'Shikayat darj karna, jawab, band karna'],
   ['export.run', 'Excel sheet nikalna'],
   ['integrations.manage', 'Email / Facebook darwazay'],
+  ['bank.view', 'Poora bank account number dekhna'],
   ['audit.view', 'Audit log'],
   ['staff.manage', 'Staff banana, role, ek dafa ka password'],
 ];

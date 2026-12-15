@@ -39,6 +39,7 @@ import { OcrProcessor, PrescriptionsService } from './modules/prescriptions/pres
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
 import { RegistrationController } from './modules/registration/registration.controller';
+import { BankService } from './modules/registration/bank';
 import { RidersController } from './modules/riders/riders.controller';
 import { RidersService } from './modules/riders/riders.service';
 import { FilesController } from './modules/storage/files.controller';
@@ -88,7 +89,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
     OrdersService, GroupCheckoutService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
     GeminiOcrService, PriceListAiService, PrescriptionsService, OcrProcessor, RxExpiryCron,
-    BookingsService, WebhookService, OutboxService,
+    BookingsService, WebhookService, OutboxService, BankService,
   ],
 })
 export class AppModule {}

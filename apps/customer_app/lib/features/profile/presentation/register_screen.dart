@@ -23,6 +23,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _landmark = TextEditingController();
   final _line = TextEditingController();
   String? _gender;
+  // Full form (optional for customers): father name, CNIC, all numbers, account for refunds.
+  final _father = TextEditingController();
+  final _cnic = TextEditingController();
+  final _alt = TextEditingController();
+  final _whatsapp = TextEditingController();
+  final _bankTitle = TextEditingController();
+  final _bankNumber = TextEditingController();
+  final _bankName = TextEditingController();
+  String _bankMethod = 'easypaisa';
+  bool _more = false;
   LatLng? _point; // where the house is: from GPS on its own, or moved on the map
   bool _fromGps = false, _locating = false;
   bool _busy = false, _filled = false, _editing = false;
@@ -35,6 +45,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _name.text = me.fullName ?? '';
     _email.text = me.email ?? '';
     _gender = me.gender;
+    _father.text = me.fatherName ?? '';
+    _alt.text = localPhone(me.altPhone);
+    _whatsapp.text = localPhone(me.whatsappPhone);
+    _more = me.cnicRequired && !me.hasCnic;
     final a = me.defaultAddress;
     if (a != null) {
       _point = LatLng(a.lat, a.lng);
@@ -79,12 +93,37 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       return setState(() => _error = 'Email theek nahi. Khali chhor sakte hain.');
     }
+    final cnic = _cnic.text.trim();
+    final me0 = ref.read(meProvider).valueOrNull;
+    if (cnic.isEmpty && (me0?.cnicRequired ?? false) && !(me0?.hasCnic ?? false)) {
+      return setState(() {
+        _more = true;
+        _error = 'Shanakhti card (CNIC) number likhein.';
+      });
+    }
+    if (cnic.isNotEmpty && cnic.replaceAll('-', '').length != 13) {
+      return setState(() => _error = 'CNIC 13 hindsay ka hota hai (36302-1234567-1).');
+    }
+    final number = _bankNumber.text.trim();
+    if (number.isNotEmpty && _bankTitle.text.trim().length < 3) {
+      return setState(() => _error = 'Account kis naam par hai, woh likhein.');
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final me = await ref.read(profileRepositoryProvider).save(
+            extra: (
+              fatherName: _father.text,
+              cnic: cnic,
+              cnicExpiry: null,
+              altPhone: _alt.text,
+              whatsappPhone: _whatsapp.text,
+              bank: number.isEmpty
+                  ? null
+                  : (method: _bankMethod, bankName: _bankMethod == 'bank' ? _bankName.text : null, title: _bankTitle.text, number: number),
+            ),
             fullName: name,
             email: email,
             gender: _gender,
@@ -182,6 +221,63 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         ),
         const SizedBox(height: 8),
         Text('Mobile: ${me.valueOrNull?.phone ?? ref.watch(sessionProvider)?.phone ?? ''}', style: t.bodySmall),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ExpansionTile(
+            key: ValueKey(_more),
+            initiallyExpanded: _more,
+            onExpansionChanged: (v) => _more = v,
+            leading: const Icon(Icons.badge_outlined),
+            title: Text((me.valueOrNull?.cnicRequired ?? false) ? 'Mazeed maloomat (CNIC zaroori)' : 'Mazeed maloomat (zaroori nahi)'),
+            subtitle: const Text('Walid ka naam, CNIC, doosra/WhatsApp number, refund ka account'),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              TextField(controller: _father, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Walid ka naam')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _cnic,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                    labelText: 'Shanakhti card (CNIC) number',
+                    hintText: '36302-1234567-1',
+                    helperText: (me.valueOrNull?.hasCnic ?? false) ? 'Pehle diya hua: ${me.valueOrNull!.cnicMasked} (badalna ho to naya likhein)' : 'Mehfooz rakha jata hai, kisi dukaan ko nazar nahi aata'),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: _alt, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Doosra mobile number', hintText: '03xx xxxxxxx')),
+              const SizedBox(height: 10),
+              TextField(controller: _whatsapp, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp number', hintText: '03xx xxxxxxx')),
+              const SizedBox(height: 14),
+              Align(alignment: Alignment.centerLeft, child: Text('Refund ke liye account', style: t.titleSmall!.copyWith(fontWeight: FontWeight.w700))),
+              if (me.valueOrNull?.bank != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Abhi: ${me.valueOrNull!.bank!.title} · ${me.valueOrNull!.bank!.masked}', style: t.bodySmall),
+                ),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, children: [
+                for (final (v, l) in const [('easypaisa', 'Easypaisa'), ('jazzcash', 'JazzCash'), ('bank', 'Bank'), ('raast', 'Raast')])
+                  ChoiceChip(label: Text(l), selected: _bankMethod == v, onSelected: (_) => setState(() => _bankMethod = v)),
+              ]),
+              if (_bankMethod == 'bank') ...[
+                const SizedBox(height: 10),
+                TextField(controller: _bankName, decoration: const InputDecoration(labelText: 'Bank ka naam', hintText: 'HBL, Meezan, UBL …')),
+              ],
+              const SizedBox(height: 10),
+              TextField(controller: _bankTitle, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Account kis naam par hai')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _bankNumber,
+                keyboardType: _bankMethod == 'bank' ? TextInputType.text : TextInputType.phone,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                    labelText: _bankMethod == 'bank' ? 'IBAN ya account number' : _bankMethod == 'raast' ? 'Raast mobile number ya IBAN' : 'Account wala mobile number',
+                    helperText: 'Khaali chhor sakte hain'),
+              ),
+            ],
+          ),
+        ),
         if (_error != null)
           Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         const SizedBox(height: 16),

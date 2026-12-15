@@ -27,6 +27,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   int _wait = 0; // seconds until "Code dobara bhejein" works
   int _sends = 0; // restarts the countdown on every send
   bool _busy = false;
+  bool _creating = false; // "Naya account banayein" view (password mode)
+  final _name = TextEditingController();
+  final _pw2 = TextEditingController();
 
   RiderAuth get _auth => RiderAuth(ref.read(apiClientProvider));
 
@@ -50,6 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() {
           _sentTo = sent.phone;
           _usesPassword = sent.usesPassword;
+          _creating = false;
           _wait = sent.resendAfterSec;
           _sends++;
           _code.clear();
@@ -58,6 +62,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _login() => _run(() async {
         final t = await _auth.passwordLogin(_sentTo!, _code.text);
+        await ref
+            .read(sessionProvider.notifier)
+            .signIn(t.access, _sentTo!, refreshToken: t.refresh);
+      });
+
+  Future<void> _create() => _run(() async {
+        if (_name.text.trim().length < 3) {
+          throw Exception('Apna poora naam likhein (kam se kam 3 harf).');
+        }
+        if (_code.text.length < 6) {
+          throw Exception('Password kam se kam 6 harf ka rakhein.');
+        }
+        if (_code.text != _pw2.text) {
+          throw Exception('Dono password aik jaise nahi. Dobara likhein.');
+        }
+        final t = await _auth.signup(_sentTo!, _code.text, _name.text.trim());
         await ref
             .read(sessionProvider.notifier)
             .signIn(t.access, _sentTo!, refreshToken: t.refresh);
@@ -146,6 +166,65 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onPressed: _busy ? null : _send,
                         child: const Text('Aage'),
                       ),
+                    ] else if (_usesPassword && _creating) ...[
+                      Text('$_sentTo par naya rider account'),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                            labelText: 'Apna poora naam',
+                            helperText: 'Jaisa shanakhti card par likha hai'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _code,
+                        obscureText: _hide,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: InputDecoration(
+                            labelText: 'Naya password',
+                            helperText:
+                                'Kam se kam 6 harf. Apna mobile number password mein na likhein.',
+                            helperMaxLines: 2,
+                            suffixIcon: IconButton(
+                                tooltip: _hide
+                                    ? 'Password dikhayein'
+                                    : 'Password chhupayein',
+                                icon: Icon(_hide
+                                    ? Icons.visibility
+                                    : Icons.visibility_off),
+                                onPressed: () =>
+                                    setState(() => _hide = !_hide))),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _pw2,
+                        obscureText: _hide,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                            labelText: 'Password dobara'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                          'Account ke baad rider ka form bharein (shanakhti card, bike, bank). SAB KUCH office manzoori ke baad kaam shuru hoga.',
+                          style: t.bodySmall),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        onPressed: _busy ? null : _create,
+                        child: const Text('Account banayein'),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                  _creating = false;
+                                  _code.clear();
+                                  _pw2.clear();
+                                }),
+                        child: const Text('Mera account pehle se hai'),
+                      ),
                     ] else if (_usesPassword) ...[
                       Text('$_sentTo ka password likhein.'),
                       const SizedBox(height: 10),
@@ -174,6 +253,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       FilledButton(
                         onPressed: _busy ? null : _login,
                         child: const Text('Login'),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                  _creating = true;
+                                  _code.clear();
+                                }),
+                        child: const Text('Pehli dafa? Naya account banayein'),
                       ),
                       TextButton(
                         onPressed:

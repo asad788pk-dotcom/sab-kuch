@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../../database/database.service';
 import { LedgerService } from './ledger.service';
+import { BankService } from '../registration/bank';
 
 /**
  * Weekly vendor / rider payout sheets.
@@ -41,17 +42,28 @@ export class PayoutsService {
     return { periodStart: ps.ps, created: r.rowCount ?? 0 };
   }
 
-  /** Payout sheet for the admin panel (export to CSV/Excel on the frontend). */
-  async sheet(periodStart: string) {
+  /**
+   * Payout sheet for the admin panel (export to CSV/Excel on the frontend).
+   * The bank account comes from the registration form (bank_accounts); the whole number only for staff with bank.view.
+   */
+  async sheet(periodStart: string, fullBank = false) {
     const r = await this.db.query(
-      `SELECT p.*, w.owner_type, COALESCE(s.store_name, u.full_name) AS payee, pa.method, pa.account_title, pa.account_number
+      `SELECT p.*, w.owner_type, COALESCE(s.store_name, u.full_name) AS payee,
+              COALESCE(ba.method, pa.method::text) AS method, COALESCE(ba.account_title, pa.account_title) AS account_title,
+              ba.bank_name, ba.number_sealed, ba.number_last4, ba.checked_at AS bank_checked_at, pa.account_number AS old_account_number
        FROM payouts p JOIN wallets w ON w.id = p.wallet_id
        LEFT JOIN stores s ON w.owner_type = 'store' AND s.id = w.owner_id
        LEFT JOIN riders r ON w.owner_type = 'rider' AND r.id = w.owner_id
        LEFT JOIN users u ON u.id = r.user_id
        LEFT JOIN payout_accounts pa ON pa.id = p.payout_account_id
+       LEFT JOIN bank_accounts ba ON ba.owner_kind::text = w.owner_type::text AND ba.owner_id = w.owner_id
        WHERE p.period_start = $1 ORDER BY w.owner_type, payee`, [periodStart]);
-    return r.rows;
+    return r.rows.map(({ number_sealed, number_last4, old_account_number, ...row }) => ({
+      ...row,
+      account_number: number_sealed
+        ? (fullBank ? BankService.openSealed(number_sealed) : `•••• ${number_last4}`)
+        : (old_account_number ? (fullBank ? old_account_number : `•••• ${String(old_account_number).slice(-4)}`) : null),
+    }));
   }
 
   async approve(payoutId: string, adminUserId: string) {

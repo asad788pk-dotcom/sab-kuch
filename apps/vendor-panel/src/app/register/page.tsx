@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api';
 import { getMe, homeFor, type Me, type MyStore } from '@/lib/me';
 import { getSession, setSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
+import { BANK_EMPTY, BankSection, OWNER_EMPTY, OwnerMore, type Form } from '@/components/RegFields';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 
@@ -21,8 +22,7 @@ const AREAS: [string, number, number][] = [
   ['BZU / Zakariya Town', 30.2600, 71.5110],
 ];
 
-type Form = Record<string, string | boolean>;
-const EMPTY: Form = {
+const EMPTY: Form = { ...OWNER_EMPTY, ...BANK_EMPTY,
   storeName: '', ownerName: '', ownerCnic: '', licenseNo: '', licenseExpiry: '', storePhone: '', address: '', lat: '', lng: '',
   is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistName: '', pharmacistPhone: '', pharmacistRegNo: '',
 };
@@ -53,7 +53,9 @@ export default function RegisterPage() {
 
   const store: MyStore | undefined = me?.stores[me.stores.length - 1];
   useEffect(() => {
-    if (me && !f.ownerName) setF((x) => ({ ...x, ownerName: me.full_name ?? '', ownerCnic: me.cnic ?? '' }));
+    // The CNIC comes back masked: never put it in the form. An owner who already gave it may leave the box empty.
+    if (me && !f.ownerName) setF((x) => ({ ...x, ownerName: me.full_name ?? '', ownerFatherName: me.father_name ?? '',
+      ownerAltPhone: me.alt_phone ?? '', whatsappPhone: me.whatsapp_phone ?? '' }));
   }, [me, f.ownerName]);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -167,12 +169,14 @@ export default function RegisterPage() {
             {check('hasOwnRiders', 'Hamare apne delivery riders hain')}
             <h2 className="pt-2 font-bold">Malik</h2>
             {input('ownerName', 'Malik ka naam *')}
-            {input('ownerCnic', 'Malik ka CNIC *', { placeholder: '36302-1234567-1' })}
+            {input('ownerCnic', me?.has_cnic ? `Malik ka CNIC (pehle diya hua: ${me.cnic}; khaali chhor sakte hain)` : 'Malik ka CNIC *', { placeholder: '36302-1234567-1', inputMode: 'numeric' })}
+            <OwnerMore f={f} setF={setF} errField={err?.field} />
             <h2 className="pt-2 font-bold">Pharmacist</h2>
             {check('ownerIsPharmacist', 'Main khud registered pharmacist hun')}
             {!f.ownerIsPharmacist && <>{input('pharmacistName', 'Pharmacist ka naam')}{input('pharmacistPhone', 'Pharmacist ka mobile *', { inputMode: 'tel' })}</>}
             {input('pharmacistRegNo', 'Pharmacy Council registration number *', { placeholder: 'PPC-12345' })}
-            <label className="block text-sm font-semibold">Documents (License, CNIC, dukaan ki photo) — 4 tak
+            <BankSection f={f} setF={setF} errField={err?.field} />
+            <label className="block text-sm font-semibold">Documents (License, CNIC dono taraf, dukaan ki photo) — 4 tak
               <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-sm" />
             </label>
             {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{err.msg}</p>}

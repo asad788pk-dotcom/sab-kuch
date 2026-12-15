@@ -4,6 +4,7 @@ import { DEMO, getSession } from '@/lib/api';
 import { adminApi, type Applications as Apps, type RiderApplication, type StoreApplication } from '@/lib/admin';
 import { getSocket } from '@/lib/socket';
 import { Panel, Pill } from './ui';
+import { BankBox, SignupBadge } from './BankBox';
 
 const API = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1').replace(/\/v1\/?$/, '');
 const fileUrl = (u: string) => (u.startsWith('/') ? API + u : u);
@@ -113,7 +114,11 @@ function StoreCard({ s, decide }: { s: StoreApplication; decide: Decide }) {
       </div>
       <div className="text-black/60">{s.address} · <a className="underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${s.lat},${s.lng}`}>naqsha</a></div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[15px]">
-        <dt className="text-black/50">Malik</dt><dd>{s.owner_name} · {s.owner_phone} · CNIC {s.owner_cnic ?? '—'}</dd>
+        <dt className="text-black/50">Malik</dt><dd>{s.owner_name}{s.owner_father_name ? ` (walid: ${s.owner_father_name})` : ''} · {s.owner_phone} · CNIC {s.owner_cnic ?? '—'}{s.owner_cnic_expiry ? ` (expiry ${s.owner_cnic_expiry.slice(0, 10)})` : ''}</dd>
+        <dt className="text-black/50">Numbers</dt><dd>{[s.owner_alt_phone && `Doosra ${s.owner_alt_phone}`, s.whatsapp_phone && `WhatsApp ${s.whatsapp_phone}`, s.store_phone && `Dukaan ${s.store_phone}`].filter(Boolean).join(' · ') || '—'}</dd>
+        {(s.ntn_no || s.timings_text) && <><dt className="text-black/50">NTN / auqaat</dt><dd>{s.ntn_no ?? '—'} · {s.timings_text ?? '—'}</dd></>}
+        <dt className="text-black/50">Bank</dt><dd><BankBox kind="store" id={s.id} bank={s.bank} /></dd>
+        <dt className="text-black/50">Kaise aaya</dt><dd><SignupBadge source={s.signup_source} verified={s.owner_phone_verified} /></dd>
         <dt className="text-black/50">License</dt><dd>{s.license_or_reg_no ?? '—'} {s.license_expiry ? `(expiry ${s.license_expiry.slice(0, 10)})` : ''}</dd>
         <dt className="text-black/50">Pharmacist</dt><dd>{(s.pharmacists ?? []).map((p) => `${p.name ?? ''} ${p.phone} · ${p.reg_no}`).join(', ') || '—'}</dd>
         <dt className="text-black/50">Detail</dt><dd>{s.is_24_hours ? '24 ghante' : 'Din ka waqt'} · {s.has_own_riders ? 'apne riders' : 'SAB KUCH riders'}</dd>
@@ -135,7 +140,11 @@ function RiderCard({ r, decide }: { r: RiderApplication; decide: Decide }) {
       </div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[15px]">
         <dt className="text-black/50">Mobile</dt><dd>{r.phone}</dd>
-        <dt className="text-black/50">CNIC</dt><dd>{r.cnic ?? '—'}</dd>
+        {r.father_name && <><dt className="text-black/50">Walid</dt><dd>{r.father_name}</dd></>}
+        <dt className="text-black/50">CNIC</dt><dd>{r.cnic ?? '—'}{r.cnic_expiry ? ` (expiry ${r.cnic_expiry.slice(0, 10)})` : ''}</dd>
+        {r.whatsapp_phone && <><dt className="text-black/50">WhatsApp</dt><dd>{r.whatsapp_phone}</dd></>}
+        <dt className="text-black/50">Bank</dt><dd><BankBox kind="rider" id={r.id} bank={r.bank} /></dd>
+        <dt className="text-black/50">Kaise aaya</dt><dd><SignupBadge source={r.signup_source} verified={r.is_phone_verified} /></dd>
         <dt className="text-black/50">Sawari</dt><dd>{r.vehicle_type} · {r.vehicle_reg_no ?? '—'} · license {r.driving_license_no ?? '—'}</dd>
         <dt className="text-black/50">Emergency</dt><dd>{r.emergency_phone ?? '—'}</dd>
         <dt className="text-black/50">Darkhwast</dt><dd>{when(r.applied_at)}</dd>
