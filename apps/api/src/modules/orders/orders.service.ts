@@ -38,6 +38,9 @@ export interface LineIn {
   unitValue: number;
   quantity: number;
   unitPrice: number;
+  /** Prescription orders: the quantity on the pharmacist's bill, and the most allowed for the chosen days. */
+  quotedQuantity?: number | null;
+  supplyMax?: number | null;
 }
 
 @Injectable()
@@ -104,26 +107,26 @@ export class OrdersService {
        LEFT JOIN product_variants v ON v.id = qi.variant_id
        WHERE qi.quotation_id = $1 AND qi.is_available`, [quotationId], c);
     const want = new Map((edits ?? []).map((e) => [e.id, e.quantity]));
-    // The customer may only take less than the pharmacist quoted (the pharmacist checked the quantity
-    // against the prescription). Asking for more at the quoted price was possible before (security review).
-    for (const i of qi.rows) {
-      if (want.has(i.id) && want.get(i.id)! > i.quantity) {
-        throw new BadRequestException('Pharmacy ki batayi tadaad se zyada nahi le sakte. Zyada chahiye to chat mein pharmacy se kahein.');
-      }
-    }
+    const known = new Set(qi.rows.map((i) => i.id as string));
+    if ([...want.keys()].some((id) => !known.has(id))) throw new BadRequestException('Yeh dawai is bill mein nahi.');
+    // The customer may raise or lower a quantity at the pharmacist's price (more strips of the same medicine).
+    // The order then reaches the pharmacy marked "updated" with the bill's quantity next to the new one, and the
+    // pharmacist checks it before accepting (or sends a changed bill, or refuses). Nothing is packed unchecked.
     const kept = qi.rows
-      .map((i) => (want.has(i.id) ? { ...i, quantity: want.get(i.id)! } : i))
+      .map((i) => (want.has(i.id) ? { ...i, quoted: Number(i.quantity), quantity: want.get(i.id)! } : { ...i, quoted: Number(i.quantity) }))
       .filter((i) => i.quantity > 0);
     if (!kept.length) throw new BadRequestException('Kam az kam aik dawai rakhein.');
+    const changed = qi.rows.some((i) => want.has(i.id) && want.get(i.id) !== Number(i.quantity));
     const lines: LineIn[] = kept.map((i) => ({
       variantId: i.variant_id, productName: [i.medicine_name, i.strength].filter(Boolean).join(' '),
       variantLabel: i.unit_label, unitType: i.unit_type ?? 'pack', unitValue: Number(i.unit_value ?? 1),
       quantity: i.quantity, unitPrice: Number(i.unit_price),
+      quotedQuantity: i.quoted, supplyMax: i.max_quantity == null ? null : Number(i.max_quantity),
     }));
     const order = await this.insertOrder(c, {
       customerId, store, flow: 'prescription_quote', lines, quotationId, requestId: q.request_id,
       deliveryMode: q.delivery_mode,
-      quotedDeliveryFee: Number(q.delivery_fee), group,
+      quotedDeliveryFee: Number(q.delivery_fee), group, customerChanged: changed,
       inp: { storeId: q.store_id, addressText: q.delivery_address, lat: q.lat, lng: q.lng, paymentMethod },
     });
     return order;
@@ -172,7 +175,7 @@ export class OrdersService {
   async insertOrder(c: PoolClient, a: {
     customerId: string; store: any; flow: 'direct_cart' | 'prescription_quote'; lines: LineIn[];
     inp: CheckoutInput; deliveryMode: DeliveryMode; quotationId?: string; requestId?: string; quotedDeliveryFee?: number;
-    source?: 'app' | 'website' | 'widget'; externalRef?: string | null; group?: GroupPart;
+    source?: 'app' | 'website' | 'widget'; externalRef?: string | null; group?: GroupPart; customerChanged?: boolean;
   }) {
     // 1. Stock: conditional decrement, fails if anyone else bought the last unit first.
     for (const l of a.lines) {
@@ -181,7 +184,8 @@ export class OrdersService {
         `UPDATE product_variants SET stock_quantity = stock_quantity - $2, updated_at = NOW()
          WHERE id = $1 AND (NOT track_stock OR stock_quantity >= $2) RETURNING stock_quantity`,
         [l.variantId, l.quantity], c);
-      if (!ok) throw new ConflictException({ code: 'OUT_OF_STOCK', variantId: l.variantId, name: l.productName });
+      if (!ok) throw new ConflictException({ code: 'OUT_OF_STOCK', variantId: l.variantId, name: l.productName,
+        message: `${l.productName} itni tadaad mein maujood nahi. Tadaad kam karein.` });
     }
 
     // 2. Money
@@ -203,23 +207,24 @@ export class OrdersService {
       `INSERT INTO orders (order_number, customer_id, store_id, vertical_id, city_id, zone_id, order_flow,
           prescription_request_id, quotation_id, delivery_address, delivery_location, delivery_distance_m, delivery_mode,
           status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note,
-          source, external_ref, commission_base, commission_source, group_id, rider_fee_solo, delivery_fee_normal)
+          source, external_ref, commission_base, commission_source, group_id, rider_fee_solo, delivery_fee_normal, customer_changed)
        VALUES (next_order_number($1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
           ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
-          $28, $29, $30)
-       RETURNING id, order_number, status, total_amount, delivery_otp`,
+          $28, $29, $30, $31)
+       RETURNING id, order_number, status, total_amount, delivery_otp, customer_changed`,
       [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
        a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
        status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null,
        a.source ?? 'app', a.externalRef ?? null, commissionBase, commissionSource,
-       a.group?.groupId ?? null, riderFeeSolo, a.group ? a.group.deliveryFeeNormal : null], c);
+       a.group?.groupId ?? null, riderFeeSolo, a.group ? a.group.deliveryFeeNormal : null, !!a.customerChanged], c);
 
     for (const l of a.lines) {
       await this.db.query(
-        `INSERT INTO order_items (order_id, variant_id, product_name, variant_label, unit_type, unit_value, quantity, unit_price, line_total)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        `INSERT INTO order_items (order_id, variant_id, product_name, variant_label, unit_type, unit_value, quantity, unit_price, line_total,
+           quoted_quantity, supply_max)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [order.id, l.variantId, l.productName, l.variantLabel, l.unitType, l.unitValue, l.quantity, l.unitPrice,
-         round2(l.unitPrice * l.quantity)], c);
+         round2(l.unitPrice * l.quantity), l.quotedQuantity ?? null, l.supplyMax ?? null], c);
       if (l.variantId) {
         await this.db.query(
           `INSERT INTO inventory_movements (variant_id, delta, reason, order_id) VALUES ($1, $2, 'sale', $3)`,
@@ -233,10 +238,11 @@ export class OrdersService {
   }
 
   /** Call after COMMIT: notify the store (only once the order is actually payable). */
-  afterPlaced(o: { id: string; order_number: string; status: string; total_amount: string; storeId: string; flow: string }) {
+  afterPlaced(o: { id: string; order_number: string; status: string; total_amount: string; storeId: string; flow: string;
+                   customer_changed?: boolean }) {
     if (o.status !== 'placed') return;
     this.rt.toStore(o.storeId, 'order.new',
-      { orderId: o.id, orderNumber: o.order_number, flow: o.flow, total: Number(o.total_amount) });
+      { orderId: o.id, orderNumber: o.order_number, flow: o.flow, total: Number(o.total_amount), updated: !!o.customer_changed });
   }
 
   // ------------------------------------------------------------------

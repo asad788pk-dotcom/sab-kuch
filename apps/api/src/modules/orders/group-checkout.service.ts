@@ -32,7 +32,7 @@ export interface BasketPart {
   quotationId?: string;
   requestId?: string;
   validUntil?: string;
-  items: { variantId?: string | null; itemId?: string; name: string; label: string; quantity: number; unitPrice: number; lineTotal: number; inStock: boolean }[];
+  items: { variantId?: string | null; itemId?: string; name: string; label: string; quantity: number; quotedQuantity?: number; unitPrice: number; lineTotal: number; inStock: boolean }[];
   subtotal: number;
   deliveryMode: DeliveryMode;
   deliveryFeeNormal: number | null;    // the fee on its own (null until an address is chosen)
@@ -125,7 +125,7 @@ export class GroupCheckoutService {
       });
     }
 
-    // 2. Prescription bills the customer put in the cart (pharmacist-approved; customer may only take less)
+    // 2. Prescription bills the customer put in the cart (pharmacist-approved; a changed quantity is shown to the pharmacist as an update)
     const qs = await this.db.query(
       `SELECT bq.quotation_id, bq.request_id, bq.items AS edits, q.store_id, q.status, q.valid_until, q.delivery_fee, q.delivery_mode,
               r.status AS r_status, partner_alias(q.store_id) AS store_name, v.name AS type_name, v.slug AS type_slug, v.color,
@@ -141,11 +141,11 @@ export class GroupCheckoutService {
       const edits: { id: string; quantity: number }[] = Array.isArray(q.edits) ? q.edits : [];
       const want = new Map(edits.map((e) => [e.id, e.quantity]));
       const items = qi.rows
-        .map((i) => ({ ...i, quantity: want.has(i.id) ? Math.min(Number(want.get(i.id)), Number(i.quantity)) : Number(i.quantity) }))
+        .map((i) => ({ ...i, quantity: want.has(i.id) ? Number(want.get(i.id)) : Number(i.quantity), quoted: Number(i.quantity) }))
         .filter((i) => i.quantity > 0)
         .map((i) => ({
           itemId: i.id as string, name: [i.medicine_name, i.strength].filter(Boolean).join(' '), label: (i.unit_label ?? '') as string,
-          quantity: i.quantity, unitPrice: Number(i.unit_price), lineTotal: round2(Number(i.unit_price) * i.quantity), inStock: true,
+          quantity: i.quantity, quotedQuantity: i.quoted, unitPrice: Number(i.unit_price), lineTotal: round2(Number(i.unit_price) * i.quantity), inStock: true,
         }));
       let problem: string | null = null;
       if (q.status !== 'sent' || q.r_status !== 'quoted') problem = 'Yeh bill ab band ho chuka. Cart se hata dein.';
@@ -213,9 +213,6 @@ export class GroupCheckoutService {
       const max = new Map(qi.rows.map((i) => [i.id, Number(i.quantity)]));
       for (const e of edits) {
         if (!max.has(e.id)) throw new BadRequestException('Yeh dawai is bill mein nahi.');
-        if (e.quantity > max.get(e.id)!) {
-          throw new BadRequestException('Pharmacy ki batayi tadaad se zyada nahi le sakte. Zyada chahiye to chat mein pharmacy se kahein.');
-        }
       }
       if (!qi.rows.some((i) => (edits.find((e) => e.id === i.id)?.quantity ?? Number(i.quantity)) > 0)) {
         throw new BadRequestException('Kam az kam aik dawai rakhein.');

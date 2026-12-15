@@ -70,7 +70,7 @@ export function OrdersBoard() {
           {active.map((o) => {
             const d = details[o.id];
             return (
-              <article key={o.id} className={`rounded-2xl border bg-white p-4 ${o.status === 'placed' && (o.handover_count ?? 0) > 0 ? 'border-amber-400 ring-2 ring-amber-200' : 'border-line'}`}>
+              <article key={o.id} className={`rounded-2xl border bg-white p-4 ${o.status === 'placed' && (o.handover_count ?? 0) > 0 ? 'border-amber-400 ring-2 ring-amber-200' : o.status === 'placed' && o.customer_changed ? 'border-sky-400 ring-2 ring-sky-200' : 'border-line'}`}>
                 <div className="flex items-center justify-between">
                   <b className="text-lg">{o.order_number}</b>
                   <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-sm font-semibold text-brand">{STATUS_UR[o.status] ?? o.status}</span>
@@ -90,6 +90,9 @@ export function OrdersBoard() {
                     Nuskha aur dawaiyan ghaur se dekhein: sab mojood hain to <b>Accept</b> karein. Koi dawai nahi hai ya badalni hai to
                     <b> Bill badlein</b>: customer se dobara manzoori li jayegi.
                   </div>
+                )}
+                {o.customer_changed && ['placed', 'accepted'].includes(o.status) && o.change_status !== 'pending' && (
+                  <CustomerUpdate order={o} detail={d} />
                 )}
                 {o.change_status === 'pending' && (
                   <p className="mt-3 rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">Naya bill customer ko bheja hai. Manzoori ka intezar…</p>
@@ -112,7 +115,17 @@ export function OrdersBoard() {
                 {d && (
                   <ul className="mt-3 space-y-1 border-t border-line pt-3 text-[15px]">
                     {d.items.map((i) => (
-                      <li key={i.id} className="flex justify-between gap-3"><span>{i.quantity} × {i.product_name} <span className="text-black/50">({i.variant_label})</span></span><span>{rupees(Number(i.line_total))}</span></li>
+                      <li key={i.id} className="flex justify-between gap-3">
+                        <span>
+                          {i.quantity} × {i.product_name} <span className="text-black/50">({i.variant_label})</span>
+                          {i.quoted_quantity != null && i.quoted_quantity !== i.quantity && (
+                            <span className={`ml-1.5 rounded-full px-2 py-0.5 text-xs font-bold ${i.quantity > i.quoted_quantity ? 'bg-sky-100 text-sky-900' : 'bg-black/5 text-black/60'}`}>
+                              bill mein {i.quoted_quantity} tha
+                            </span>
+                          )}
+                        </span>
+                        <span>{rupees(Number(i.line_total))}</span>
+                      </li>
                     ))}
                     {d.delivery_address && <li className="pt-1 text-sm text-black/55">Pata: {d.delivery_address}</li>}
                     {d.rider_name && <li className="text-sm text-black/55">Rider: {d.rider_name} {d.rider_phone}</li>}
@@ -158,6 +171,44 @@ export function OrdersBoard() {
         )}
       </div>
     </Shell>
+  );
+}
+
+/**
+ * "Order update hua": the customer changed quantities on the pharmacist's bill before ordering.
+ * Shows each change (bill -> now), medicines taken off, and anything above the customer's chosen days.
+ */
+function CustomerUpdate({ order, detail }: { order: StoreOrder; detail?: OrderDetail }) {
+  const changed = (detail?.items ?? []).filter((i) => i.quoted_quantity != null && i.quoted_quantity !== i.quantity);
+  const over = (detail?.items ?? []).filter((i) => i.supply_max != null && i.quantity > i.supply_max);
+  const removed = detail?.removed_items ?? [];
+  return (
+    <div className="mt-3 rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
+      <b>🔄 Order update hua: customer ne aap ke bill ki tadaad badli hai.</b>
+      {(changed.length > 0 || removed.length > 0) && (
+        <ul className="mt-1.5 space-y-0.5">
+          {changed.map((i) => (
+            <li key={i.id}>
+              {i.product_name}: bill mein <b>{i.quoted_quantity}</b> → ab <b>{i.quantity}</b>{' '}
+              {i.quantity > (i.quoted_quantity ?? 0) ? <span className="font-semibold text-sky-800">(barhayi)</span> : <span className="text-black/55">(kam ki)</span>}
+            </li>
+          ))}
+          {removed.map((r) => <li key={r.name} className="text-black/60">{r.name}: bill mein {r.quantity} → customer ne hata di</li>)}
+        </ul>
+      )}
+      {over.length > 0 && (
+        <p className="mt-2 rounded-lg bg-amber-100 p-2 font-semibold text-amber-900">
+          ⚠ {over.map((i) => `${i.product_name} (${i.quantity}, din ki hadd ${i.supply_max})`).join(', ')}: customer ki chuni hui dinon ki hadd se zyada.
+          Nuskha dekh kar faisla karein.
+        </p>
+      )}
+      {order.status === 'placed' ? (
+        <p className="mt-2">Naya bill neeche hai. Nayi tadaad check karein: sab mojood hai to <b>Accept</b> kar ke utni hi pack karein.
+          Koi dawai itni nahi hai ya nuskhe ke hisaab se theek nahi to <b>Bill badlein</b> (customer se dobara manzoori) ya <b>Mana karein</b>.</p>
+      ) : (
+        <p className="mt-2">Nayi tadaad ke hisaab se pack karein.</p>
+      )}
+    </div>
   );
 }
 
