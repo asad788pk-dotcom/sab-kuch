@@ -2,6 +2,8 @@
 // and order at once. The order reaches the pharmacy marked as updated: each line keeps the bill's quantity
 // next to the new one, removed medicines are listed, the bill total follows the new quantities, and the
 // socket event says "updated". The pharmacist then accepts and packs the new quantity (or changes the bill).
+// Short of a raised medicine, the pharmacy sends what it has (never below the bill's quantity): the bill,
+// commission and stock follow, and the customer is told which medicine is short and what is coming.
 // Needs the API running with DEV_OTP_INBOX=true and DEMO_DATA=true (local-test setup). Usage: node test/qty-update.js
 const { io } = require('socket.io-client');
 const BASE = process.env.API_URL ?? 'http://localhost:4000', B = BASE + '/v1';
@@ -88,6 +90,47 @@ async function billFor(cust, pharm, items, lines) {
   const q3 = await billFor(cust, pharm, [{ name: 'Risek 20mg', quantity: 1, unit: 'strip' }], [line(0, 'Risek 20mg', 1, 260)]);
   try { await call('POST', `/quotations/${q3.quotationId}/accept`, cust, { paymentMethod: 'COD', items: [{ id: q.items[0].id, quantity: 3 }] }); ok('foreign line refused', false); }
   catch (e) { ok('foreign line refused', e.status === 400); }
+
+  console.log('--- 6. Pharmacy is short of raised medicines: sends what it has, the customer is told');
+  const cev = [];
+  const csock = io(BASE + '/rt', { auth: { token: cust } });
+  csock.onAny((e, p) => cev.push([e, p]));
+  await sleep(600);
+  const q4 = await billFor(cust, pharm,
+    [{ name: 'Risek 20mg', quantity: 1, unit: 'strip' }, { name: 'Augmentin 625mg', quantity: 1, unit: 'strip' }, { name: 'Brufen 400mg', quantity: 1, unit: 'strip' }],
+    [line(0, 'Risek 20mg', 1, 260), line(1, 'Augmentin 625mg', 1, 380), line(2, 'Brufen 400mg', 1, 90)]);
+  const id4 = (re) => q4.items.find((i) => re.test(i.medicine_name)).id;
+  const ord4 = await call('POST', `/quotations/${q4.quotationId}/accept`, cust, { paymentMethod: 'COD',
+    items: [{ id: id4(/risek/i), quantity: 4 }, { id: id4(/augmentin/i), quantity: 3 }, { id: id4(/brufen/i), quantity: 1 }] });
+  const o4 = await call('GET', `/orders/${ord4.orderId}`, pharm);
+  const oi = (re) => o4.items.find((i) => re.test(i.product_name));
+  ok('raised bill: 4x260 + 3x380 + 90 = 2270', Number(o4.subtotal) === 2270, `subtotal ${o4.subtotal}`);
+  const tryAccept = async (trims) => { try { await call('POST', `/orders/${ord4.orderId}/accept`, pharm, { trims }); return 200; } catch (e) { return e.status; } };
+  ok('cannot send less than the bill said', await tryAccept([{ itemId: oi(/risek/i).id, quantity: 0 }]) === 400);
+  ok('cannot "cut" a medicine the customer did not raise', await tryAccept([{ itemId: oi(/brufen/i).id, quantity: 1 }]) === 400);
+  ok('cannot send more than the customer asked', await tryAccept([{ itemId: oi(/risek/i).id, quantity: 4 }]) === 400);
+  const still = await call('GET', `/orders/${ord4.orderId}`, pharm);
+  ok('refused tries change nothing', still.status === 'placed' && Number(still.subtotal) === 2270);
+  const acc = await call('POST', `/orders/${ord4.orderId}/accept`, pharm,
+    { trims: [{ itemId: oi(/risek/i).id, quantity: 1 }, { itemId: oi(/augmentin/i).id, quantity: 2 }] });
+  ok('accepted with what the pharmacy has', acc.ok === true && /Risek/.test(acc.notice ?? ''), JSON.stringify(acc));
+  const a4 = await call('GET', `/orders/${ord4.orderId}`, pharm);
+  const ai = (re) => a4.items.find((i) => re.test(i.product_name));
+  ok('Risek back to the bill quantity 1, Augmentin 2, Brufen 1', ai(/risek/i).quantity === 1 && ai(/augmentin/i).quantity === 2 && ai(/brufen/i).quantity === 1);
+  ok('line totals follow', Number(ai(/risek/i).line_total) === 260 && Number(ai(/augmentin/i).line_total) === 760);
+  ok('bill follows: 260 + 760 + 90 = 1110', Number(a4.subtotal) === 1110 && Number(a4.total_amount) === Number(o4.total_amount) - 1160,
+    `subtotal ${a4.subtotal} total ${a4.total_amount} (was ${o4.total_amount})`);
+  ok('commission follows the smaller bill', Number(a4.commission_amount) < Number(o4.commission_amount), `${o4.commission_amount} -> ${a4.commission_amount}`);
+  ok('order accepted', a4.status === 'accepted');
+  const c4 = await call('GET', `/orders/${ord4.orderId}`, cust);
+  ok('customer notice: Risek not available, bill quantity 1 coming', /Risek.*1 se barha kar 4.*maujood nahi.*1 hi bheji/.test(c4.customer_notice ?? ''), c4.customer_notice);
+  ok('customer notice: Augmentin only 2 coming', /Augmentin.*sirf 2 hai/.test(c4.customer_notice ?? ''));
+  ok('customer sees the new bill', Number(c4.subtotal) === 1110);
+  const sev = await (async () => { for (let t = 0; t < 40; t++) { const e = cev.find(([n, p]) => n === 'order.status' && p.orderId === ord4.orderId && p.status === 'accepted'); if (e) return e; await sleep(250); } return null; })();
+  ok('customer told live (order.status with the note)', /maujood nahi/.test(sev?.[1]?.note ?? ''), JSON.stringify(sev?.[1]));
+  try { await call('POST', `/orders/${ord.orderId}/accept`, pharm, { trims: [{ itemId: a.items[0].id, quantity: 1 }] }); ok('no trims after accept', false); }
+  catch (e) { ok('no trims after accept', e.status === 409 || e.status === 400); }
+  csock.close();
 
   sock.close();
   console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nALL CHECKS PASSED');

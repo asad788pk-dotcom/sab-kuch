@@ -73,6 +73,7 @@ class OrderDetail {
         timerStart = DateTime.tryParse('${j['timer_started_at']}')?.toLocal(),
         timerDue = DateTime.tryParse('${j['timer_due_at']}')?.toLocal(),
         cancelReason = j['cancel_reason'] as String?,
+        customerNotice = j['customer_notice'] as String?,
         pendingChange = j['pending_change'] is Map
             ? BillChange.fromJson(
                 Map<String, dynamic>.from(j['pending_change'] as Map))
@@ -89,6 +90,9 @@ class OrderDetail {
   final LatLng? drop, store, rider;
   final List<OrderItem> items;
   final String? cancelReason;
+
+  /// The pharmacy had less of a medicine the customer raised: what it is sending instead (and the new bill).
+  final String? customerNotice;
 
   /// The pharmacy changed the bill (medicine not in stock, substitute): the customer approves or declines.
   final BillChange? pendingChange;

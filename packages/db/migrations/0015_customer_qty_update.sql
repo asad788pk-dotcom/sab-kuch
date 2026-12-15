@@ -4,3 +4,6 @@
 ALTER TABLE orders      ADD COLUMN IF NOT EXISTS customer_changed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS quoted_quantity  INT;   -- quantity on the pharmacist's bill (prescription orders)
 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS supply_max       INT;   -- most units for the customer's chosen days, if any
+-- When the pharmacy has less than the customer's raised quantity, it sends what it has (never below the bill's own
+-- quantity) and the customer is told in plain words; the order keeps that message.
+ALTER TABLE orders      ADD COLUMN IF NOT EXISTS customer_notice  TEXT;

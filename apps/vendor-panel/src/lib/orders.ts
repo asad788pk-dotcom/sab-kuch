@@ -33,6 +33,8 @@ export interface OrderItem {
 export interface ChangeLine { name: string; label?: string; quantity: number; unitPrice: number; note?: string }
 export interface OrderDetail extends StoreOrder {
   subtotal?: string; delivery_fee?: string; commission_amount?: string;
+  /** What the customer was told when the shop sent less of a raised medicine. */
+  customer_notice?: string | null;
   items: OrderItem[]; delivery_address?: string; rider_name?: string | null; rider_phone?: string | null;
   /** The customer's own photos and typed list (prescription orders). */
   rx?: { kind: string; image_urls: string[]; customer_items?: { name: string; quantity?: number; unit?: string }[] | null; customer_note?: string | null } | null;
@@ -59,7 +61,9 @@ export const STATUS_UR: Record<string, string> = {
 export const ordersApi = {
   list: (storeId: string) => api<StoreOrder[]>(`/orders/store/${storeId}`),
   detail: (id: string) => api<OrderDetail>(`/orders/${id}`),
-  accept: (id: string) => api(`/orders/${id}/accept`, { method: 'POST' }),
+  /** trims: a medicine the customer raised but the shop has less of: send what it has (at least the bill's quantity). */
+  accept: (id: string, trims: { itemId: string; quantity: number }[] = []) =>
+    api(`/orders/${id}/accept`, { method: 'POST', body: JSON.stringify(trims.length ? { trims } : {}) }),
   reject: (id: string, reason: string) => api(`/orders/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
   change: (id: string, lines: ChangeLine[], note?: string) =>
     api<{ changeId: string; newTotal: number }>(`/orders/${id}/changes`, { method: 'POST', body: JSON.stringify({ lines, note }) }),

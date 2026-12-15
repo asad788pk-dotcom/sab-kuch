@@ -8,7 +8,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { OutboxService } from '../backoffice/outbox.service';
 import { DispatchService } from '../dispatch/dispatch.service';
-import { quoteDelivery, resolveCommission, riderShare, round2 } from './pricing';
+import { applyCommission, commissionTerms, quoteDelivery, resolveCommission, riderShare, round2 } from './pricing';
 
 export interface CheckoutInput {
   storeId: string;
@@ -270,6 +270,74 @@ export class OrdersService {
     this.rt.toOrder(orderId, 'order.status', { orderId, status: to, at: new Date().toISOString(), note });
     this.rt.toUser(o.customer_id, 'order.status', { orderId, status: to, at: new Date().toISOString(), note });
     return { ok: true };
+  }
+
+  /**
+   * Pharmacy accepts an order the customer updated, but has less of a medicine whose quantity the customer raised.
+   * It sends what it has: never less than its own bill said (a cut below the bill needs the customer's yes through
+   * "Bill badlein"), never more than the customer asked. The bill, stock and commission follow; the customer is told.
+   */
+  async acceptWithTrims(orderId: string, actorUserId: string, trims: { itemId: string; quantity: number }[]) {
+    if (!trims.length) return this.transition(orderId, 'accepted', actorUserId);
+    let note = '';
+    await this.db.tx(async (c) => {
+      const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
+      if (!o) throw new NotFoundException();
+      if (o.status !== 'placed') throw new ConflictException('Yeh order pehle hi aage barh chuka.');
+      if (!o.customer_changed) throw new BadRequestException('Is order mein customer ne tadaad nahi badli.');
+      if (o.payment_status === 'paid') throw new BadRequestException('Online paisay mil chuke: tadaad kam karne ke liye "Bill badlein" istemal karein.');
+      const items = (await this.db.query(`SELECT * FROM order_items WHERE order_id = $1 FOR UPDATE`, [orderId], c)).rows;
+      const lines: string[] = [];
+      const seen = new Set<string>();
+      for (const t of trims) {
+        const it = items.find((i) => String(i.id) === String(t.itemId));
+        if (!it || seen.has(String(it.id))) throw new BadRequestException('Yeh dawai is order mein nahi.');
+        seen.add(String(it.id));
+        const now = Number(it.quantity);
+        const quoted = it.quoted_quantity == null ? null : Number(it.quoted_quantity);
+        if (quoted == null || now <= quoted) throw new BadRequestException(`${it.product_name}: customer ne is ki tadaad nahi barhayi.`);
+        const q = Number(t.quantity);
+        if (!Number.isInteger(q) || q < quoted || q >= now) {
+          throw new BadRequestException(`${it.product_name}: ${quoted} se ${now - 1} tak likhein (bill mein ${quoted} thi).`);
+        }
+        const back = now - q;
+        await this.db.query(`UPDATE order_items SET quantity = $2, line_total = $3 WHERE id = $1`,
+          [it.id, q, round2(Number(it.unit_price) * q)], c);
+        if (it.variant_id) {
+          await this.db.query(`UPDATE product_variants SET stock_quantity = stock_quantity + $2 WHERE id = $1`, [it.variant_id, back], c);
+          await this.db.query(`INSERT INTO inventory_movements (variant_id, delta, reason, order_id) VALUES ($1,$2,'cancel_restock',$3)`,
+            [it.variant_id, back, orderId], c);
+        }
+        const name = [it.product_name, it.variant_label].filter(Boolean).join(' ');
+        lines.push(q === quoted
+          ? `${name}: aap ne ${quoted} se barha kar ${now} ki thi, itni maujood nahi. Pehle wali tadaad ${quoted} hi bheji ja rahi hai.`
+          : `${name}: aap ne ${quoted} se barha kar ${now} ki thi, pharmacy ke paas sirf ${q} hai. ${q} bheji ja rahi hai.`);
+      }
+      const sub = round2(items.reduce((t, i) => {
+        const tr = trims.find((x) => String(x.itemId) === String(i.id));
+        return t + Number(i.unit_price) * (tr ? Number(tr.quantity) : Number(i.quantity));
+      }, 0));
+      const cut = round2(Number(o.subtotal) - sub);
+      const terms = await commissionTerms(this.db, o.store_id, c);
+      const base = round2(sub - Number(o.discount_amount ?? 0));
+      const comm = applyCommission(terms, base);
+      note = lines.join('\n') + `\nNaya bill: Rs ${round2(Number(o.total_amount) - cut)}.`;
+      await this.db.query(
+        `UPDATE orders SET subtotal = $2, total_amount = total_amount - $3, commission_rate = $4, commission_amount = $5,
+           commission_base = $6, commission_source = $7, customer_notice = $8, updated_at = NOW()
+         WHERE id = $1`, [orderId, sub, cut, comm.rate, comm.amount, base, terms.source, note], c);
+      if (o.group_id) {
+        await this.db.query(
+          `UPDATE order_groups g SET subtotal = x.sub, total_amount = x.total, updated_at = NOW()
+           FROM (SELECT COALESCE(sum(subtotal),0) AS sub, COALESCE(sum(total_amount),0) AS total FROM orders WHERE group_id = $1) x
+           WHERE g.id = $1`, [o.group_id], c);
+      }
+      await this.db.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, before, after) VALUES ($1,'order.qty_trimmed','order',$2,$3,$4)`,
+        [actorUserId, orderId, JSON.stringify({ subtotal: Number(o.subtotal) }), JSON.stringify({ subtotal: sub, trims })], c);
+      await this.transition(orderId, 'accepted', actorUserId, note, c);
+    });
+    return { ok: true, notice: note };
   }
 
   private async restock(orderId: string, c: PoolClient) {
