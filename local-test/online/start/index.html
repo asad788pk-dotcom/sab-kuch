@@ -28,13 +28,15 @@
   label { display: block; margin-top: 10px; font-weight: bold; }
   input, select, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid #c9ced5; border-radius: 8px; background: #fff; }
   textarea { min-height: 90px; }
+  .role { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+  .role h3 { margin: 0 0 4px; font-size: 19px; }
   #fbMsg { margin-top: 10px; font-weight: bold; }
 </style>
 </head>
 <body>
 <header>
   <h1>SAB KUCH: ٹیسٹ کا صفحہ</h1>
-  <p>ملتان کی دوائیں گھر پہنچانے والی ایپ۔ یہ صرف ٹیسٹ ہے، اصل آرڈر نہیں بنتے۔</p>
+  <p>ملتان میں دوائی، سودا اور سروس گھر تک۔ کمپیوٹر اور موبائل دونوں پر۔ یہ ابھی ٹیسٹ ہے، اصل آرڈر نہیں بنتے۔</p>
 </header>
 <main>
 
@@ -47,33 +49,47 @@
   </ul>
 </section>
 
-<section>
-  <h2>1. ایپ انسٹال کریں (صرف Android)</h2>
-  <p>جو ٹیسٹ کرنا ہو اس کی ایپ ڈاؤن لوڈ کریں:</p>
-  <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-customer.apk">گاہک کی ایپ</a>
-  <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-rider.apk">رائیڈر کی ایپ</a>
-  <p class="note">یہ لنک ہمیشہ ایک جیسے رہتے ہیں اور ان پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ اگر نہ کھلیں تو یہاں سے لیں: <a href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>گاہک</a>، <a href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر</a>۔</p>
-  <p class="note">فون پوچھے کہ "نامعلوم ایپ" انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔ اگر "App not installed" آئے تو پرانا ٹیسٹ ورژن ہٹا کر دوبارہ انسٹال کریں۔</p>
-  <p class="note">نیا ورژن آنے پر ایپ کھولتے ہی نیچے سبز پیغام آئے گا: "Naya version aa gaya hai"۔ Update دبائیں اور انسٹال کر لیں، دوبارہ لنک لینے کی ضرورت نہیں۔</p>
-  <p class="note" id="iphoneNone">iPhone والے: ابھی صرف Android ایپ ہے۔ آپ فارمیسی پینل (نیچے) کسی بھی کمپیوٹر یا فون کے براؤزر میں ٹیسٹ کر سکتے ہیں۔</p>
-  <div id="iphoneWeb" hidden>
-    <p><b>iPhone والے:</b> نیچے والا بٹن <b>Safari</b> میں کھولیں، پھر نیچے شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ ہوم اسکرین پر آ جائے گی۔ اس میں سرور کا پتا لکھنے کی ضرورت نہیں۔</p>
-    <a class="btn light" href="/customer/">گاہک کی ایپ (iPhone)</a>
-    <a class="btn light" href="/rider/">رائیڈر کی ایپ (iPhone)</a>
-    <p class="note">iPhone والی رائیڈر ایپ ابھی ٹیسٹ کے لیے ملتان کے اندر خود ہی ایک فرضی مقام دکھاتی ہے۔</p>
+<section id="open">
+  <h2>1. SAB KUCH کھولیں: کمپیوٹر پر یا موبائل پر</h2>
+  <p>ہر ایک کا لاگ ان ایک جیسا ہے: <b>یوزر آئی ڈی = موبائل نمبر</b>، پھر <b>پاس ورڈ</b>۔ کوئی SMS نہیں آتا۔</p>
+
+  <div class="role">
+    <h3>گاہک</h3>
+    <p><b>کمپیوٹر پر:</b> یہ لنک براؤزر (Chrome یا Edge) میں کھولیں اور نمبر اور پاس ورڈ سے لاگ ان کریں۔</p>
+    <div class="box"><a class="ltr" id="customerLink" href="#">...</a><button class="btn light" type="button" data-copy="customerLink">کاپی کریں</button></div>
+    <p><b>Android موبائل پر:</b> ایپ ڈاؤن لوڈ کر کے انسٹال کریں۔</p>
+    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-customer.apk">گاہک کی ایپ (APK)</a>
+    <p><b>iPhone پر:</b> اوپر والا کمپیوٹر والا لنک <b>Safari</b> میں کھولیں، پھر شیئر کا نشان دبا کر "Add to Home Screen" چنیں۔ ایپ کا نشان ہوم اسکرین پر آ جائے گا۔</p>
   </div>
+
+  <div class="role">
+    <h3>دکان، فارمیسی یا سروس والے</h3>
+    <p><b>کمپیوٹر پر:</b> یہ لنک براؤزر میں کھولیں اور دکان والے نمبر اور پاس ورڈ سے لاگ ان کریں۔ آرڈر، بکنگ، سامان، تصویریں، حساب اور بل سب یہیں ہیں۔</p>
+    <div class="box"><a class="ltr" id="pharmacyLink" href="#">...</a><button class="btn light" type="button" data-copy="pharmacyLink">کاپی کریں</button></div>
+    <p><b>موبائل پر (Android یا iPhone):</b> یہی لنک فون کے براؤزر میں کھولیں۔ پینل فون کی اسکرین کے حساب سے بن جاتا ہے۔ ایپ کی طرح نشان چاہیے تو Chrome میں ⋮ دبا کر "Add to Home screen" یا "Install app" چنیں، iPhone پر Safari میں شیئر کے نشان سے "Add to Home Screen"۔</p>
+  </div>
+
+  <div class="role">
+    <h3>رائیڈر (صرف موبائل)</h3>
+    <a class="btn" href="https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-rider.apk">رائیڈر کی ایپ (APK)</a>
+    <p id="riderIphone" hidden><b>iPhone پر:</b> <a href="/rider/">یہ لنک</a> Safari میں کھولیں اور "Add to Home Screen" چنیں۔</p>
+  </div>
+
+  <p class="note">APK کے لنک ہمیشہ ایک جیسے رہتے ہیں اور ان پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ اگر نہ کھلیں تو یہاں سے لیں: <a href="/apk/SAB-KUCH-customer_app-phone-test.apk" download>گاہک</a>، <a href="/apk/SAB-KUCH-rider_app-phone-test.apk" download>رائیڈر</a>۔</p>
+  <p class="note">فون پوچھے کہ "نامعلوم ایپ" انسٹال کریں؟ تو اس بار کے لیے اجازت دے دیں۔ Play Protect کا پیغام آئے تو "پھر بھی انسٹال کریں" دبائیں۔ اگر "App not installed" آئے تو پرانا ورژن ہٹا کر دوبارہ انسٹال کریں۔ نیا ورژن آنے پر ایپ میں سبز پیغام آئے گا: "Naya version aa gaya hai"۔</p>
+  <p class="note">ایڈمن پینل صرف مالک اور ان کے عملے کے لیے ہے۔ اس کا پتا اور لاگ ان ٹیسٹ چلانے والے سے لیں۔</p>
 </section>
 
 <section>
-  <h2>2. ایپ میں سرور کا پتا لکھیں</h2>
-  <p>ایپ کھولنے پر "Server ka address" مانگے گی۔ وہاں یہ لکھیں:</p>
+  <h2>2. Android ایپ میں سرور کا پتا لکھیں</h2>
+  <p>Android ایپ کھولنے پر "Server ka address" مانگے گی (کمپیوٹر والے لنک اور iPhone میں یہ ضرورت نہیں)۔ وہاں یہ لکھیں:</p>
   <div class="box"><span class="ltr big" id="server">...</span><button class="btn light" type="button" data-copy="server">کاپی کریں</button></div>
   <p class="note" id="serverChanges">یہ پتا کبھی کبھی بدل جاتا ہے۔ ایپ کہے کہ سرور نہیں ملا تو یہی صفحہ دوبارہ کھولیں اور نیا پتا لکھیں۔</p>
 </section>
 
 <section>
   <h2>3. ٹیسٹ والے نمبر اور پاس ورڈ</h2>
-  <p>SMS نہیں آتا۔ ایپ میں موبائل نمبر لکھ کر "Aage" دبائیں، پھر پاس ورڈ لکھیں۔ ان سب نمبروں کا پاس ورڈ یہی ہے:</p>
+  <p>SMS نہیں آتا۔ موبائل نمبر لکھ کر "Aage" دبائیں، پھر پاس ورڈ لکھیں (کمپیوٹر اور موبائل دونوں پر یہی)۔ ان سب نمبروں کا پاس ورڈ یہی ہے:</p>
   <div class="box"><span>پاس ورڈ:</span><span class="ltr big" id="password">...</span><button class="btn light" type="button" data-copy="password">کاپی کریں</button></div>
   <p class="note">ہر ٹیسٹر الگ نمبر لے، تاکہ ایک دوسرے کے آرڈر نہ ملیں۔</p>
   <table>
@@ -88,23 +104,18 @@
     <tr><td>رائیڈر 1</td><td class="ltr">03000000021</td><td>رائیڈر کی ایپ</td></tr>
     <tr><td>رائیڈر 2</td><td class="ltr">03000000022</td><td>رائیڈر کی ایپ</td></tr>
     <tr><td>رائیڈر 3</td><td class="ltr">03000000023</td><td>رائیڈر کی ایپ</td></tr>
-    <tr><td>فارمیسی (گلگشت فارمیسی)</td><td class="ltr">03002222222</td><td>فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (ٹیسٹ فارمیسی کینٹ)</td><td class="ltr">03000000011</td><td>فارمیسی پینل</td></tr>
-    <tr><td>فارمیسی (ٹیسٹ فارمیسی بوسن روڈ)</td><td class="ltr">03000000012</td><td>فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (گلگشت فارمیسی)</td><td class="ltr">03002222222</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (شاہ رکنِ عالم میڈیکل)</td><td class="ltr">03006666666</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (ٹیسٹ فارمیسی کینٹ)</td><td class="ltr">03000000011</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><td>فارمیسی (ٹیسٹ فارمیسی بوسن روڈ)</td><td class="ltr">03000000012</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><td>سروس (پلمبر وغیرہ) 1 سے 3</td><td class="ltr">03000000031 سے 33</td><td>دکان / فارمیسی پینل</td></tr>
+    <tr><td>دکان (سودا وغیرہ) 1 سے 3</td><td class="ltr">03000000041 سے 43</td><td>دکان / فارمیسی پینل</td></tr>
   </table>
   <p class="note">کسی اور نمبر سے لاگ ان کرنا ہو تو ٹیسٹ چلانے والا ایڈمن پینل سے اس نمبر کا اکاؤنٹ اور پاس ورڈ بناتا ہے۔</p>
 </section>
 
 <section>
-  <h2>4. فارمیسی پینل (براؤزر میں)</h2>
-  <p>فارمیسی والا حصہ ایپ نہیں، ویب سائٹ ہے۔ کمپیوٹر یا فون کے براؤزر میں کھولیں اور فارمیسی والے نمبر سے لاگ ان کریں:</p>
-  <div class="box"><a class="ltr" id="pharmacyLink" href="#">...</a><button class="btn light" type="button" data-copy="pharmacyLink">کاپی کریں</button></div>
-  <p class="note">ایڈمن پینل صرف مالک اور ان کے عملے کے لیے ہے۔ اس کا پتا اور لاگ ان ٹیسٹ چلانے والے سے لیں۔</p>
-</section>
-
-<section>
-  <h2>5. کیا کیا ٹیسٹ کریں</h2>
+  <h2>4. کیا کیا ٹیسٹ کریں</h2>
   <p><b>گاہک:</b></p>
   <ol>
     <li>لاگ ان کریں اور اپنا پتا ملتان میں نقشے پر لگائیں (ٹیسٹ صرف ملتان میں چلتا ہے، آپ کہیں بھی ہوں پن ملتان میں رکھیں)۔</li>
@@ -126,7 +137,7 @@
 </section>
 
 <section id="feedback">
-  <h2>6. کوئی مسئلہ ملا؟ یہاں بتائیں</h2>
+  <h2>5. کوئی مسئلہ ملا؟ یہاں بتائیں</h2>
   <p class="note">جو کچھ عجیب لگے، غلط ہو یا سمجھ نہ آئے، سب لکھیں۔ چھوٹی بات بھی کام کی ہے۔</p>
   <form id="fb">
     <label for="fbName">آپ کا نام</label>
@@ -183,13 +194,15 @@
     .then(function (j) {
       document.getElementById('password').textContent = /^\S{6,40}$/.test(j.password || '') ? j.password : 'ٹیسٹ چلانے والے سے پوچھیں';
       setLink('pharmacyLink', /^https:\/\/[a-z0-9.-]+$/.test(j.pharmacy || '') ? j.pharmacy : '');
+      setLink('customerLink', j.web === true ? location.origin + '/customer/' : '');
       if (j.fixed === true) document.getElementById('serverChanges').hidden = true;
       if (j.fixed === true) document.getElementById('marketing').hidden = false;
-      if (j.web === true) { document.getElementById('iphoneNone').hidden = true; document.getElementById('iphoneWeb').hidden = false; }
+      if (j.web === true) document.getElementById('riderIphone').hidden = false;
     })
     .catch(function () {
       document.getElementById('password').textContent = 'ٹیسٹ چلانے والے سے پوچھیں';
       setLink('pharmacyLink', '');
+      setLink('customerLink', '');
     });
 
   document.querySelectorAll('[data-copy]').forEach(function (b) {
