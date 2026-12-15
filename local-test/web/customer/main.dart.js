@@ -56995,8 +56995,8 @@ p=B.d.bt(p.a.a)
 s=A.bC(s).c
 s===$&&A.a()
 s.ee(new A.hu(r,p))},
-H(a){var s=this,r=null,q=A.e0(r,!0,r,r,r,r,B.a8M,r),p=A.beb(s.gD2(),s.f,!0,B.Ua,new A.aKu(s),r,B.Ub,16),o=s.r,n=o?r:s.gaqN(),m=t.p
-return A.dQ(q,r,A.bH(A.b([A.cj(A.i1(B.H,A.b([p,A.rQ(12,new A.Wo(o?B.a2s:B.u6,"me",n,B.a8l,r),r,r,r,12,r,r),B.Qi,A.rQ(r,A.cZ(new A.ae(B.cE,A.L("Naqsha khiskayein taa ke laal pin aap ke ghar par aa jaye.\n"+B.e.X(s.gD2().a,5)+", "+B.e.X(s.gD2().b,5),r,r,r,r,r,r,r),r),r,B.M,r),r,r,12,12,12,r)],m),B.B,B.b1,r),1),A.eN(!1,B.F,!0,r,A.hw(!0,new A.ae(B.jo,A.bH(A.b([A.hz(r,!1,s.gWA(),A.vL(r,r,r,r,r,r,r,r,!0,r,r,r,r,r,s.w,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,"House 12, Street 4, Gulgasht Colony",r,r,r,r,r,r,r,r,"Ghar no., gali, mohalla",!0,!0,!1,r,r,r,r,r,r,r,r,r,r,r,r,r,r),!0,r,r,1,r,!1,r,r,B.bf,r),B.bq,A.fK(B.a8y,s.gaoB(),r)],m),B.o,B.l,B.av),r),!1,B.M,!1),B.p,B.k,0,r,r,r,r,r,B.bo)],m),B.o,B.l,B.n),r)}}
+H(a){var s=this,r=null,q=A.e0(r,!0,r,r,r,r,B.a8O,r),p=A.beb(s.gD2(),s.f,!0,B.Ua,new A.aKu(s),r,B.Ub,16),o=s.r,n=o?r:s.gaqN(),m=t.p
+return A.dQ(q,r,A.bH(A.b([A.cj(A.i1(B.H,A.b([p,A.rQ(12,new A.Wo(o?B.a2s:B.u6,"me",n,B.a8l,r),r,r,r,12,r,r),B.Qi,A.rQ(r,A.cZ(new A.ae(B.cE,A.L("Naqsha khiskayein taa ke laal pin aap ke ghar par aa jaye.\n"+B.e.X(s.gD2().a,5)+", "+B.e.X(s.gD2().b,5),r,r,r,r,r,r,r),r),r,B.M,r),r,r,12,12,12,r)],m),B.B,B.b1,r),1),A.eN(!1,B.F,!0,r,A.hw(!0,new A.ae(B.jo,A.bH(A.b([A.hz(r,!1,s.gWA(),A.vL(r,r,r,r,r,r,r,r,!0,r,r,r,r,r,s.w,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,"House 12, Street 4, Gulgasht Colony",r,r,r,r,r,r,r,r,"Ghar no., gali, mohalla",!0,!0,!1,r,r,r,r,r,r,r,r,r,r,r,r,r,r),!0,r,r,1,r,!1,r,r,B.bf,r),B.bq,A.fK(B.a8z,s.gaoB(),r)],m),B.o,B.l,B.av),r),!1,B.M,!1),B.p,B.k,0,r,r,r,r,r,B.bo)],m),B.o,B.l,B.n),r)}}
 A.aKq.prototype={
 $0(){return this.a.r=!0},
 $S:0}
@@ -57292,7 +57292,7 @@ if(q.x){k=A.cj(A.J7(B.fE,q.y?p:new A.aNm(q),p),1)
 j=A.vk(A.T(a).ax.fy,p,p,p,p,p)
 i=q.y
 r=i?p:q.gaA2()
-k=A.b([k,B.cs,A.cj(A.fK(A.L(i?"Ho raha hai\u2026":"Haan, rad karein",p,p,p,p,p,p,p),r,j),1)],s)}else k=A.b([A.cj(A.J7(A.L(j?"Na manein":"Rad karein",p,p,p,p,p,p,p),new A.aNn(q),p),1),B.cs,A.cj(A.Wi(B.PU,B.a9c,new A.aNo(n,o),p),2)],s)
+k=A.b([k,B.cs,A.cj(A.fK(A.L(i?"Ho raha hai\u2026":"Haan, rad karein",p,p,p,p,p,p,p),r,j),1)],s)}else k=A.b([A.cj(A.J7(A.L(j?"Na manein":"Rad karein",p,p,p,p,p,p,p),new A.aNn(q),p),1),B.cs,A.cj(A.Wi(B.PU,B.a9d,new A.aNo(n,o),p),2)],s)
 h.push(A.by(k,B.o,B.l,B.n,0))
 return A.bz(p,p,p,A.eN(!1,B.F,!0,m,A.h5(l,new A.aNp(q),new A.ae(B.Nm,A.bH(h,B.dT,B.l,B.av),p)),B.p,B.k,14,p,B.E,p,p,p,B.bo),!1,p,p,!1,p,!1,p,p,p,p,p,p,p,p,p,p,!0,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p,p)}}
 A.aNg.prototype={
@@ -57624,7 +57624,7 @@ if(s==null){i=A.b([],i)
 s=l.w
 i.push(A.hz(k,!1,s,A.vL(k,k,k,k,k,k,k,k,!0,k,k,k,k,k,k,k,k,k,k,k,k,k,k,k,k,k,A.bBd(s.a.a),k,k,k,k,"03xx xxxxxxx",k,k,k,k,k,k,k,k,"Mobile number",!0,!0,!1,k,k,k,k,k,k,k,k,k,k,k,k,k,k),!0,B.FT,k,1,k,!1,new A.aSe(l),k,B.bf,k))
 i.push(B.bb)
-i.push(A.fK(B.a94,l.ax?k:l.ga0x(),k))
+i.push(A.fK(B.a95,l.ax?k:l.ga0x(),k))
 i.push(B.b6)
 i.push(A.L("Naye hain? Bas number likhein, account khud ban jayega.",k,k,k,k,j.Q.bJ(B.E),B.bB,k))
 B.b.M(h,i)}else{r=j.y
@@ -57796,7 +57796,7 @@ j=$.b8I()
 k.push(A.L((r?f:s.gGR().length!==0)===!0?"Assalam o Alaikum, "+s.gGR():"Assalam o Alaikum",j,f,f,f,B.ai,f,f))
 k.push(A.L("Dawai mangwaein",f,f,f,f,e.f.pE(B.b3),f,f))
 k.push(B.cd)
-k.push(B.a8C)
+k.push(B.a8D)
 k.push(B.dC)
 if(m>=700){r=A.b([],o)
 for(i=0;i<3;++i){j=B.uG[i].a
@@ -57860,7 +57860,7 @@ if(a===2)A.bC(this.a).cm("/help",null,t.X)},
 $S:26}
 A.Rx.prototype={
 H(a){var s=this,r=null,q=s.c.d,p=A.c0(16),o=A.c0(16),n=A.cJ(r,A.e5(s.d,B.U,r,r),B.p,r,r,B.I3,r,48,r,r,r,r,48),m=t.p,l=A.b([A.L(q,r,r,r,r,B.d9,r,r)],m)
-if(s.f)l.push(A.cJ(r,B.a99,B.p,r,r,new A.c5(B.iQ,r,r,A.c0(20),r,r,B.W),r,r,r,B.tf,r,r,r))
+if(s.f)l.push(A.cJ(r,B.a9a,B.p,r,r,new A.c5(B.iQ,r,r,A.c0(20),r,r,B.W),r,r,r,B.tf,r,r,r))
 return A.bz(r,!0,r,A.eN(!1,B.F,!0,r,A.fs(!1,o,!0,new A.ae(B.jo,A.by(A.b([n,B.fx,A.cj(A.bH(A.b([A.fY(l,B.dF,0,8),B.er,A.L(s.e,r,r,r,r,B.fC,r,r)],m),B.L,B.l,B.n),1)],m),B.o,B.l,B.n,0),r),r,!0,r,r,r,r,r,r,r,r,r,new A.b0n(s,a),r,r,r,r,r,r,r),B.p,B.k,0,r,r,new A.d3(p,B.iA),r,r,B.bo),!1,r,r,!0,r,!1,r,r,r,r,r,r,r,r,r,q,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r,r)}}
 A.b0n.prototype={
 $0(){return A.bC(this.b).cm("/rx/new?kind="+this.a.c.c,null,t.X)},
@@ -58591,7 +58591,7 @@ p=B.b.fs(B.TN,s)
 r=A.e0(f,!0,f,f,f,f,A.L("#"+e.b,f,f,f,f,f,f,f),f)
 o=t.p
 n=A.b([],o)
-if(g.a.e&&s===B.eE)n.push(A.cJ(f,B.a8D,B.p,f,f,new A.c5(B.cl,f,f,A.c0(12),f,f,B.W),f,f,B.rZ,B.cE,f,f,f))
+if(g.a.e&&s===B.eE)n.push(A.cJ(f,B.a8E,B.p,f,f,new A.c5(B.cl,f,f,A.c0(12),f,f,B.W),f,f,B.rZ,B.cE,f,f,f))
 m=A.kJ(e.CW)
 l=e.e
 l=A.L(l==null?e.d:l,f,f,f,f,B.pr,f,f)
@@ -58636,7 +58636,7 @@ m=e.a
 n.push(A.fY(A.b([new A.pd("booking",m,"Tasveer / baat",s.gAH(),f,f),new A.wM("booking",m,"Bill print / PDF",f)],o),B.bV,10,10))
 n.push(B.bq)
 if(s===B.eE||s===B.fU||s===B.fV){s=g.z?f:g.galF()
-n.push(A.J7(B.a8w,s,A.b69(f,f,f,f,f,f,f,f,f,f,f,B.a2j,f,f,f,f,f,f,f,f)))}return A.dQ(r,f,A.wR(A.eW(n,B.t7,f,B.T,!1),g.ga0s()),f)},
+n.push(A.J7(B.a8x,s,A.b69(f,f,f,f,f,f,f,f,f,f,f,B.a2j,f,f,f,f,f,f,f,f)))}return A.dQ(r,f,A.wR(A.eW(n,B.t7,f,B.T,!1),g.ga0s()),f)},
 a2i(a,b,c){var s=null,r=A.eB(A.L(a,s,s,s,s,B.ai,s,s),s,120)
 return new A.ae(B.mz,A.by(A.b([r,A.cj(A.L(b,s,s,s,s,A.ci(s,s,s,s,s,s,s,s,s,s,s,s,s,s,c?B.aR:B.ap,s,s,!0,s,s,s,s,s,s,s,s),s,s),1)],t.p),B.L,B.l,B.n,0),s)},
 Et(a,b){return this.a2i(a,b,!1)}}
@@ -58798,12 +58798,12 @@ l=b.c
 if(l!=null)m.push(A.L(l,s,s,s,s,B.fC,s,s))
 l=b.d
 if(l!=null&&l.length!==0)B.b.M(m,A.b([B.cd,A.L(l,s,s,s,s,s,s,s)],n))
-if(!b.e)m.push(B.a8W)
+if(!b.e)m.push(B.a8X)
 return A.cJ(s,A.by(A.b([new A.nT(o,r,52,s),B.fx,A.cj(A.bH(m,B.L,B.l,B.n),1)],n),B.L,B.l,B.n,0),B.p,s,s,new A.c5(q,s,s,p,s,s,B.W),s,s,s,B.jo,s,s,s)},
 az6(a){var s=null,r=A.e0(s,!0,s,s,s,s,A.L(a.b,s,s,s,s,s,s,s),s),q=this.c
 q.toString
 q=A.uc(A.bm(q,B.b7,t.w).w.a.a,16,760,16)
-return A.dQ(r,s,A.eW(A.b([this.KO(0,a),B.bb,B.a8L,B.bq,A.Wi(B.nz,B.a8v,new A.aMo(this),s)],t.p),q,s,B.T,!1),s)},
+return A.dQ(r,s,A.eW(A.b([this.KO(0,a),B.bb,B.a8N,B.bq,A.Wi(B.nz,B.a8w,new A.aMo(this),s)],t.p),q,s,B.T,!1),s)},
 aBy(a){var s,r,q,p,o,n,m=null,l=A.fk(a.as),k=A.e0(m,!0,m,m,m,m,A.L(a.b,m,m,m,m,m,m,m),m),j=this.c
 j.toString
 j=A.uc(A.bm(j,B.b7,t.w).w.a.a,16,760,16)
@@ -58847,7 +58847,7 @@ if(i.length>1){h=A.b([A.uP(a,B.aa4,new A.aME(b),b.ax==null)],j)
 for(g=i.length,f=a2.at,e=0;e<i.length;i.length===g||(0,A.B)(i),++e){d=i[e]
 c=d.d
 h.push(A.uP(A.e5(A.kJ(c==null?f:c),a0,a,16),A.L(d.b,a,a,a,a,a,a,a),new A.aMF(b,d),b.ax===d.a))}B.b.M(a1,A.b([B.b6,A.fY(h,B.bV,8,8)],j))}a1.push(B.b6)
-a1.push(A.fY(A.b([B.a90,new A.pd("shop",a2.a,"Tasveer bhej kar poochein",!1,a,a)],j),B.dF,0,8))
+a1.push(A.fY(A.b([B.a91,new A.pd("shop",a2.a,"Tasveer bhej kar poochein",!1,a,a)],j),B.dF,0,8))
 a1.push(B.b6)
 i=q.length
 if(i===0)a1.push(new A.nd(J.eG(b.x)?"Is dukaan ne abhi saman nahi dala.":"Yeh cheez is dukaan mein nahi mili.",B.tX,a))
@@ -58865,7 +58865,7 @@ if(h!=null)i.push(new A.ae(B.N_,A.oO(k,A.m_(A.c0(10),A.Hx(h,new A.aMq(),B.dg,150
 h=a.b
 i.push(A.L(h,k,k,k,k,B.bJ,k,k))
 s=a.d
-if(s.length===0)i.push(new A.ae(B.Na,A.fY(A.b([B.a98,new A.pd("shop",l.a.d,"Qeemat poochein",!1,h+": is ki qeemat kya hai? Mojood hai?",k)],j),B.dF,0,8),k))
+if(s.length===0)i.push(new A.ae(B.Na,A.fY(A.b([B.a99,new A.pd("shop",l.a.d,"Qeemat poochein",!1,h+": is ki qeemat kya hai? Mojood hai?",k)],j),B.dF,0,8),k))
 for(h=s.length,r=l.as,q=t.VO,p=0;p<s.length;s.length===h||(0,A.B)(s),++p){o=s[p]
 n=o.b
 n=n.length===0?"":n+"   "
@@ -58977,7 +58977,7 @@ $S:26}
 A.abg.prototype={
 H(a){var s,r,q,p,o=this,n=null,m=o.c
 if(m===0){m=o.f&&!o.e?new A.aZs(o):n
-return A.C5(B.PW,B.a8N,m,A.LR(n,n,n,n,n,n,n,n,n,o.d,n,n,n,n,n,n,n,n,n,n))}s=o.e
+return A.C5(B.PW,B.a8P,m,A.LR(n,n,n,n,n,n,n,n,n,o.d,n,n,n,n,n,n,n,n,n,n))}s=o.e
 r=s?n:new A.aZt(o)
 q=o.d
 r=A.hc(q,n,B.PO,n,n,r,n,n,"Kam karein",n)
@@ -59292,7 +59292,7 @@ case 7:case 1:return A.o(q,r)
 case 2:return A.n(o.at(-1),r)}})
 return A.p($async$y_,r)},
 ic(a,b){var s=null,r=b.bT($.aeX().$1(this.e),t.VG)
-return A.dQ(A.e0(s,!0,s,s,s,s,B.a8X,s),s,A.yJ(r,new A.apg(this,b,a),new A.aph(this,b),new A.api(),t.hW,t.jK),s)},
+return A.dQ(A.e0(s,!0,s,s,s,s,B.a8Y,s),s,A.yJ(r,new A.apg(this,b,a),new A.aph(this,b),new A.api(),t.hW,t.jK),s)},
 alA(a,b){var s,r,q,p,o,n,m=null,l=t.p,k=A.b([A.by(A.b([A.e5(B.nu,A.fk(b.f),m,m),B.fy,A.cj(A.bH(A.b([A.L(b.d,m,m,m,m,B.bJ,m,m),A.L("Bill "+b.b+" \xb7 "+A.biq(b.c),m,m,m,m,B.fB,m,m)],l),B.L,B.l,B.n),1)],l),B.o,B.l,B.n,0),B.cd],l)
 for(s=b.z,r=s.length,q=0;q<s.length;s.length===r||(0,A.B)(s),++q){p=s[q]
 o=p.b
@@ -59313,7 +59313,7 @@ return new A.ae(B.t_,A.by(A.b([r,A.L(b,s,s,s,s,A.ci(s,s,s,s,s,s,s,s,s,s,s,s,s,s,
 DG(a,b){return this.Mj(a,b,!1)}}
 A.apb.prototype={
 $1(a){var s=null
-return A.ur(A.b([A.f1(B.fE,s,s,new A.ap9(a),s,s),A.fK(B.a8t,new A.apa(a),s)],t.p),B.a8n,B.a9j)},
+return A.ur(A.b([A.f1(B.fE,s,s,new A.ap9(a),s,s),A.fK(B.a8u,new A.apa(a),s)],t.p),B.a8n,B.a9j)},
 $S:47}
 A.ap9.prototype={
 $0(){A.dY(this.a,!1).ee(!1)
@@ -59408,7 +59408,7 @@ if(r){g=j.f
 if(g==null){g=j.at.length
 g=g===0?e:""+g+" qismein"}}else g=e
 f=j.e===B.ck?"GHAR":e
-n.push(new A.z0(j.c,i,h,new A.apZ(a,j),g,f,e,e))}return A.bH(A.b([d,B.kO,B.a95,B.b6,A.yK(p,n,e,o,8,3,q)],m),B.L,B.l,B.n)}}
+n.push(new A.z0(j.c,i,h,new A.apZ(a,j),g,f,e,e))}return A.bH(A.b([d,B.kO,B.a96,B.b6,A.yK(p,n,e,o,8,3,q)],m),B.L,B.l,B.n)}}
 A.apY.prototype={
 $1(a){return a.as},
 $S:86}
@@ -59552,7 +59552,7 @@ m.push(new A.E5(j,a5,a5))
 m.push(B.b6)
 B.b.M(m,A.yJ(r,new A.aP3(a4,b5),new A.aP4(b6,b4),new A.aP5(),t.PJ,t.oe))
 b3=!b3
-if(b3)B.b.M(m,A.b([B.b6,B.a9_],n))
+if(b3)B.b.M(m,A.b([B.b6,B.a90],n))
 o=A.wR(A.eW(m,o,a5,B.T,!1),new A.aP6(a4,b6,b4))
 if(b3)b0=a5
 else{b3=A.uc(a8,24,1440,12)
@@ -59748,7 +59748,7 @@ q=A.b([],r)
 j=B.d.bt(j.a.a)
 if(j.length<2){j=A.b([],r)
 for(p=0;p<8;++p){o=B.T5[p]
-j.push(new A.Tf(A.L(o,l,l,l,l,l,l,l),new A.aYK(m,o),l))}B.b.M(q,A.b([B.a9Y,B.aU,A.fY(j,B.bV,8,8),B.bb,B.a8J],r))}else{r=m.z
+j.push(new A.Tf(A.L(o,l,l,l,l,l,l,l),new A.aYK(m,o),l))}B.b.M(q,A.b([B.a9Y,B.aU,A.fY(j,B.bV,8,8),B.bb,B.a8K],r))}else{r=m.z
 if(r!=null&&k==null)q.push(new A.jr(r,m.ga2j(),l))
 else{r=k!=null
 if(r)n=k.a.length===0&&k.b.length===0&&k.c.length===0&&k.d.length===0&&!m.Q
@@ -60107,7 +60107,7 @@ i=A.L("#"+k+" \xb7 "+i,g,g,g,g,B.ay,g,g)
 k=m.c
 h=k===B.eE||k===B.fU||k===B.fV||k===B.iy?B.U:B.E
 s.push(A.cZ(A.ie(g,g,g,!0,!0,l,g,new A.awl(a,m,b),g,g,A.L(k.c,g,g,g,g,new A.y(!0,h,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g,g),g,g),i,B.f3,g),g,g,g))}if(p.gb9(j)&&q.ga9(e))s.push(B.As)
-return A.dQ(A.e0(g,!0,g,g,g,g,B.a8V,g),g,A.wR(A.yJ(f,new A.awm(s,r,a),new A.awn(),new A.awo(),t.WF,t.l7),new A.awp(b)),g)}}
+return A.dQ(A.e0(g,!0,g,g,g,g,B.a8W,g),g,A.wR(A.yJ(f,new A.awm(s,r,a),new A.awn(),new A.awo(),t.WF,t.l7),new A.awp(b)),g)}}
 A.awk.prototype={
 $0(){return A.bC(this.a).cm("/rx/"+this.b.a,null,t.X)},
 $S:0}
@@ -60149,7 +60149,7 @@ A.awm.prototype={
 $1(a){var s,r,q,p,o,n,m=this,l=null,k=J.ah(a),j=m.a,i=t.l7
 if(k.ga9(a)){k=A.a1(j,i)
 B.b.M(k,m.b)
-k.push(B.YJ)
+k.push(B.YI)
 k=A.eW(k,B.dq,l,B.T,!1)}else{j=A.a1(j,i)
 B.b.M(j,m.b)
 for(k=k.gae(a),i=t.s,s=m.c;k.n();){r=k.gJ(k)
@@ -60462,7 +60462,7 @@ if(s!==l)k.push(new A.ae(B.jk,A.L(A.hH(s),m,m,m,m,B.a6Z,m,m),m))
 k.push(A.L(A.hH(l),m,m,m,m,B.a5n,m,m))
 i.push(A.by(k,B.o,B.l,B.n,0))
 i.push(B.b6)
-i.push(A.by(A.b([A.cj(A.J7(B.a9f,new A.aNJ(n),m),1),B.cs,A.cj(A.fK(B.a8F,new A.aNK(n),m),2)],j),B.o,B.l,B.n,0))
+i.push(A.by(A.b([A.cj(A.J7(B.a9f,new A.aNJ(n),m),1),B.cs,A.cj(A.fK(B.a8G,new A.aNK(n),m),2)],j),B.o,B.l,B.n,0))
 return new A.ae(B.ji,A.ba8(!0,A.cZ(new A.ae(B.bn,A.bH(i,B.L,B.l,B.n),m),m,B.M,m),16),m)}}
 A.aNI.prototype={
 $1(a){return a.a},
@@ -60817,7 +60817,7 @@ if(g!=null)h.push("Qeemat "+B.d.fN(B.f.k(A.B8(g)),2,"0")+":"+B.d.fN(B.f.k(A.B9(g
 g=t.p
 h=A.e0(p,!0,p,p,p,p,A.bH(A.b([j,A.L(B.b.aS(h," \xb7 "),p,p,p,p,B.FY,p,p)],g),B.L,B.l,B.n),p)
 j=o.d
-j=A.b([A.cZ(new A.ae(B.bn,A.L(j==null?"Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.":"Pharmacist ne aap ka nuskha check kar ke "+A.b6A(j)+" ka hisaab lagaya hai. Is se zyada dawai is bill mein nahi aa sakti.",p,p,p,p,B.po,p,p),p),B.cl,p,p),B.YI],g)
+j=A.b([A.cZ(new A.ae(B.bn,A.L(j==null?"Pharmacist ne aap ka nuskha check kar ke yeh list tasdeeq ki hai.":"Pharmacist ne aap ka nuskha check kar ke "+A.b6A(j)+" ka hisaab lagaya hai.",p,p,p,p,B.po,p,p),p),B.cl,p,p),B.YK],g)
 for(s=o.as,r=0;r<s.length;++r)j.push(new A.a3C(s[r],q.gph()[r],new A.aVh(q,r),p))
 if(q.a.e!=null&&o.c!=null)j.push(A.wr(B.u9,B.aab,new A.aVi(q,a,o),p))
 s=o.z
@@ -60839,7 +60839,7 @@ j.push(A.fK(A.L(n,p,p,p,p,p,p,p),m,p))
 j.push(B.cd)
 n=q.y?p:q.gazB()
 j.push(A.wr(B.ny,B.a9V,n,A.b69(p,p,p,p,p,p,p,p,p,A.T(a).ax.fy,p,p,p,p,p,p,p,p,p,p)))
-j.push(A.C5(B.Q2,B.a8B,q.y||k?p:q.gavj(),p))
+j.push(A.C5(B.Q2,B.a8C,q.y||k?p:q.gavj(),p))
 return A.dQ(h,p,A.eW(j,B.dq,p,B.T,!1),p)},
 a1z(a,b,c){var s=null,r=A.cj(A.L(a,s,s,s,s,A.ci(s,s,s,s,s,s,s,s,s,s,s,s,s,s,c?B.aR:s,s,s,!0,s,s,s,s,s,s,s,s),s,s),1)
 return new A.ae(B.my,A.by(A.b([r,A.L(b,s,s,s,s,A.ci(s,s,s,s,s,s,s,s,s,s,s,s,s,s,c?B.aR:B.c7,s,s,!0,s,s,s,s,s,s,s,s),s,s)],t.p),B.o,B.l,B.n,0),s)},
@@ -60853,7 +60853,7 @@ $0(){return this.a.gyz().acf(this.b)},
 $S:0}
 A.aVc.prototype={
 $1(a){var s=null
-return A.ur(A.b([A.f1(B.fE,s,s,new A.aVa(a),s,s),A.fK(B.a9I,new A.aVb(a),A.vk(A.T(a).ax.fy,s,s,s,s,s))],t.p),B.a8z,B.aa_)},
+return A.ur(A.b([A.f1(B.fE,s,s,new A.aVa(a),s,s),A.fK(B.a9I,new A.aVb(a),A.vk(A.T(a).ax.fy,s,s,s,s,s))],t.p),B.a8A,B.aa_)},
 $S:47}
 A.aVa.prototype={
 $0(){A.dY(this.a,!1).ee(!1)
@@ -61096,7 +61096,7 @@ r.toString
 q=B.f.c1(new A.d_(s,0,!1).en(r).a,1e6)}else q=0
 s=l.a.f
 r=t.p
-s=A.e0(k,!0,k,k,k,k,A.bH(A.b([A.L(s==null?"Pharmacy se baat":s,k,1,B.a5,k,k,k,k),B.a8Y],r),B.L,B.l,B.n),k)
+s=A.e0(k,!0,k,k,k,k,A.bH(A.b([A.L(s==null?"Pharmacy se baat":s,k,1,B.a5,k,k,k,k),B.a8Z],r),B.L,B.l,B.n),k)
 p=A.cJ(k,B.a_T,B.p,B.j0,k,k,k,k,k,B.t3,k,k,1/0)
 p=A.b([p,A.cj(J.eG(l.Q)?B.Ki:A.bcC(l.x,new A.aXA(l),J.c2(l.Q),B.cE),1)],r)
 o=l.as
@@ -61443,7 +61443,7 @@ s=q.c
 g.push(A.cj(A.L(s.b,p,p,p,p,B.d9,p,p),1))
 g.push(A.L(A.hH(s.x),p,p,p,p,B.a4v,p,p))
 g=A.b([A.by(g,B.o,B.l,B.n,0)],h)
-if(j)g.push(B.YK)
+if(j)g.push(B.YJ)
 g.push(B.er)
 j=A.b([B.e.X(s.f/1000,1)+" km"],t.s)
 r=s.y
@@ -61586,7 +61586,7 @@ default:s=m}r=t.p
 s=A.b([new A.BD(B.SB,j,i,!1,m,t.nL),B.bq,A.L(s,m,m,m,m,l.z,m,m),B.bq],r)
 if(n.gmr()===B.d2){j=A.b([],r)
 for(i=n.z,q=0;p=i.length,q<p;++q)j.push(n.aw2(q))
-j.push(new A.d6(B.cQ,m,m,A.C5(B.u5,B.a8R,p>=30?m:new A.aYi(n),m),m))
+j.push(new A.d6(B.cQ,m,m,A.C5(B.u5,B.a8S,p>=30?m:new A.aYi(n),m),m))
 B.b.M(s,j)}else{j=A.b([],r)
 i=n.w
 if(i.length===0){p=A.c0(16)
@@ -61616,7 +61616,7 @@ if(j!=null)s.push(A.L(j,m,m,m,m,A.ci(m,m,A.T(a).ax.fy,m,m,m,m,m,m,m,m,m,m,m,m,m,
 s.push(B.aU)
 j=n.as
 i=j?m:n.gaAN()
-s.push(A.fK(j?B.kM:B.a8S,i,m))
+s.push(A.fK(j?B.kM:B.a8T,i,m))
 return A.dQ(k,m,A.eW(s,B.dq,m,B.T,!1),m)},
 aCF(a){var s,r,q,p,o,n,m,l,k,j=this,i=null,h=A.aI(t.bo)
 for(s=0;s<6;++s)h.C(0,B.uA[s].a)
@@ -61881,7 +61881,7 @@ $1(a){return new A.rI(a.bT($.EF(),t.uN))},
 $S:502}
 A.b3e.prototype={
 $1(a){var s=null
-return A.hw(!0,A.bH(A.b([A.ie(s,s,s,!0,!0,B.nz,s,new A.b3c(a),s,s,s,B.a8U,s,s),A.ie(s,s,s,!0,!0,B.u4,s,new A.b3d(a),s,s,B.a8G,A.L("Gallery / computer se tasveer chunein",s,s,s,s,s,s,s),s,s)],t.p),B.o,B.l,B.av),!1,B.M,!0)},
+return A.hw(!0,A.bH(A.b([A.ie(s,s,s,!0,!0,B.nz,s,new A.b3c(a),s,s,s,B.a8V,s,s),A.ie(s,s,s,!0,!0,B.u4,s,new A.b3d(a),s,s,B.a8H,A.L("Gallery / computer se tasveer chunein",s,s,s,s,s,s,s),s,s)],t.p),B.o,B.l,B.av),!1,B.M,!0)},
 $S:501}
 A.b3c.prototype={
 $0(){A.dY(this.a,!1).ee(B.hq)
@@ -62409,7 +62409,7 @@ o=j}if(k)k="Aap ki jagah dhoond rahe hain\u2026"
 else if(p)k="Jagah nahi mili"
 else k=i.at?"Jagah phone se khud mil gayi":"Jagah naqshay par chuni gayi"
 k=A.L(k,g,g,g,g,g,g,g)
-q.push(A.cZ(A.ie(g,g,g,!0,!0,o,g,g,g,g,A.L(p?"Location on karein, ya naqshay par chunein":"Theek nahi? Naqshay par pin hilayein",g,g,g,g,g,g,g),k,A.f1(B.a8H,g,g,i.gayc(),g,g),g),m,B.M,g))
+q.push(A.cZ(A.ie(g,g,g,!0,!0,o,g,g,g,g,A.L(p?"Location on karein, ya naqshay par chunein":"Theek nahi? Naqshay par pin hilayein",g,g,g,g,g,g,g),k,A.f1(B.a8I,g,g,i.gayc(),g,g),g),m,B.M,g))
 if(i.as==null&&!i.ax)q.push(new A.d6(B.cQ,g,g,A.C5(B.u6,B.a8r,i.gavF(),g),g))
 q.push(B.bq)
 q.push(A.hz(g,!1,i.y,B.QK,!0,g,g,1,g,!1,g,g,B.bf,g))
@@ -116427,7 +116427,7 @@ A.aaj.prototype={}
 A.zO.prototype={
 H(a){var s=null,r=this.c
 r=r==null?s:"GoException: "+r.a
-return A.hw(!0,A.h7(A.bH(A.b([B.a9F,B.bb,A.L(r==null?"page not found":r,s,s,s,s,s,s,s),B.bb,new A.Nc(new A.amE(a),B.a8Z,s)],t.p),B.o,B.hH,B.n),s,s),!1,B.M,!0)}}
+return A.hw(!0,A.h7(A.bH(A.b([B.a9F,B.bb,A.L(r==null?"page not found":r,s,s,s,s,s,s,s),B.bb,new A.Nc(new A.amE(a),B.a9_,s)],t.p),B.o,B.hH,B.n),s,s),!1,B.M,!0)}}
 A.amE.prototype={
 $0(){return A.bC(this.a).nt(0,"/",null)},
 $S:0}
@@ -116474,7 +116474,7 @@ return A.bz(s,s,s,this.$ti.i("iI<1>").a(this.c).x,!1,s,s,!1,s,!0,s,s,s,s,s,s,s,s
 px(a,b,c,d){return this.$ti.i("iI<1>").a(this.c).CW.$4(a,b,c,d)}}
 A.wl.prototype={}
 A.AB.prototype={
-H(a){var s=null,r=A.e0(s,!0,s,s,s,s,B.a8s,s),q=this.c
+H(a){var s=null,r=A.e0(s,!0,s,s,s,s,B.a8t,s),q=this.c
 q=q==null?s:"GoException: "+q.a
 if(q==null)q="page not found"
 return A.dQ(r,s,A.h7(A.bH(A.b([new A.KQ(q,s),A.f1(B.a9N,s,s,new A.av_(a),s,s)],t.p),B.o,B.hH,B.n),s,s),s)}}
@@ -126851,8 +126851,8 @@ B.H0=new A.d6(B.H5,null,null,B.Lz,null)
 B.cQ=new A.fn(-1,0)
 B.aQ=new A.M(1,0.058823529411764705,0.5411764705882353,0.37254901960784315,B.i)
 B.a7D=new A.y(!0,B.aQ,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a9d=new A.ak("Aap ne tadaad badli hai: order isi bill par lagega.",null,B.a7D,null,null,null,null,null,null)
-B.H1=new A.d6(B.cQ,null,null,B.a9d,null)
+B.a8M=new A.ak('Aap ne tadaad badli hai: naya bill "order update" ke nishan ke saath pharmacy ko jayega. Pharmacist nayi tadaad check kar ke qubool karega (koi dawai itni na ho to naya bill aap ki manzoori ke liye aayega).',null,B.a7D,null,null,null,null,null,null)
+B.H1=new A.d6(B.cQ,null,null,B.a8M,null)
 B.aJ=new A.ju(700)
 B.ay=new A.y(!0,null,null,null,null,null,null,B.aJ,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.a9J=new A.ak("Code batane se pehle check karein:",null,B.ay,null,null,null,null,null,null)
@@ -127392,8 +127392,8 @@ B.eV=new A.ac(24,24,24,24)
 B.E=new A.M(0.5411764705882353,0,0,0,B.i)
 B.ai=new A.y(!0,B.E,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.bB=new A.pU(2,"center")
-B.a91=new A.ak("Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein, mic dabayein, ya dawai ke dabbay ki tasveer bhejein.",null,B.ai,B.bB,null,null,null,null,null)
-B.Yw=new A.ae(B.eV,B.a91,null)
+B.a92=new A.ak("Pharmacy se poochein: kitni dawai chahiye, poora course ya kam, ya koi aur baat. Likhein, mic dabayein, ya dawai ke dabbay ki tasveer bhejein.",null,B.ai,B.bB,null,null,null,null,null)
+B.Yw=new A.ae(B.eV,B.a92,null)
 B.Ki=new A.lZ(B.H,null,null,B.Yw,null)
 B.aeA=new A.aKo(0,"material")
 B.lT=new A.k4(null,null,null,null,null,null,null,null,null,null)
@@ -127408,10 +127408,10 @@ B.a9C=new A.ak("Band",null,null,null,null,null,null,null,null)
 B.p=new A.z9(0,"none")
 B.fI=new A.q1(-2,-2)
 B.Kl=new A.uO(B.a9C,null,B.fI,null)
-B.a8O=new A.ak("Mutabadil dawai",null,null,null,null,null,null,null,null)
-B.Km=new A.uO(B.a8O,null,null,null)
-B.a97=new A.ak("Sab se sasta",null,null,null,null,null,null,null,null)
-B.Kn=new A.uO(B.a97,B.cl,null,null)
+B.a8Q=new A.ak("Mutabadil dawai",null,null,null,null,null,null,null,null)
+B.Km=new A.uO(B.a8Q,null,null,null)
+B.a98=new A.ak("Sab se sasta",null,null,null,null,null,null,null,null)
+B.Kn=new A.uO(B.a98,B.cl,null,null)
 B.np=new A.aH(58519,"MaterialIcons",null,!1)
 B.PT=new A.b8(B.np,null,B.U,null,null,null)
 B.Ko=new A.uQ(B.PT,B.iQ,null,null)
@@ -127893,12 +127893,12 @@ B.tn=new A.vg(!1,!1,!1,!0)
 B.aI=new A.Wn(0,"tight")
 B.b3=new A.ju(900)
 B.a5C=new A.y(!0,null,null,null,null,null,null,B.b3,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a96=new A.ak("Naya kul",null,B.a5C,null,null,null,null,null,null)
-B.NW=new A.eK(1,B.aI,B.a96,null)
+B.a97=new A.ak("Naya kul",null,B.a5C,null,null,null,null,null,null)
+B.NW=new A.eK(1,B.aI,B.a97,null)
 B.pp=new A.y(!0,B.dk,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.a5=new A.Cc(2,"ellipsis")
-B.a8P=new A.ak("Saman, dukaan, plumber, electrician... sab kuch dhoondein",null,B.pp,null,null,B.a5,1,null,null)
-B.NZ=new A.eK(1,B.aI,B.a8P,null)
+B.a8R=new A.ak("Saman, dukaan, plumber, electrician... sab kuch dhoondein",null,B.pp,null,null,B.a5,1,null,null)
+B.NZ=new A.eK(1,B.aI,B.a8R,null)
 B.a9D=new A.ak("Delivery",null,null,null,null,null,null,null,null)
 B.to=new A.eK(1,B.aI,B.a9D,null)
 B.O2=new A.zQ(null,null,null,null,null,null,null,null,null,null,null,null,null)
@@ -128358,12 +128358,12 @@ B.a9p=new A.ak("Nuskha",null,null,null,null,null,null,null,null)
 B.IJ=new A.n0(B.em,B.Qd,B.a9p,t.Rj)
 B.u2=new A.aH(984310,"MaterialIcons",null,!1)
 B.PZ=new A.b8(B.u2,null,null,null,null,null)
-B.a8E=new A.ak("Naam likhein",null,null,null,null,null,null,null,null)
-B.IH=new A.n0(B.d2,B.PZ,B.a8E,t.Rj)
+B.a8F=new A.ak("Naam likhein",null,null,null,null,null,null,null,null)
+B.IH=new A.n0(B.d2,B.PZ,B.a8F,t.Rj)
 B.P6=new A.aH(61887,"MaterialIcons",null,!1)
 B.Qg=new A.b8(B.P6,null,null,null,null,null)
-B.a9b=new A.ak("Dabba/patta",null,null,null,null,null,null,null,null)
-B.II=new A.n0(B.ft,B.Qg,B.a9b,t.Rj)
+B.a9c=new A.ak("Dabba/patta",null,null,null,null,null,null,null,null)
+B.II=new A.n0(B.ft,B.Qg,B.a9c,t.Rj)
 B.SB=s([B.IJ,B.IH,B.II],A.ap("z<n0<i_>>"))
 B.SE=s(["Arial"],t.s)
 B.SF=s([B.lF,B.lG],A.ap("z<F9>"))
@@ -129748,30 +129748,30 @@ B.mC=new A.ac(4,8,4,4)
 B.a9A=new A.ak("Service bookings",null,B.d9,null,null,null,null,null,null)
 B.Yz=new A.ae(B.mC,B.a9A,null)
 B.NB=new A.ac(4,10,4,4)
-B.a8I=new A.ak("Har dukaan ka alag bill",null,B.bJ,null,null,null,null,null,null)
-B.YB=new A.ae(B.NB,B.a8I,null)
+B.a8J=new A.ak("Har dukaan ka alag bill",null,B.bJ,null,null,null,null,null,null)
+B.YB=new A.ae(B.NB,B.a8J,null)
 B.a4F=new A.y(!0,B.k,null,null,null,null,24,B.b3,null,0.5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.a9n=new A.ak("SAB KUCH",null,B.a4F,null,null,null,null,null,null)
 B.YC=new A.ae(B.te,B.a9n,null)
-B.a92=new A.ak("Pharmacist har dawai khud check kar ke tasdeeq karega.",null,B.ai,null,null,null,null,null,null)
-B.YD=new A.ae(B.jn,B.a92,null)
-B.a8K=new A.ak("Orders",null,B.d9,null,null,null,null,null,null)
-B.As=new A.ae(B.ta,B.a8K,null)
+B.a93=new A.ak("Pharmacist har dawai khud check kar ke tasdeeq karega.",null,B.ai,null,null,null,null,null,null)
+B.YD=new A.ae(B.jn,B.a93,null)
+B.a8L=new A.ak("Orders",null,B.d9,null,null,null,null,null,null)
+B.As=new A.ae(B.ta,B.a8L,null)
 B.G6=new A.ak("Mere nuskhay",null,B.d9,null,null,null,null,null,null)
 B.YE=new A.ae(B.mC,B.G6,null)
 B.a9x=new A.ak("Khatam",null,B.pp,null,null,null,null,null,null)
 B.YG=new A.ae(B.cE,B.a9x,null)
-B.a8Q=new A.ak("Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega.",null,B.ai,null,null,null,null,null,null)
-B.YI=new A.ae(B.mC,B.a8Q,null)
-B.a8x=new A.ak("Abhi tak koi order nahi.",null,null,null,null,null,null,null,null)
-B.YJ=new A.ae(B.dr,B.a8x,null)
+B.a8y=new A.ak("Abhi tak koi order nahi.",null,null,null,null,null,null,null,null)
+B.YI=new A.ae(B.dr,B.a8y,null)
 B.N8=new A.ac(0,2,0,0)
 B.G2=new A.y(!0,B.U,null,null,null,null,null,B.aJ,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a8A=new A.ak("Dabayein: bill dekhein aur order lagayein \u203a",null,B.G2,null,null,null,null,null,null)
-B.YK=new A.ae(B.N8,B.a8A,null)
+B.a8B=new A.ak("Dabayein: bill dekhein aur order lagayein \u203a",null,B.G2,null,null,null,null,null,null)
+B.YJ=new A.ae(B.N8,B.a8B,null)
+B.a8s=new A.ak('Jitni dawai chahiye utni rakhein: kam karein, barhayein ya hata dein. Bill khud badal jayega. Tadaad badli to pharmacy ko "order update" ka paigham jayega aur pharmacist nayi tadaad check kar ke pack karega.',null,B.ai,null,null,null,null,null,null)
+B.YK=new A.ae(B.mC,B.a8s,null)
 B.a66=new A.y(!0,B.dl,null,null,null,null,13,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a8u=new A.ak("Thora dhundla hai, pharmacist khaas tor par dekhega",null,B.a66,null,null,null,null,null,null)
-B.YM=new A.ae(B.eU,B.a8u,null)
+B.a8v=new A.ak("Thora dhundla hai, pharmacist khaas tor par dekhega",null,B.a66,null,null,null,null,null,null)
+B.YM=new A.ae(B.eU,B.a8v,null)
 B.cL=new A.ZF(0,"fill")
 B.bH=new A.ZF(1,"stroke")
 B.aeo=new A.axK(3,"free")
@@ -129913,14 +129913,14 @@ B.TW=s([B.Pr,B.fy,B.NX],t.p)
 B.a_T=new A.nJ(B.ae,B.l,B.n,B.L,null,B.bK,null,0,B.TW,null)
 B.PI=new A.b8(B.ns,18,null,null,null,null)
 B.eq=new A.cW(6,null,null,null)
-B.a9a=new A.ak("Payment: cash on delivery",null,null,null,null,null,null,null,null)
-B.TI=s([B.PI,B.eq,B.a9a],t.p)
+B.a9b=new A.ak("Payment: cash on delivery",null,null,null,null,null,null,null,null)
+B.TI=s([B.PI,B.eq,B.a9b],t.p)
 B.a_U=new A.nJ(B.ae,B.l,B.n,B.o,null,B.bK,null,0,B.TI,null)
 B.Q0=new A.b8(B.no,20,B.h5,null,null,null)
 B.cs=new A.cW(10,null,null,null)
 B.a53=new A.y(!0,B.h5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a93=new A.ak("Aap ka nuskha sirf qareeb ki verified pharmacies dekhti hain. Aap ka number un se chhupa rehta hai.",null,B.a53,null,null,null,null,null,null)
-B.NY=new A.eK(1,B.aI,B.a93,null)
+B.a94=new A.ak("Aap ka nuskha sirf qareeb ki verified pharmacies dekhti hain. Aap ka number un se chhupa rehta hai.",null,B.a53,null,null,null,null,null,null)
+B.NY=new A.eK(1,B.aI,B.a94,null)
 B.TQ=s([B.Q0,B.cs,B.NY],t.p)
 B.a_V=new A.nJ(B.ae,B.l,B.n,B.L,null,B.bK,null,0,B.TQ,null)
 B.Px=new A.b8(B.nq,null,B.U,null,null,null)
@@ -130210,8 +130210,8 @@ B.a2A=new A.nL(3,"hide")
 B.aev=new A.nL(4,"remove")
 B.a2B=new A.nL(5,"timeout")
 B.a2C=new A.BR(null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a8T=new A.ak("GPS nahi mila. Location on karein, ya naqsha khud khiskayein.",null,null,null,null,null,null,null,null)
-B.a2D=new A.pL(B.a8T,null,null,null,null,null,null,null,null,null,null,null,null,B.bY,!1,null,null,null,B.B,null)
+B.a8U=new A.ak("GPS nahi mila. Location on karein, ya naqsha khud khiskayein.",null,null,null,null,null,null,null,null)
+B.a2D=new A.pL(B.a8U,null,null,null,null,null,null,null,null,null,null,null,null,B.bY,!1,null,null,null,B.B,null)
 B.aa1=new A.ak('Booking chali gayi, lekin kuch tasveerein nahi gayin. Booking ke page par "Tasveer / baat" se dobara bhejein.',null,null,null,null,null,null,null,null)
 B.a2E=new A.pL(B.aa1,null,null,null,null,null,null,null,null,null,null,null,null,B.bY,!1,null,null,null,B.B,null)
 B.a9M=new A.ak("Number copy ho gaya",null,null,null,null,null,null,null,null)
@@ -130638,43 +130638,43 @@ B.a8o=new A.ak("Mistri ko bata diya jaye ga ke ab aana nahi.",null,null,null,nul
 B.G5=new A.ak("Lagaein",null,null,null,null,null,null,null,null)
 B.a8p=new A.ak("Pehle poochna hai? Masle ki tasveer bhej kar poochein.",null,B.ai,null,null,null,null,null,null)
 B.a8r=new A.ak("Meri jagah dobara dhoondein",null,null,null,null,null,null,null,null)
-B.a8s=new A.ak("Page Not Found",null,null,null,null,null,null,null,null)
-B.a8t=new A.ak("Haan, cancel karein",null,null,null,null,null,null,null,null)
+B.a8t=new A.ak("Page Not Found",null,null,null,null,null,null,null,null)
+B.a8u=new A.ak("Haan, cancel karein",null,null,null,null,null,null,null,null)
 B.G7=new A.ak("Order cancel karein",null,null,null,null,null,null,null,null)
-B.a8v=new A.ak("Nuskha bhejein",null,null,null,null,null,null,null,null)
-B.a8w=new A.ak("Booking cancel karein",null,null,null,null,null,null,null,null)
-B.a8y=new A.ak("Yahan deliver karein",null,null,null,null,null,null,null,null)
-B.a8z=new A.ak("Is pharmacy ka bill band ho jayega. Doosri pharmacies ke bill phir bhi aa sakte hain.",null,null,null,null,null,null,null,null)
-B.a8B=new A.ak("Cart mein rakhein (doosri dukanon ke saman ke saath mangwayein)",null,null,null,null,null,null,null,null)
-B.a8C=new A.ak("Teen aasaan tareeqay. Pharmacist har dawai khud check karta hai.",null,B.G_,null,null,null,null,null,null)
-B.a8D=new A.ak("Booking chali gayi. Qareeb ke mistri ko bheji ja rahi hai; jo pehle qubool kare ga woh aaye ga.",null,B.po,null,null,null,null,null,null)
-B.a8F=new A.ak("Manzoor",null,null,null,null,null,null,null,null)
-B.a8G=new A.ak("Internet wali tasveer: pehle use save karein, phir yahan se chunein",null,null,null,null,null,null,null,null)
-B.a8H=new A.ak("Naqsha",null,null,null,null,null,null,null,null)
-B.a8J=new A.ak('Dawai chahiye? Home par "Dawai mangwaein" se nuskha bhejein.',null,B.ai,null,null,null,null,null,null)
-B.a8L=new A.ak("Dawai nuskhay ke zariye milti hai. Pharmacist har dawai khud check karta hai.",null,null,null,null,null,null,null,null)
-B.a8M=new A.ak("Delivery ki jagah",null,null,null,null,null,null,null,null)
-B.a8N=new A.ak("Daalein",null,null,null,null,null,null,null,null)
-B.a8R=new A.ak("Aur dawai",null,null,null,null,null,null,null,null)
-B.a8S=new A.ak("Bhejein",null,null,null,null,null,null,null,null)
-B.a8U=new A.ak("Camera se tasveer khainchein",null,null,null,null,null,null,null,null)
+B.a8w=new A.ak("Nuskha bhejein",null,null,null,null,null,null,null,null)
+B.a8x=new A.ak("Booking cancel karein",null,null,null,null,null,null,null,null)
+B.a8z=new A.ak("Yahan deliver karein",null,null,null,null,null,null,null,null)
+B.a8A=new A.ak("Is pharmacy ka bill band ho jayega. Doosri pharmacies ke bill phir bhi aa sakte hain.",null,null,null,null,null,null,null,null)
+B.a8C=new A.ak("Cart mein rakhein (doosri dukanon ke saman ke saath mangwayein)",null,null,null,null,null,null,null,null)
+B.a8D=new A.ak("Teen aasaan tareeqay. Pharmacist har dawai khud check karta hai.",null,B.G_,null,null,null,null,null,null)
+B.a8E=new A.ak("Booking chali gayi. Qareeb ke mistri ko bheji ja rahi hai; jo pehle qubool kare ga woh aaye ga.",null,B.po,null,null,null,null,null,null)
+B.a8G=new A.ak("Manzoor",null,null,null,null,null,null,null,null)
+B.a8H=new A.ak("Internet wali tasveer: pehle use save karein, phir yahan se chunein",null,null,null,null,null,null,null,null)
+B.a8I=new A.ak("Naqsha",null,null,null,null,null,null,null,null)
+B.a8K=new A.ak('Dawai chahiye? Home par "Dawai mangwaein" se nuskha bhejein.',null,B.ai,null,null,null,null,null,null)
+B.a8N=new A.ak("Dawai nuskhay ke zariye milti hai. Pharmacist har dawai khud check karta hai.",null,null,null,null,null,null,null,null)
+B.a8O=new A.ak("Delivery ki jagah",null,null,null,null,null,null,null,null)
+B.a8P=new A.ak("Daalein",null,null,null,null,null,null,null,null)
+B.a8S=new A.ak("Aur dawai",null,null,null,null,null,null,null,null)
+B.a8T=new A.ak("Bhejein",null,null,null,null,null,null,null,null)
+B.a8V=new A.ak("Camera se tasveer khainchein",null,null,null,null,null,null,null,null)
 B.G8=new A.ak("Login",null,null,null,null,null,null,null,null)
-B.a8V=new A.ak("Mere orders",null,null,null,null,null,null,null,null)
+B.a8W=new A.ak("Mere orders",null,null,null,null,null,null,null,null)
 B.a6W=new A.y(!0,B.dl,null,null,null,null,null,B.aJ,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a8W=new A.ak("Abhi band hai",null,B.a6W,null,null,null,null,null,null)
-B.a8X=new A.ak("Mera order",null,null,null,null,null,null,null,null)
-B.a8Y=new A.ak("Pharmacist \xb7 Chat",null,B.kZ,null,null,null,null,null,null)
+B.a8X=new A.ak("Abhi band hai",null,B.a6W,null,null,null,null,null,null)
+B.a8Y=new A.ak("Mera order",null,null,null,null,null,null,null,null)
+B.a8Z=new A.ak("Pharmacist \xb7 Chat",null,B.kZ,null,null,null,null,null,null)
 B.a4Q=new A.y(!0,B.k,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a8Z=new A.ak("Go to home page",null,B.a4Q,null,null,null,null,null,null)
+B.a9_=new A.ak("Go to home page",null,B.a4Q,null,null,null,null,null,null)
 B.a5L=new A.y(!0,B.dk,null,null,null,null,12,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a9_=new A.ak("Delivery hamare apne riders karte hain. Payment cash on delivery. Qeemat dukaan khud rakhti hai.",null,B.a5L,null,null,null,null,null,null)
-B.a90=new A.ak("Jo cheez chahiye woh nahi dikh rahi?",null,B.ai,null,null,null,null,null,null)
-B.a94=new A.ak("Aage",null,null,null,null,null,null,null,null)
-B.a95=new A.ak("Koi bhi dabba dabayein: andar uski qismein, dukaanein aur saman.",null,B.fC,null,null,null,null,null,null)
-B.a98=new A.ak("Rate dukaan se poochein",null,B.ai,null,null,null,null,null,null)
+B.a90=new A.ak("Delivery hamare apne riders karte hain. Payment cash on delivery. Qeemat dukaan khud rakhti hai.",null,B.a5L,null,null,null,null,null,null)
+B.a91=new A.ak("Jo cheez chahiye woh nahi dikh rahi?",null,B.ai,null,null,null,null,null,null)
+B.a95=new A.ak("Aage",null,null,null,null,null,null,null,null)
+B.a96=new A.ak("Koi bhi dabba dabayein: andar uski qismein, dukaanein aur saman.",null,B.fC,null,null,null,null,null,null)
+B.a99=new A.ak("Rate dukaan se poochein",null,B.ai,null,null,null,null,null,null)
 B.a6e=new A.y(!0,B.U,null,null,null,null,12,B.aJ,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.a99=new A.ak("\u25cf Behtareen",null,B.a6e,null,null,null,null,null,null)
-B.a9c=new A.ak("Bill dekhein",null,null,null,null,null,null,null,null)
+B.a9a=new A.ak("\u25cf Behtareen",null,B.a6e,null,null,null,null,null,null)
+B.a9d=new A.ak("Bill dekhein",null,null,null,null,null,null,null,null)
 B.ps=new A.ak("Haan, cancel",null,null,null,null,null,null,null,null)
 B.a9e=new A.ak("Yeh kaam karte hain",null,B.bJ,null,null,null,null,null,null)
 B.a9f=new A.ak("Cancel",null,null,null,null,null,null,null,null)
