@@ -60,10 +60,10 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
     _last = job;
     final me = s.me;
     return Scaffold(
-      appBar: AppBar(title: Text('Order #${job.number}')),
+      appBar: AppBar(title: Text(tx('Order #${job.number}', 'آرڈر #${job.number}'))),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
         if (job.timerDue != null)
-          LiveCountdown(key: ValueKey(job.status), label: job.timerLabel, due: job.timerDue!, start: job.timerStart, lateText: 'Der ho rahi hai'),
+          LiveCountdown(key: ValueKey(job.status), label: job.timerLabel, due: job.timerDue!, start: job.timerStart, lateText: tx('Running late', 'دیر ہو رہی ہے')),
         const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -84,15 +84,15 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
         _Stop(
           n: 1,
           done: job.pickedUp,
-          title: 'Pharmacy: ${job.storeName}',
-          lines: [job.storeAddress, 'Masla ho to SAB KUCH helpline se baat karein'],
+          title: tx('Shop: ${job.storeName}', 'دکان: ${job.storeName}'),
+          lines: [job.storeAddress, tx('If there is a problem, call the SAB KUCH helpline', 'مسئلہ ہو تو SAB KUCH ہیلپ لائن سے بات کریں')],
           action: job.pickedUp ? null : _pickup(job, c),
         ),
         _Stop(
           n: 2,
           done: false,
           active: job.pickedUp,
-          title: 'Customer ka ghar',
+          title: tx("Customer's home", 'کسٹمر کا گھر'),
           lines: [job.address],
           action: !job.pickedUp ? null : _dropoff(job, c),
         ),
@@ -108,13 +108,13 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
   /// R2: the rider checks the sealed pack before leaving the pharmacy.
   Widget _pickup(Job job, ShiftController c) {
     final labels = [
-      'Pack seal hai (main ne khola nahi)',
-      'Bill pack ke saath hai',
-      job.itemCount > 0 ? 'Pack par ${job.itemCount} cheezein likhi hain' : 'Pharmacy ne order number bata diya',
+      tx('The pack is sealed (I did not open it)', 'پیک سیل ہے (میں نے کھولا نہیں)'),
+      tx('The bill is with the pack', 'بل پیک کے ساتھ ہے'),
+      job.itemCount > 0 ? tx('The pack says ${job.itemCount} items', 'پیک پر ${job.itemCount} چیزیں لکھی ہیں') : tx('The shop told me the order number', 'دکان نے آرڈر نمبر بتا دیا'),
     ];
     final all = _checks.every((x) => x);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('Uthane se pehle check karein:', style: TextStyle(fontWeight: FontWeight.w700)),
+      Text(tx('Check before picking up:', 'اٹھانے سے پہلے چیک کریں:'), style: TextStyle(fontWeight: FontWeight.w700)),
       for (var i = 0; i < labels.length; i++)
         CheckboxListTile(
           value: _checks[i],
@@ -127,7 +127,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       const SizedBox(height: 4),
       FilledButton(
         onPressed: _busy || !all ? null : () => _do(() => c.pickedUp(job)),
-        child: Text(all ? 'Pack utha liya, customer ki taraf' : 'Pehle teeno cheezein check karein'),
+        child: Text(all ? tx('Picked up, heading to the customer', 'پیک اٹھا لیا، کسٹمر کی طرف') : tx('First check all three things', 'پہلے تینوں چیزیں چیک کریں')),
       ),
     ]);
   }
@@ -142,16 +142,16 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
         child: Row(children: [
           Icon(Icons.payments_outlined, color: job.cashToCollect > 0 ? SkColors.ok : Colors.black45),
           const SizedBox(width: 10),
-          Expanded(child: Text(job.cashToCollect > 0 ? 'Customer se cash lein' : 'Payment ho chuki hai', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(child: Text(job.cashToCollect > 0 ? tx('Collect cash from the customer', 'کسٹمر سے کیش لیں') : tx('Already paid', 'ادائیگی ہو چکی ہے'), style: const TextStyle(fontWeight: FontWeight.w700))),
           Text(job.cashToCollect > 0 ? rupees(job.cashToCollect) : 'Rs 0',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: job.cashToCollect > 0 ? SkColors.ok : Colors.black45)),
         ]),
       ),
       const SizedBox(height: 12),
-      const Text('Customer pack check kar ke aap ko 4 hindson ka code batayega:', style: TextStyle(fontWeight: FontWeight.w700)),
+      Text(tx('The customer checks the pack and tells you a 4-digit code:', 'کسٹمر پیک چیک کر کے آپ کو 4 ہندسوں کا کوڈ بتائے گا:'), style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
       Semantics(
-        label: 'Delivery code',
+        label: tx('Delivery code', 'ڈیلیوری کوڈ'),
         value: _code,
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var i = 0; i < 4; i++)
@@ -169,7 +169,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
         ]),
       ),
       const SizedBox(height: 6),
-      Text(locked ? 'Code band ho gaya. Support se rabta karein.' : '${job.otpTriesLeft} koshishein baqi',
+      Text(locked ? tx('The code is locked. Contact support.', 'کوڈ بند ہو گیا۔ سپورٹ سے رابطہ کریں۔') : tx('${job.otpTriesLeft} tries left', '${job.otpTriesLeft} کوششیں باقی'),
           textAlign: TextAlign.center, style: TextStyle(color: locked || job.otpTriesLeft <= 2 ? Colors.red : Colors.black54)),
       const SizedBox(height: 8),
       _Keypad(onKey: locked ? null : _key),
@@ -189,10 +189,10 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
                     rethrow;
                   }
                 }),
-        child: Text(_busy ? 'Check ho raha hai…' : 'Deliver ho gaya'),
+        child: Text(_busy ? tx('Checking…', 'چیک ہو رہا ہے…') : tx('Delivered', 'ڈیلیور ہو گیا')),
       ),
       const SizedBox(height: 10),
-      const Text('Code sirf customer se samne poochein. Phone ya SMS par code na maangein.',
+      Text(tx('Ask the customer for the code face to face only. Do not ask for it by phone or SMS.', 'کوڈ صرف کسٹمر سے سامنے پوچھیں۔ فون یا SMS پر کوڈ نہ مانگیں۔'),
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
     ]);
   }
@@ -214,7 +214,7 @@ class _Keypad extends StatelessWidget {
                   : OutlinedButton(
                       onPressed: onKey == null ? null : () => onKey!(k),
                       child: k == '<'
-                          ? const Icon(Icons.backspace_outlined, semanticLabel: 'Mitayein')
+                          ? Icon(Icons.backspace_outlined, semanticLabel: tx('Delete', 'مٹائیں'))
                           : Text(k, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                     ),
             ),
@@ -242,27 +242,27 @@ class _Delivered extends ConsumerWidget {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Icon(Icons.check_circle, color: SkColors.ok, size: 88),
             const SizedBox(height: 10),
-            const Text('Order deliver ho gaya. Shabash!', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            Text(tx('Order delivered. Well done!', 'آرڈر ڈیلیور ہو گیا۔ شاباش!'), textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
             if (j != null) ...[
               const SizedBox(height: 18),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(children: [
-                    _line('Order', '#${j.number}'),
-                    _line('Aap ki kamai', rupees(j.riderFee), color: SkColors.ok),
-                    if (j.cashToCollect > 0) _line('Cash jo aap ke paas hai', rupees(j.cashToCollect), color: SkColors.plum),
+                    _line(tx('Order', 'آرڈر'), '#${j.number}'),
+                    _line(tx('Your earnings', 'آپ کی کمائی'), rupees(j.riderFee), color: SkColors.ok),
+                    if (j.cashToCollect > 0) _line(tx('Cash with you', 'کیش جو آپ کے پاس ہے'), rupees(j.cashToCollect), color: SkColors.plum),
                   ]),
                 ),
               ),
               if (j.cashToCollect > 0)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 6),
-                  child: Text('Yeh cash shift ke baad office / app ke zariye jama karwayein.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                  child: Text(tx('Deposit this cash after your shift at the office / through the app.', 'یہ کیش شفٹ کے بعد آفس / ایپ کے ذریعے جمع کروائیں۔'), textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
                 ),
             ],
             const SizedBox(height: 18),
-            FilledButton(onPressed: () => context.go('/'), child: const Text('Agla order')),
+            FilledButton(onPressed: () => context.go('/'), child: Text(tx('Next order', 'اگلا آرڈر'))),
           ]),
         ),
       ),

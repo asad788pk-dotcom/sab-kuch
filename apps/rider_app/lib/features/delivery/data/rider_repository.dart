@@ -154,7 +154,7 @@ class FakeRiderRepository implements RiderRepository {
       final j = _jobs[orderId]!;
       final tries = ((j['delivery_otp_attempts'] as int?) ?? 0) + 1;
       j['delivery_otp_attempts'] = tries;
-      throw Exception(tries >= 5 ? 'Bohat dafa ghalat code. Support se rabta karein.' : 'Ghalat code. ${5 - tries} koshishein baqi.');
+      throw Exception(tries >= 5 ? tx('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔') : tx('Wrong code. ${5 - tries} tries left.', 'غلط کوڈ۔ ${5 - tries} کوششیں باقی۔'));
     }
     final j = _jobs.remove(orderId)!;
     _cash += (j['total_amount'] as num).toDouble();

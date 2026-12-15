@@ -25,8 +25,9 @@ class ShiftScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('SAB KUCH Rider'),
         actions: [
-          IconButton(tooltip: 'Mera hisaab', icon: const Icon(Icons.receipt_long), onPressed: () => context.push('/ledger')),
-          IconButton(tooltip: 'Logout', icon: const Icon(Icons.logout), onPressed: () => ref.read(sessionProvider.notifier).signOut()),
+          const LangButton(compact: true),
+          IconButton(tooltip: tx('My account', 'میرا حساب'), icon: const Icon(Icons.receipt_long), onPressed: () => context.push('/ledger')),
+          IconButton(tooltip: tx('Log out', 'لاگ آؤٹ'), icon: const Icon(Icons.logout), onPressed: () => ref.read(sessionProvider.notifier).signOut()),
         ],
       ),
       body: Stack(children: [
@@ -40,9 +41,9 @@ class ShiftScreen extends ConsumerWidget {
                 value: s.online,
                 onChanged: s.busy ? null : c.setOnline,
                 activeThumbColor: Colors.white,
-                title: Text(s.online ? 'Aap online hain' : 'Aap offline hain',
+                title: Text(s.online ? tx('You are online', 'آپ آن لائن ہیں') : tx('You are offline', 'آپ آف لائن ہیں'),
                     style: t.titleLarge!.copyWith(color: Colors.white, fontWeight: FontWeight.w900)),
-                subtitle: Text(s.online ? 'Qareeb ke orders aap ko milenge' : 'Kaam shuru karne ke liye on karein',
+                subtitle: Text(s.online ? tx('You will get nearby orders', 'قریب کے آرڈر آپ کو ملیں گے') : tx('Turn on to start work', 'کام شروع کرنے کے لیے آن کریں'),
                     style: const TextStyle(color: Colors.white70)),
               ),
             ),
@@ -50,17 +51,17 @@ class ShiftScreen extends ConsumerWidget {
             if (s.wallet != null) _WalletCard(w: s.wallet!),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(onPressed: () => context.push('/ledger'), icon: const Icon(Icons.receipt_long), label: const Text('Mera poora hisaab')),
+              child: TextButton.icon(onPressed: () => context.push('/ledger'), icon: const Icon(Icons.receipt_long), label: Text(tx('My full account', 'میرا پورا حساب'))),
             ),
             const SizedBox(height: 12),
-            Text('Aap ke orders', style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+            Text(tx('Your orders', 'آپ کے آرڈر'), style: t.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
             if (s.jobs.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Column(children: [
                   Icon(s.online ? Icons.radar : Icons.bedtime_outlined, size: 48, color: Colors.black26),
                   const SizedBox(height: 8),
-                  Text(s.online ? 'Naye order ka intezar…' : 'Online ho kar orders lein', style: const TextStyle(color: Colors.black54)),
+                  Text(s.online ? tx('Waiting for a new order…', 'نئے آرڈر کا انتظار…') : tx('Go online to take orders', 'آن لائن ہو کر آرڈر لیں'), style: const TextStyle(color: Colors.black54)),
                 ]),
               ),
             for (final j in s.jobs)
@@ -106,8 +107,8 @@ class _WalletCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: _Fig(label: 'Company ko jama karwana hai', value: rupees(w.cashInHand))),
-            Expanded(child: _Fig(label: 'Aap ki apni kamai', value: rupees(w.earned))),
+            Expanded(child: _Fig(label: tx('To deposit with the company', 'کمپنی کو جمع کروانا ہے'), value: rupees(w.cashInHand))),
+            Expanded(child: _Fig(label: tx('Your own earnings', 'آپ کی اپنی کمائی'), value: rupees(w.earned))),
           ]),
           const SizedBox(height: 10),
           ClipRRect(
@@ -115,8 +116,7 @@ class _WalletCard extends StatelessWidget {
             child: LinearProgressIndicator(value: used, minHeight: 8, color: used > .8 ? SkColors.brand : SkColors.ok, backgroundColor: SkColors.line),
           ),
           const SizedBox(height: 4),
-          Text('Customers se liya poora cash company ka hai: hadd ${rupees(w.codLimit)}. Hadd poori ho to office mein jama karwayein. '
-              'Aap ki kamai is se alag hai, har hafte aap ko milti hai.',
+          Text(tx('All cash taken from customers belongs to the company: limit ${rupees(w.codLimit)}. When you reach the limit, deposit it at the office. Your earnings are separate and paid to you every week.', 'کسٹمرز سے لیا پورا کیش کمپنی کا ہے: حد ${rupees(w.codLimit)}۔ حد پوری ہو تو آفس میں جمع کروائیں۔ آپ کی کمائی اس سے الگ ہے، ہر ہفتے آپ کو ملتی ہے۔'),
               style: const TextStyle(fontSize: 13, color: Colors.black54)),
         ]),
       ),
@@ -150,8 +150,8 @@ class _GpsStatus extends StatelessWidget {
         Expanded(
           child: Text(
             waiting
-                ? 'Network kamzor hai: $queued location points mehfooz hain, signal aate hi bhej diye jayenge'
-                : 'Location live hai. Phone lock karein ya doosri app kholein, location chalti rahegi.',
+                ? tx('Weak network: $queued location points are saved and will be sent when the signal returns', 'نیٹ ورک کمزور ہے: $queued لوکیشن پوائنٹس محفوظ ہیں، سگنل آتے ہی بھیج دیے جائیں گے')
+                : tx('Location is live. You can lock the phone or open another app, location keeps running.', 'لوکیشن لائیو ہے۔ فون لاک کریں یا دوسری ایپ کھولیں، لوکیشن چلتی رہے گی۔'),
             style: TextStyle(color: waiting ? SkColors.warn : Colors.black54, fontSize: 13),
           ),
         ),

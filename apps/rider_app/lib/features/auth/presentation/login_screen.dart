@@ -38,11 +38,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           final typed = _server.text.trim();
           if (typed.isEmpty)
             throw Exception(
-                'Pehle "Server ka address" likhein: jo aap ko test ke liye bheja gaya (ghar ke Wi-Fi par: WIFI-START.bat ki window mein).');
+                tx('First enter the "Server address": the one sent to you for testing (on home Wi-Fi: shown in the WIFI-START.bat window).', 'پہلے "سرور کا ایڈریس" لکھیں: جو آپ کو ٹیسٹ کے لیے بھیجا گیا (گھر کے وائی فائی پر: WIFI-START.bat کی ونڈو میں)۔'));
           if (!await serverReachable(normaliseServer(typed))) {
             throw Exception(
-                '"$typed" par server nahi mila. Address dobara check karein (jo aap ko bheja gaya). '
-                'Server band ho sakta hai: test chalane wale se poochein.');
+                tx('No server found at "$typed". Check the address again (the one sent to you). The server may be off: ask the person running the test.', '"$typed" پر سرور نہیں ملا۔ ایڈریس دوبارہ چیک کریں (جو آپ کو بھیجا گیا)۔ سرور بند ہو سکتا ہے: ٹیسٹ چلانے والے سے پوچھیں۔'));
           }
           await ref.read(sessionProvider.notifier).saveServer(typed);
           ref.invalidate(apiClientProvider);
@@ -69,13 +68,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _create() => _run(() async {
         if (_name.text.trim().length < 3) {
-          throw Exception('Apna poora naam likhein (kam se kam 3 harf).');
+          throw Exception(tx('Write your full name (at least 3 letters).', 'اپنا پورا نام لکھیں (کم سے کم 3 حرف)۔'));
         }
         if (_code.text.length < 6) {
-          throw Exception('Password kam se kam 6 harf ka rakhein.');
+          throw Exception(tx('Make the password at least 6 characters.', 'پاس ورڈ کم سے کم 6 حرف کا رکھیں۔'));
         }
         if (_code.text != _pw2.text) {
-          throw Exception('Dono password aik jaise nahi. Dobara likhein.');
+          throw Exception(tx('The two passwords do not match. Write them again.', 'دونوں پاس ورڈ ایک جیسے نہیں۔ دوبارہ لکھیں۔'));
         }
         final t = await _auth.signup(_sentTo!, _code.text, _name.text.trim());
         await ref
@@ -113,25 +112,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       backgroundColor: SkColors.plum,
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
-          const SizedBox(height: 40),
+          // Language switch at the top: English is the default, Urdu turns the whole app to Urdu.
+          const Align(alignment: AlignmentDirectional.centerEnd, child: LangButton(color: Colors.white)),
+          const SizedBox(height: 16),
           Text('SAB KUCH',
               style: t.displaySmall!.copyWith(
                   fontWeight: FontWeight.w900, color: SkColors.brand)),
-          Text('Rider',
+          Text(tx('Rider', 'رائیڈر'),
               style: t.headlineSmall!
                   .copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
           const SizedBox(height: 20),
           if (_sentTo == null)
-            const SkTrustPoints(dark: true, points: [
+            SkTrustPoints(dark: true, points: [
               (
                 Icons.two_wheeler,
-                'Qareeb ke orders, har delivery ki kamai foran wallet mein'
+                tx('Nearby orders, earnings from every delivery go straight to your wallet', 'قریب کے آرڈر، ہر ڈیلیوری کی کمائی فوراً والٹ میں')
               ),
               (
                 Icons.timer_outlined,
-                'Har qadam par timer: kab pahunchna hai saaf likha'
+                tx('A timer at every step: clearly shows when to arrive', 'ہر قدم پر ٹائمر: کب پہنچنا ہے صاف لکھا')
               ),
-              (Icons.lock_outline, 'Customer ka code sirf darwazay par'),
+              (Icons.lock_outline, tx("The customer's code only at the door", 'کسٹمر کا کوڈ صرف دروازے پر')),
             ]),
           const SizedBox(height: 12),
           Card(
@@ -145,11 +146,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextField(
                           controller: _server,
                           keyboardType: TextInputType.url,
-                          decoration: const InputDecoration(
-                              labelText: 'Server ka address',
-                              hintText: 'jaise abc.trycloudflare.com',
+                          decoration: InputDecoration(
+                              labelText: tx('Server address', 'سرور کا ایڈریس'),
+                              hintText: tx('e.g. abc.trycloudflare.com', 'جیسے abc.trycloudflare.com'),
                               helperText:
-                                  'Jo address aap ko bheja gaya'),
+                                  tx('The address sent to you', 'جو ایڈریس آپ کو بھیجا گیا')),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -158,23 +159,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         keyboardType: TextInputType.phone,
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
-                            labelText: 'Mobile number',
+                            labelText: tx('Mobile number', 'موبائل نمبر'),
                             helperText: phoneCounter(_phone.text)),
                       ),
                       const SizedBox(height: 14),
                       FilledButton(
                         onPressed: _busy ? null : _send,
-                        child: const Text('Aage'),
+                        child: Text(tx('Next', 'آگے')),
                       ),
                     ] else if (_usesPassword && _creating) ...[
-                      Text('$_sentTo par naya rider account'),
+                      Text(tx('New rider account for $_sentTo', '$_sentTo پر نیا رائیڈر اکاؤنٹ')),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _name,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                            labelText: 'Apna poora naam',
-                            helperText: 'Jaisa shanakhti card par likha hai'),
+                        decoration: InputDecoration(
+                            labelText: tx('Your full name', 'اپنا پورا نام'),
+                            helperText: tx('As written on your ID card', 'جیسا شناختی کارڈ پر لکھا ہے')),
                       ),
                       const SizedBox(height: 10),
                       TextField(
@@ -183,14 +184,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         autocorrect: false,
                         enableSuggestions: false,
                         decoration: InputDecoration(
-                            labelText: 'Naya password',
+                            labelText: tx('New password', 'نیا پاس ورڈ'),
                             helperText:
-                                'Kam se kam 6 harf. Apna mobile number password mein na likhein.',
+                                tx('At least 6 characters. Do not put your mobile number in the password.', 'کم سے کم 6 حرف۔ اپنا موبائل نمبر پاس ورڈ میں نہ لکھیں۔'),
                             helperMaxLines: 2,
                             suffixIcon: IconButton(
                                 tooltip: _hide
-                                    ? 'Password dikhayein'
-                                    : 'Password chhupayein',
+                                    ? tx('Show password', 'پاس ورڈ دکھائیں')
+                                    : tx('Hide password', 'پاس ورڈ چھپائیں'),
                                 icon: Icon(_hide
                                     ? Icons.visibility
                                     : Icons.visibility_off),
@@ -203,17 +204,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         obscureText: _hide,
                         autocorrect: false,
                         enableSuggestions: false,
-                        decoration: const InputDecoration(
-                            labelText: 'Password dobara'),
+                        decoration: InputDecoration(
+                            labelText: tx('Password again', 'پاس ورڈ دوبارہ')),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                          'Account ke baad rider ka form bharein (shanakhti card, bike, bank). SAB KUCH office manzoori ke baad kaam shuru hoga.',
+                          tx('After the account, fill in the rider form (ID card, bike, bank). Work starts after the SAB KUCH office approves.', 'اکاؤنٹ کے بعد رائیڈر کا فارم بھریں (شناختی کارڈ، بائیک، بینک)۔ SAB KUCH آفس کی منظوری کے بعد کام شروع ہو گا۔'),
                           style: t.bodySmall),
                       const SizedBox(height: 8),
                       FilledButton(
                         onPressed: _busy ? null : _create,
-                        child: const Text('Account banayein'),
+                        child: Text(tx('Create account', 'اکاؤنٹ بنائیں')),
                       ),
                       TextButton(
                         onPressed: _busy
@@ -223,10 +224,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   _code.clear();
                                   _pw2.clear();
                                 }),
-                        child: const Text('Mera account pehle se hai'),
+                        child: Text(tx('I already have an account', 'میرا اکاؤنٹ پہلے سے ہے')),
                       ),
                     ] else if (_usesPassword) ...[
-                      Text('$_sentTo ka password likhein.'),
+                      Text(tx('Enter the password for $_sentTo.', '$_sentTo کا پاس ورڈ لکھیں۔')),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _code,
@@ -235,14 +236,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         enableSuggestions: false,
                         onSubmitted: (_) => _busy ? null : _login(),
                         decoration: InputDecoration(
-                            labelText: 'Password',
+                            labelText: tx('Password', 'پاس ورڈ'),
                             helperText:
-                                'Password nahi hai ya bhool gaye? SAB KUCH office se naya password lein.',
+                                tx('No password or forgot it? Get a new password from the SAB KUCH office.', 'پاس ورڈ نہیں ہے یا بھول گئے؟ SAB KUCH آفس سے نیا پاس ورڈ لیں۔'),
                             helperMaxLines: 2,
                             suffixIcon: IconButton(
                                 tooltip: _hide
-                                    ? 'Password dikhayein'
-                                    : 'Password chhupayein',
+                                    ? tx('Show password', 'پاس ورڈ دکھائیں')
+                                    : tx('Hide password', 'پاس ورڈ چھپائیں'),
                                 icon: Icon(_hide
                                     ? Icons.visibility
                                     : Icons.visibility_off),
@@ -252,7 +253,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 8),
                       FilledButton(
                         onPressed: _busy ? null : _login,
-                        child: const Text('Login'),
+                        child: Text(tx('Log in', 'لاگ اِن')),
                       ),
                       TextButton(
                         onPressed: _busy
@@ -261,24 +262,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   _creating = true;
                                   _code.clear();
                                 }),
-                        child: const Text('Pehli dafa? Naya account banayein'),
+                        child: Text(tx('First time? Create a new account', 'پہلی دفعہ؟ نیا اکاؤنٹ بنائیں')),
                       ),
                       TextButton(
                         onPressed:
                             _busy ? null : () => setState(() => _sentTo = null),
-                        child: const Text('Number badlein'),
+                        child: Text(tx('Change number', 'نمبر بدلیں')),
                       ),
                     ] else ...[
-                      Text('$_sentTo par code bheja gaya.'),
+                      Text(tx('A code was sent to $_sentTo.', '$_sentTo پر کوڈ بھیجا گیا۔')),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _code,
                         keyboardType: TextInputType.number,
                         maxLength: 6,
                         decoration: InputDecoration(
-                            labelText: 'SMS code',
+                            labelText: tx('SMS code', 'SMS کوڈ'),
                             helperText:
-                                demoMode ? 'Demo: koi bhi 6 hindsay' : null),
+                                demoMode ? tx('Demo: any 6 digits', 'ڈیمو: کوئی بھی 6 ہندسے') : null),
                       ),
                       FilledButton(
                         onPressed: _busy
@@ -291,7 +292,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       .signIn(t.access, _sentTo!,
                                           refreshToken: t.refresh);
                                 }),
-                        child: const Text('Login'),
+                        child: Text(tx('Log in', 'لاگ اِن')),
                       ),
                       ResendCodeButton(
                           key: ValueKey(_sends),

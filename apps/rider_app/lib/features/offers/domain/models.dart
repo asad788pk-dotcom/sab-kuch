@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import 'package:flutter_core/flutter_core.dart';
 
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
 
@@ -62,7 +63,7 @@ class Job {
   bool get pickedUp => status == 'picked_up';
 
   /// What the rider must do before the timer runs out.
-  String get timerLabel => pickedUp ? 'Customer tak pohanchein' : 'Pharmacy pohanch kar pack uthayein';
+  String get timerLabel => pickedUp ? tx('Reach the customer', 'کسٹمر تک پہنچیں') : tx('Reach the shop and pick up the pack', 'دکان پہنچ کر پیک اٹھائیں');
   double get cashToCollect => paymentMethod == 'COD' ? total : 0;
 }
 

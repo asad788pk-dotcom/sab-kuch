@@ -10,6 +10,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SkMap.demoTiles = demoMode;
   useWebHostServer(); // before any provider reads the server address
+  await loadAppLang(); // English unless the rider picked Urdu on this phone
   final container = ProviderContainer();
   await container.read(sessionProvider.notifier).restoreServer();
   await container.read(sessionProvider.notifier).restore();
@@ -24,7 +25,8 @@ class RiderApp extends ConsumerWidget {
         theme: skTheme(),
         routerConfig: ref.watch(routerProvider),
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => ColoredBox(
+        // LangDirection turns the whole app right-to-left when Urdu is picked.
+        builder: (context, child) => LangDirection(child: ColoredBox(
           color: const Color(0xFFE7E2EE),
           child: Center(
             child: ConstrainedBox(
@@ -32,6 +34,6 @@ class RiderApp extends ConsumerWidget {
               child: UpdateNotice(asset: 'SAB-KUCH-rider.apk', child: child),
             ),
           ),
-        ),
+        )),
       );
 }
