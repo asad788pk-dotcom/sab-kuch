@@ -15,6 +15,8 @@ export function OrdersBoard() {
   const [rows, setRows] = useState<StoreOrder[]>([]);
   const [details, setDetails] = useState<Record<string, OrderDetail>>({});
   const [error, setError] = useState<string | null>(null);
+  // A failed button press stays on screen until the next press; the 5-second refresh must not wipe it.
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   /** Per order: raised medicines the shop has less of -> how many it can send. */
@@ -55,7 +57,8 @@ export function OrdersBoard() {
 
   const act = async (id: string, fn: () => Promise<unknown>) => {
     setBusy(id);
-    try { await fn(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(null); }
+    setActionError(null);
+    try { await fn(); await load(); } catch (e) { setActionError((e as Error).message); } finally { setBusy(null); }
   };
 
   const active = rows.filter((o) => ACTIVE.includes(o.status));
@@ -66,6 +69,12 @@ export function OrdersBoard() {
       <div className="p-4 md:p-6">
         <h1 className="text-2xl font-extrabold tracking-tight">Orders</h1>
         <p className="text-sm text-black/55">Customer ne qeemat maan li to order yahan aata hai · har 5 second taaza</p>
+        {actionError && (
+          <p role="alert" className="mt-3 flex items-start justify-between gap-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">
+            <span>{actionError}</span>
+            <button onClick={() => setActionError(null)} aria-label="Band karein" className="px-1 font-bold">×</button>
+          </p>
+        )}
         {error && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {active.length === 0 && <p className="py-8 text-black/50">Abhi koi chalta order nahi.</p>}

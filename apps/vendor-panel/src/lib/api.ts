@@ -1,3 +1,4 @@
+import { friendlyMessage, OFFLINE_MESSAGE, parseBody } from './friendly';
 import { getSession, setSession } from './session';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
@@ -10,7 +11,7 @@ export function fileUrl(u: string): string {
 
 export class ApiError extends Error {
   constructor(public status: number, public body: unknown) {
-    super(typeof body === 'object' && body && 'message' in body ? String((body as { message: unknown }).message) : `HTTP ${status}`);
+    super(friendlyMessage(status, body));
   }
 }
 
@@ -43,13 +44,17 @@ function renew(used: string | undefined): Promise<boolean> {
 
 export async function api<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const token = getSession()?.accessToken;
-  const res = await fetch(BASE + path, {
-    ...init,
-    // FormData (photos, voice messages) sets its own multipart content-type.
-    headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
-  });
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      ...init,
+      // FormData (photos, voice messages) sets its own multipart content-type.
+      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+    });
+  } catch {
+    throw new ApiError(0, { message: OFFLINE_MESSAGE });
+  }
+  const body = parseBody(await res.text().catch(() => '')) as any;
   if (res.status === 401 && !DEMO && typeof window !== 'undefined' && !path.startsWith('/auth/')) {
     if (!retried && (await renew(token))) return api<T>(path, init, true);
     // Login really expired: back to the login page instead of a red "Unauthorized".

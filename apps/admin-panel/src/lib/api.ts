@@ -1,3 +1,5 @@
+import { friendlyMessage, OFFLINE_MESSAGE, parseBody } from './friendly';
+
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 export const DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
 
@@ -60,18 +62,22 @@ function renew(used: string | undefined): Promise<boolean> {
 
 export async function api<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   const token = getSession()?.accessToken;
-  const res = await fetch(BASE + path, {
-    ...init,
-    headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
-  });
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      ...init,
+      headers: { ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+    });
+  } catch {
+    throw new Error(OFFLINE_MESSAGE);
+  }
+  const body = parseBody(await res.text().catch(() => '')) as any;
   if (res.status === 401 && !DEMO && typeof window !== 'undefined' && !path.startsWith('/auth/') && !path.startsWith('/staff/login') && !path.startsWith('/staff/setup')) {
     if (!retried && (await renew(token))) return api<T>(path, init, true);
     // Login really expired: back to the login page instead of a red "Unauthorized".
     setSession(null);
     window.location.href = '/login/';
   }
-  if (!res.ok) throw new Error(body?.message ? String(body.message) : `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(friendlyMessage(res.status, body)), { status: res.status, body });
   return body as T;
 }

@@ -81,7 +81,7 @@ export default function CatalogPage() {
                         <span className="text-black/60">Rate nahi (customer &quot;qeemat poochein&quot; se poochega)</span>
                         <button disabled={busy === p.id} className="rounded-lg border border-line px-2 py-0.5 text-sm" onClick={() => {
                           const x = window.prompt(`${p.name}: qeemat (Rs)`, '');
-                          if (x !== null && x.trim() !== '' && Number(x) >= 0) void act(p.id, () => catalogApi.bulk(session.storeId, [{ name: p.name, price: Number(x) }]));
+                          if (x !== null && x.trim() !== '' && Number(x) > 0) void act(p.id, () => catalogApi.bulk(session.storeId, [{ name: p.name, price: Number(x) }]));
                         }}>+ Rate</button>
                       </div>
                     )}
@@ -91,7 +91,7 @@ export default function CatalogPage() {
                         <span className="font-semibold">{rs(v.price)}</span>
                         <button disabled={busy === v.id} className="rounded-lg border border-line px-2 py-0.5 text-sm" onClick={() => {
                           const x = window.prompt(`${p.name} ${v.label}: nayi qeemat (Rs)`, String(Number(v.price)));
-                          if (x !== null && x.trim() !== '' && Number(x) >= 0) void act(v.id, () => catalogApi.variant(v.id, { price: Number(x) }));
+                          if (x !== null && x.trim() !== '' && Number(x) > 0) void act(v.id, () => catalogApi.variant(v.id, { price: Number(x) }));
                         }}>Qeemat</button>
                         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={v.isAvailable} disabled={busy === v.id}
                           onChange={(e) => act(v.id, () => catalogApi.variant(v.id, { isAvailable: e.target.checked }))} /> mojood</label>
@@ -136,7 +136,7 @@ function AddProduct({ storeId, cats, onClose, onSave }: { storeId: string; cats:
       price: Number(v.price), stockQuantity: Math.max(0, Math.round(Number(v.stock) || 0)),
     }));
     // Rate is optional: no rate = customers see "qeemat poochein" and ask the shop.
-    if (variants.some((v) => !(v.price >= 0))) { setErr('Qeemat sahi likhein (sirf number), ya khali chhor dein'); return; }
+    if (variants.some((v) => !(v.price > 0))) { setErr('Qeemat 0 se zyada likhein (sirf number), ya khali chhor dein'); return; }
     setBusy(true);
     try { await onSave({ name: name.trim(), ...(cat ? { categoryId: Number(cat) } : {}), ...(photos.length ? { imageUrls: photos } : {}), variants }); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
