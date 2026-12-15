@@ -2,6 +2,7 @@
 import { DEMO } from '@/lib/api';
 import { NewWorkAlert } from './NewWorkAlert';
 import { OpenSwitch } from './OpenSwitch';
+import { AppLinkButton, ViewSwitch } from './ViewMode';
 
 import { storeKind } from '@/lib/me';
 
@@ -49,6 +50,8 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
           </div>
         </div>
         <OpenSwitch />
+        {/* Phone only (it hides itself on a computer): mobile view fits the screen, computer view shows the wide layout. Not md:hidden, so it stays in computer view to switch back. */}
+        <div className="space-y-1 px-3 pb-2"><ViewSwitch dark /><AppLinkButton /></div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">
           {nav.map((n) => {
             const active = n.page === page;

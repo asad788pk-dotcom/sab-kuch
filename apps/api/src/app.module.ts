@@ -33,6 +33,8 @@ import { RxChatController } from './modules/prescriptions/rx-chat.controller';
 import { PhotoChatController } from './modules/photos/photo-chat.controller';
 import { BillsController } from './modules/photos/bills.controller';
 import { ProductPhotosController } from './modules/photos/product-photos.controller';
+import { ProductImportController } from './modules/catalog/product-import.controller';
+import { PriceListAiService } from './modules/catalog/price-list-ai';
 import { OcrProcessor, PrescriptionsService } from './modules/prescriptions/prescriptions.service';
 import { RealtimeGateway } from './modules/realtime/realtime.gateway';
 import { RealtimeService } from './modules/realtime/realtime.service';
@@ -73,7 +75,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
   ],
   controllers: [
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
-    OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, PhotoChatController, BillsController, ProductPhotosController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
+    OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, PhotoChatController, BillsController, ProductPhotosController, ProductImportController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
     BusinessTypesController, BusinessesController, BookingsController, ExternalController,
     CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,
@@ -85,7 +87,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
     AuthService, AppPasswordService, RealtimeService, RealtimeGateway, StorageService,
     OrdersService, GroupCheckoutService, OrderHandoverService, LedgerService, PayoutsService,
     DispatchService, DispatchProcessor, RidersService,
-    GeminiOcrService, PrescriptionsService, OcrProcessor, RxExpiryCron,
+    GeminiOcrService, PriceListAiService, PrescriptionsService, OcrProcessor, RxExpiryCron,
     BookingsService, WebhookService, OutboxService,
   ],
 })

@@ -171,7 +171,10 @@ class ProductTile extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, height: 1.2)),
               const SizedBox(height: 4),
-              if (p.price != null)
+              if (p.price == null)
+                // Added by the shop without a rate: tapping opens the shop, where "Qeemat poochein" asks it.
+                Text('Qeemat poochein', style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 14))
+              else
                 Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(rs(p.price!), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                   if (cut)

@@ -161,10 +161,13 @@ class _PrintBillButtonState extends ConsumerState<PrintBillButton> {
 
 /// Button that opens the photo chat ("Tasveer / baat").
 class PhotoChatButton extends StatelessWidget {
-  const PhotoChatButton({super.key, required this.topic, required this.id, required this.label, this.filled = false});
+  const PhotoChatButton({super.key, required this.topic, required this.id, required this.label, this.filled = false, this.draft});
   final String topic, id, label;
   final bool filled;
-  void _go(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PhotoChatScreen(topic: topic, id: id)));
+  /// Words already typed in the message box (e.g. "Panadol ki qeemat kya hai?"); the customer can change them.
+  final String? draft;
+  void _go(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PhotoChatScreen(topic: topic, id: id, draft: draft)));
   @override
   Widget build(BuildContext context) => filled
       ? FilledButton.icon(icon: const Icon(Icons.add_a_photo_outlined), label: Text(label), onPressed: () => _go(context))
@@ -172,8 +175,9 @@ class PhotoChatButton extends StatelessWidget {
 }
 
 class PhotoChatScreen extends ConsumerStatefulWidget {
-  const PhotoChatScreen({super.key, required this.topic, required this.id});
+  const PhotoChatScreen({super.key, required this.topic, required this.id, this.draft});
   final String topic, id;
+  final String? draft;
   @override
   ConsumerState<PhotoChatScreen> createState() => _PhotoChatScreenState();
 }
@@ -196,6 +200,7 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.draft != null) _text.text = widget.draft!;
     _load();
     _poll = Timer.periodic(const Duration(seconds: 4), (_) => _load());
   }

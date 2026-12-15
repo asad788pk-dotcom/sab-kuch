@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { getSession } from '@/lib/session';
 import { rupees } from '@/lib/rx';
+import { shareSheet } from '@/lib/app-bridge';
 
 type Row = Record<string, any>;
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
@@ -21,7 +22,10 @@ export function PeriodLedger({ storeId }: { storeId: string }) {
   const sheet = async () => {
     const r = await fetch(`${BASE}/stores/${storeId}/ledger?${q}&format=csv`, { headers: { authorization: `Bearer ${getSession()?.accessToken ?? ''}` } });
     if (!r.ok) { setErr('Sheet nahi bani. Dobara koshish karein.'); return; }
-    const url = URL.createObjectURL(await r.blob());
+    const blob = await r.blob();
+    // Android partner app: no downloads in the app, so the sheet goes to the phone's share menu (Files, Drive, WhatsApp).
+    if (shareSheet(`hisaab_${p.from}_${p.to}.csv`, await blob.text())) return;
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `hisaab_${p.from}_${p.to}.csv`; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };

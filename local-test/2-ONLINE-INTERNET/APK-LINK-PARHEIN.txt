@@ -1,12 +1,15 @@
 ﻿SAB KUCH: ایپ (APK) کا پکا لنک
 
-ان دو لنکس پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ یہی لنک ایک بار ٹیسٹرز کو بھیج دیں، بار بار فائل بھیجنے کی ضرورت نہیں:
+ان لنکس پر ہمیشہ سب سے نیا ورژن ہوتا ہے۔ یہی لنک ایک بار ٹیسٹرز کو بھیج دیں، بار بار فائل بھیجنے کی ضرورت نہیں:
 
 گاہک کی ایپ:
 https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-customer.apk
 
 رائیڈر کی ایپ:
 https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-rider.apk
+
+دکان، فارمیسی اور سروس والوں کی ایپ (SAB KUCH Partner، پہلی بار پینل کا لنک مانگتی ہے):
+https://github.com/asad788pk-dotcom/sab-kuch/releases/latest/download/SAB-KUCH-partner.apk
 
 سب ورژن ایک جگہ: https://github.com/asad788pk-dotcom/sab-kuch/releases
 

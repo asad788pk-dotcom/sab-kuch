@@ -27,7 +27,8 @@ const CreateProduct = z.object({
   description: z.string().optional(),
   imageUrls: z.array(productPhoto).max(6).default([]),   // uploaded photos or internet pictures
   isRxOnly: z.boolean().default(false),
-  variants: z.array(Variant).min(1).max(10),
+  // No size yet = no rate: the item still shows, as "qeemat poochein" (the customer asks the shop).
+  variants: z.array(Variant).max(10).default([]),
 });
 
 @Controller()
@@ -42,13 +43,15 @@ export class CatalogController {
     const limit = 30, offset = (pageNo(page) - 1) * limit;
     const r = await this.db.query(
       `SELECT p.id, p.name, p.image_urls, p.category_id, p.is_rx_only,
-              json_agg(json_build_object(
+              COALESCE(json_agg(json_build_object(
                 'id', v.id, 'label', v.label, 'unitType', v.unit_type, 'unitValue', v.unit_value,
                 'price', v.price, 'discountPrice', v.discount_price,
                 'inStock', (NOT v.track_stock OR v.stock_quantity > 0), 'isDefault', v.is_default
-              ) ORDER BY v.display_order) AS variants
-       FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_available
+              ) ORDER BY v.display_order) FILTER (WHERE v.id IS NOT NULL), '[]') AS variants
+       FROM products p LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_available
        WHERE p.store_id = $1 AND p.is_available
+         -- An item with sizes shows while one size is on; an item with no size at all is "qeemat poochein".
+         AND (v.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))
          AND ($2::int IS NULL OR p.category_id = $2)
          AND ($3::text IS NULL OR p.search_text % lower($3) OR p.search_text LIKE '%' || lower($3) || '%')
        GROUP BY p.id

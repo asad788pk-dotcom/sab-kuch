@@ -273,6 +273,15 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                 ),
               ),
             Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+            // The shop added this item without a rate: the customer asks the shop (photo chat), the shop answers.
+            if (p.variants.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, right: 6),
+                child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  const Text('Rate dukaan se poochein', style: TextStyle(color: Colors.black54)),
+                  PhotoChatButton(topic: 'shop', id: widget.id, label: 'Qeemat poochein', draft: '${p.name}: is ki qeemat kya hai? Mojood hai?'),
+                ]),
+              ),
             for (final v in p.variants)
               Row(children: [
                 Expanded(

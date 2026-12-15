@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { BulkImport } from '@/components/BulkImport';
 import { ProductPhotos } from '@/components/ProductPhotos';
 import { Shell } from '@/components/Shell';
 import { DEMO } from '@/lib/api';
@@ -10,7 +11,8 @@ import { getSession, setSession, type Session } from '@/lib/session';
 type NewVariant = { label: string; unitType: string; unitValue: string; price: string; stock: string };
 const blankVariant = (): NewVariant => ({ label: '', unitType: 'piece', unitValue: '1', price: '', stock: '10' });
 
-/** Shop catalog: what customers can order. Add items with sizes (250 g / 1 kg), change price, switch out-of-stock items off. */
+/** Shop catalog: what customers can order. Add items one by one (photo, name, rate optional) or many at once (Excel, PDF,
+ *  photos), change price, switch out-of-stock items off. An item without a rate shows to customers as "qeemat poochein". */
 export default function CatalogPage() {
   const [session, setS] = useState<Session | null>(null);
   const [q, setQ] = useState('');
@@ -18,6 +20,8 @@ export default function CatalogPage() {
   const [cats, setCats] = useState<Category[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,10 +54,14 @@ export default function CatalogPage() {
             <h1 className="text-3xl font-extrabold tracking-tight">Catalog</h1>
             <p className="text-black/60">Jo saman yahan &quot;Mojood&quot; hai wohi customer ko app mein nazar aata hai.</p>
           </div>
-          <button className="h-11 rounded-xl bg-brand px-4 font-bold text-white" onClick={() => setAdding(true)}>+ Naya saman</button>
+          <div className="flex flex-wrap gap-2">
+            <button className="h-11 rounded-xl border border-brand px-4 font-bold text-brand" onClick={() => setBulk(true)}>⇪ Bahut sa saman (Excel, PDF, tasveerein)</button>
+            <button className="h-11 rounded-xl bg-brand px-4 font-bold text-white" onClick={() => setAdding(true)}>+ Naya saman</button>
+          </div>
         </div>
         <input className="h-11 w-full max-w-md rounded-xl border border-line bg-white px-3" placeholder="Saman dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
         {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
+        {note && <p className="rounded-xl bg-green-50 p-3 text-green-800" role="status">{note}</p>}
         <div className="overflow-x-auto rounded-2xl border border-line bg-white">
           <table className="rtable w-full min-w-[760px] text-[15px]">
             <thead><tr className="text-left text-sm text-black/55">
@@ -68,6 +76,15 @@ export default function CatalogPage() {
                       onChange={async (u) => { await catalogApi.product(p.id, { imageUrls: u }); await load(); }} />
                   </td>
                   <td className="border-b border-line p-2 align-top">
+                    {p.variants.length === 0 && (
+                      <div className="flex flex-wrap items-center gap-2 py-0.5">
+                        <span className="text-black/60">Rate nahi (customer &quot;qeemat poochein&quot; se poochega)</span>
+                        <button disabled={busy === p.id} className="rounded-lg border border-line px-2 py-0.5 text-sm" onClick={() => {
+                          const x = window.prompt(`${p.name}: qeemat (Rs)`, '');
+                          if (x !== null && x.trim() !== '' && Number(x) >= 0) void act(p.id, () => catalogApi.bulk(session.storeId, [{ name: p.name, price: Number(x) }]));
+                        }}>+ Rate</button>
+                      </div>
+                    )}
                     {p.variants.map((v) => (
                       <div key={v.id} className="flex flex-wrap items-center gap-2 py-0.5">
                         <span className="min-w-20">{v.label}</span>
@@ -95,6 +112,8 @@ export default function CatalogPage() {
           {products?.length === 0 && <p className="p-4 text-black/50">Abhi koi saman nahi. &quot;Naya saman&quot; se daalein.</p>}
         </div>
       </main>
+      {bulk && <BulkImport storeId={session.storeId} cats={cats} known={(products ?? []).map((p) => p.name)} onClose={() => setBulk(false)}
+        onSaved={async (msg) => { setBulk(false); setNote(msg); await load(); }} />}
       {adding && <AddProduct storeId={session.storeId} cats={cats} onClose={() => setAdding(false)} onSave={async (b) => { await catalogApi.add(session.storeId, b); setAdding(false); await load(); }} />}
     </Shell>
   );
@@ -116,7 +135,8 @@ function AddProduct({ storeId, cats, onClose, onSave }: { storeId: string; cats:
       label: v.label.trim() || `${v.unitValue} ${v.unitType}`, unitType: v.unitType, unitValue: Number(v.unitValue) || 1,
       price: Number(v.price), stockQuantity: Math.max(0, Math.round(Number(v.stock) || 0)),
     }));
-    if (!variants.length || variants.some((v) => !(v.price >= 0))) { setErr('Kam se kam aik size ki qeemat likhein'); return; }
+    // Rate is optional: no rate = customers see "qeemat poochein" and ask the shop.
+    if (variants.some((v) => !(v.price >= 0))) { setErr('Qeemat sahi likhein (sirf number), ya khali chhor dein'); return; }
     setBusy(true);
     try { await onSave({ name: name.trim(), ...(cat ? { categoryId: Number(cat) } : {}), ...(photos.length ? { imageUrls: photos } : {}), variants }); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -138,7 +158,8 @@ function AddProduct({ storeId, cats, onClose, onSave }: { storeId: string; cats:
         <h3 className="mt-4 font-bold">Tasveer (customer ko app mein dikhegi)</h3>
         <p className="text-sm text-black/55">Phone par camera ya gallery, computer par file. Internet wali tasveer: save kar ke lagaein ya uska address paste karein.</p>
         <div className="mt-2"><ProductPhotos storeId={storeId} urls={photos} onChange={setPhotos} /></div>
-        <h3 className="mt-4 font-bold">Size aur qeemat</h3>
+        <h3 className="mt-4 font-bold">Size aur qeemat (zaroori nahi)</h3>
+        <p className="text-sm text-black/55">Qeemat khali chhor dein to customer ko &quot;Qeemat poochein&quot; dikhega; baad mein rate daal sakte hain.</p>
         {vs.map((v, i) => (
           <div key={i} className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
             <input className={inp} placeholder="Size, jaise 1 kg" value={v.label} onChange={(e) => setV(i, 'label', e.target.value)} />

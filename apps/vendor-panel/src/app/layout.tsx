@@ -1,5 +1,6 @@
 import './globals.css';
 import { PhoneTables } from '@/components/PhoneTables';
+import { ViewModeApply } from '@/components/ViewMode';
 export const metadata = {
   title: 'SAB KUCH pharmacy panel',
   // Phone: "Add to Home screen" opens it full screen with its own icon (icon.png, apple-icon.png, manifest.ts).
@@ -14,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
       </head>
-      <body>{children}<PhoneTables /></body>
+      <body>{children}<PhoneTables /><ViewModeApply /></body>
     </html>
   );
 }
