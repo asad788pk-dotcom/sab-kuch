@@ -28,7 +28,12 @@ export interface ServerToClientEvents {
   'rx.quotation_accepted': (p: { quotationId: string; orderId: string }) => void; // -> store
   'rx.chat': (p: {                              // -> user:{customerId} and store:{id}
     requestId: string; storeId: string;
-    message: { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; created_at: string };
+    message: { id: string; sender: 'customer' | 'store'; body: string | null; audio_url: string | null; audio_sec: number | null; image_url?: string | null; created_at: string };
+  }) => void;
+  /** Photo chat about a service job, an order or a shop question (-> user:{customerId} and store:{id}). */
+  'chat.message': (p: {
+    topic: 'booking' | 'order' | 'shop'; topicId: string; storeId: string | null;
+    message: { id: string; sender: 'customer' | 'store' | 'office'; body: string | null; image_url: string | null; link_url: string | null; created_at: string };
   }) => void;
 
   // ---- Orders (both flows) ----

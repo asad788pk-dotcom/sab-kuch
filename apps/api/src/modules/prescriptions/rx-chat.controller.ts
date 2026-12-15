@@ -1,16 +1,18 @@
 import {
   BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post,
-  UploadedFile, UseInterceptors,
+  UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AUDIO_TYPES, StorageService } from '../storage/storage.service';
+import { MAX_PHOTO, PHOTO_TYPES } from '../photos/photo-chat.controller';
 
 type Sender = 'customer' | 'store';
+type ChatFiles = { audio?: Express.Multer.File[]; photo?: Express.Multer.File[] } | undefined;
 const MAX_AUDIO = 3 * 1024 * 1024; // about 3 minutes of voice
 
 /**
@@ -18,7 +20,8 @@ const MAX_AUDIO = 3 * 1024 * 1024; // about 3 minutes of voice
  * e.g. "poora course chahiye ya 3 din ka?". Opens once the pharmacy has accepted the prescription.
  *   customer: GET/POST /prescriptions/:id/chat/:storeId
  *   pharmacy: GET/POST /pharmacy/:storeId/rx-requests/:id/chat
- * POST is multipart/form-data: body (text) and/or audio (file) + audioSec.
+ * POST is multipart/form-data: body (text), audio (file) + audioSec, and/or photo (file: a picture of the box,
+ * a skin problem, or one saved from the internet).
  */
 @Controller()
 export class RxChatController {
@@ -31,11 +34,11 @@ export class RxChatController {
   }
 
   @Roles('customer') @Post('prescriptions/:id/chat/:storeId')
-  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO } }))
+  @UseInterceptors(FileFieldsInterceptor([{ name: 'audio', maxCount: 1 }, { name: 'photo', maxCount: 1 }], { limits: { fileSize: MAX_PHOTO } }))
   async customerSend(@Param('id', ParseUUIDPipe) id: string, @Param('storeId', ParseUUIDPipe) storeId: string,
-                     @Body() b: { body?: string; audioSec?: string }, @UploadedFile() audio: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
+                     @Body() b: { body?: string; audioSec?: string }, @UploadedFiles() f: ChatFiles, @CurrentUser() u: AuthUser) {
     const t = await this.thread(id, storeId, { customerId: u.sub });
-    return this.send(t, 'customer', u.sub, b, audio);
+    return this.send(t, 'customer', u.sub, b, f?.audio?.[0], f?.photo?.[0]);
   }
 
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id/chat')
@@ -46,12 +49,12 @@ export class RxChatController {
   }
 
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/chat')
-  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO } }))
+  @UseInterceptors(FileFieldsInterceptor([{ name: 'audio', maxCount: 1 }, { name: 'photo', maxCount: 1 }], { limits: { fileSize: MAX_PHOTO } }))
   async storeSend(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
-                  @Body() b: { body?: string; audioSec?: string }, @UploadedFile() audio: Express.Multer.File | undefined, @CurrentUser() u: AuthUser) {
+                  @Body() b: { body?: string; audioSec?: string }, @UploadedFiles() f: ChatFiles, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
     const t = await this.thread(id, storeId, {});
-    return this.send(t, 'store', u.sub, b, audio);
+    return this.send(t, 'store', u.sub, b, f?.audio?.[0], f?.photo?.[0]);
   }
 
   /** The pharmacy must have this prescription and have accepted it; the customer must own it. */
@@ -72,15 +75,22 @@ export class RxChatController {
       `UPDATE rx_messages SET read_at = NOW() WHERE request_id = $1 AND store_id = $2 AND sender <> $3 AND read_at IS NULL`,
       [requestId, storeId, reader]);
     const r = await this.db.query(
-      `SELECT id::text, sender, body, audio_key, audio_sec, created_at FROM rx_messages
+      `SELECT id::text, sender, body, audio_key, audio_sec, image_key, created_at FROM rx_messages
        WHERE request_id = $1 AND store_id = $2 ORDER BY rx_messages.id LIMIT 200`, [requestId, storeId]);
     return Promise.all(r.rows.map((m) => this.out(m)));
   }
 
   private async send(t: { request_id: string; customer_id: string; store_id: string }, sender: Sender, userId: string,
-                     b: { body?: string; audioSec?: string }, audio?: Express.Multer.File) {
+                     b: { body?: string; audioSec?: string }, audio?: Express.Multer.File, photo?: Express.Multer.File) {
     const body = (b.body ?? '').trim().slice(0, 1000) || null;
-    if (!body && !audio) throw new BadRequestException('Kuch likhein ya awaaz ka paigham bhejein.');
+    if (!body && !audio && !photo) throw new BadRequestException('Kuch likhein, awaaz ka paigham ya tasveer bhejein.');
+    if (audio && audio.size > MAX_AUDIO) throw new BadRequestException('Awaaz ka paigham bohat lamba hai (3 minute tak).');
+    let imageKey: string | null = null;
+    if (photo) {
+      const mime = photo.mimetype.split(';')[0].trim();
+      if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException('Sirf tasveer (JPG, PNG ya WEBP) lag sakti hai.');
+      imageKey = await this.storage.put(`chat/${t.request_id}`, photo.buffer, mime);
+    }
     let audioKey: string | null = null;
     if (audio) {
       const mime = audio.mimetype.split(';')[0].trim();
@@ -89,19 +99,20 @@ export class RxChatController {
     }
     const sec = Math.max(0, Math.min(600, Math.round(Number(b.audioSec) || 0))) || null;
     const m = await this.db.one(
-      `INSERT INTO rx_messages (request_id, store_id, sender, user_id, body, audio_key, audio_sec)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text, sender, body, audio_key, audio_sec, created_at`,
-      [t.request_id, t.store_id, sender, userId, body, audioKey, audio ? sec : null]);
+      `INSERT INTO rx_messages (request_id, store_id, sender, user_id, body, audio_key, audio_sec, image_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text, sender, body, audio_key, audio_sec, image_key, created_at`,
+      [t.request_id, t.store_id, sender, userId, body, audioKey, audio ? sec : null, imageKey]);
     const message = await this.out(m);
     this.rt.toUser(t.customer_id, 'rx.chat', { requestId: t.request_id, storeId: t.store_id, message });
     this.rt.toStore(t.store_id, 'rx.chat', { requestId: t.request_id, storeId: t.store_id, message });
     return message;
   }
 
-  private async out(m: { id: string; sender: Sender; body: string | null; audio_key: string | null; audio_sec: number | null; created_at: Date | string }) {
+  private async out(m: { id: string; sender: Sender; body: string | null; audio_key: string | null; audio_sec: number | null; image_key?: string | null; created_at: Date | string }) {
     return {
       id: m.id, sender: m.sender, body: m.body, audio_sec: m.audio_sec,
       audio_url: m.audio_key ? await this.storage.signedUrl(m.audio_key, 3600) : null,
+      image_url: m.image_key ? await this.storage.signedUrl(m.image_key, 3600) : null,
       created_at: new Date(m.created_at).toISOString(),
     };
   }

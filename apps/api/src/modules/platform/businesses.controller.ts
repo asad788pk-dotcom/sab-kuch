@@ -5,6 +5,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { productPhoto } from '../photos/product-photos.controller';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Perm, Roles } from '../../common/auth/decorators';
@@ -259,6 +260,7 @@ export class BusinessesController {
       categoryId: z.coerce.number().int().nullable().optional(),
       description: nullable(1000),
       isAvailable: z.boolean().optional(),
+      imageUrls: z.array(productPhoto).max(6).optional(),   // the shop's own photos and/or internet pictures
     }), body);
     const p = await this.db.one(`SELECT store_id, vertical_id FROM products WHERE id = $1`, [productId]);
     if (!p) throw new NotFoundException();
@@ -268,10 +270,11 @@ export class BusinessesController {
     }
     return this.db.one(
       `UPDATE products SET name = COALESCE($2, name), category_id = CASE WHEN $3 THEN $4 ELSE category_id END,
-         description = CASE WHEN $5 THEN $6 ELSE description END, is_available = COALESCE($7, is_available), updated_at = NOW()
-       WHERE id = $1 RETURNING id, name, category_id, is_available`,
+         description = CASE WHEN $5 THEN $6 ELSE description END, is_available = COALESCE($7, is_available),
+         image_urls = COALESCE($8, image_urls), updated_at = NOW()
+       WHERE id = $1 RETURNING id, name, category_id, is_available, image_urls`,
       [productId, b.name ?? null, b.categoryId !== undefined, b.categoryId ?? null, b.description !== undefined, b.description ?? null,
-       b.isAvailable ?? null]);
+       b.isAvailable ?? null, b.imageUrls ?? null]);
   }
 
   // ------------------------------------------------------------------ shared
