@@ -4,6 +4,7 @@ import { hasPerm } from '@/lib/api';
 import { adminApi, STATUS_LABEL, type OrderNote, type OrderRow } from '@/lib/admin';
 import { Pill } from './ui';
 import { OrderTrail } from './Ledgers';
+import { BillLink, ChatView } from './ChatView';
 
 const KIND: Record<OrderNote['kind'], string> = { note: 'Note', escalation: 'Admin ko escalate', cancel: 'Cancel' };
 
@@ -35,6 +36,8 @@ export function OrderDesk({ order, onClose, onChanged }: { order: OrderRow; onCl
 
         <button className="mt-3 h-10 rounded-xl border border-line px-4 font-semibold" onClick={() => setTrail(true)}>Poori kahani (kab, kahan, kis ne, paisay)</button>
         {trail && <OrderTrail orderId={order.id} onClose={() => setTrail(false)} />}
+        <div className="mt-2"><BillLink kind="order" id={order.id} /></div>
+        <ChatView topic="order" id={order.id} />
 
         <h3 className="mt-5 font-bold">Notes</h3>
         {!notes ? <p className="text-black/50">…</p> : notes.length === 0 ? <p className="text-black/50">Abhi koi note nahi.</p> : (
