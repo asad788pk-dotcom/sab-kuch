@@ -30,7 +30,7 @@ export function NewWorkAlert() {
       const next: Item[] = [
         // A handed-over order is studied on the Orders page itself (photos, list, "Bill badlein"), so no popup there.
         ...orders.filter((o) => o.status === 'placed' && o.change_status !== 'pending'
-            && !((o.handover_count ?? 0) > 0 && window.location.pathname.startsWith('/orders')))
+            && !(((o.handover_count ?? 0) > 0 || o.customer_changed) && window.location.pathname.startsWith('/orders')))
           .map((row) => ({ kind: 'order' as const, row })),
         ...inbox.filter((r) => !r.accepted_at && !r.my_quotation_id && left(r.accept_by, Date.now())).map((row) => ({ kind: 'rx' as const, row })),
       ].filter((i) => !dismissed.current.has(i.row.id));
@@ -64,6 +64,8 @@ export function NewWorkAlert() {
   const pct = used(top.kind === 'rx' ? top.row.notified_at : start, due, now);
 
   const handover = top.kind === 'order' && (top.row.handover_count ?? 0) > 0;
+  // The customer changed quantities on our bill before ordering: open it to check the new quantities first.
+  const updated = top.kind === 'order' && !handover && !!top.row.customer_changed;
   const act = async (fn: () => Promise<unknown>, then?: () => void) => {
     setBusy(true); setErr(null);
     try { await fn(); dismissed.current.add(top.row.id); setItems((x) => x.slice(1)); then?.(); }
@@ -76,7 +78,7 @@ export function NewWorkAlert() {
       <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? 'Naya nuskha aaya' : handover ? 'Dusri pharmacy se order aaya' : 'Naya order aaya'}</div>
+            <div className="text-sm font-semibold uppercase tracking-wide text-brand">{top.kind === 'rx' ? 'Naya nuskha aaya' : handover ? 'Dusri pharmacy se order aaya' : updated ? 'Order update hua (naya bill)' : 'Naya order aaya'}</div>
             <h2 id="nwa-title" className="text-2xl font-extrabold">
               {top.kind === 'rx' ? rxName(top.row.id, top.row.kind) : top.row.order_number}
             </h2>
@@ -97,6 +99,7 @@ export function NewWorkAlert() {
         <p className={`mt-3 rounded-xl p-3 text-sm font-semibold ${top.kind === 'rx' ? 'bg-amber-50 text-amber-900' : 'text-black/60'}`}>
           {top.kind === 'rx' ? '⚠ Waqt khatam hone se pehle qubool karein, warna nuskha doosri pharmacy ko chala jayega.'
             : handover ? 'Customer is bill par raazi hai. Khol kar nuskha aur dawaiyan ghaur se dekhein, phir qubool karein ya bill badlein.'
+            : updated ? 'Customer ne aap ke bill ki tadaad badli hai (kuch cheezein barhayi ya kam ki). Khol kar nayi tadaad dekhein, phir qubool karein ya bill badlein.'
             : 'Qubool karein aur pack karna shuru karein.'}
         </p>
         {top.kind === 'rx' && <p className="mt-2 text-xs text-black/50">Customer ka naam aur number qubool ke baad bhi chhupa rahega.</p>}
@@ -105,7 +108,7 @@ export function NewWorkAlert() {
           <button disabled={busy} onClick={() => act(
               () => (top.kind === 'rx' ? rxApi.decline(s.storeId, top.row.id, 'not_available') : ordersApi.reject(top.row.id, 'Store ne mana kar diya')))}
             className="h-12 rounded-xl border border-line font-semibold disabled:opacity-50">Mana karein</button>
-          {handover ? (
+          {handover || updated ? (
             <button autoFocus onClick={() => { window.location.href = '/orders/'; }}
               className="h-12 rounded-xl bg-brand font-bold text-white">Khol kar dekhein</button>
           ) : (

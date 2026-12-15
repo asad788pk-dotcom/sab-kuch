@@ -12,6 +12,11 @@ import { OrderHandoverService } from './handover.service';
 import { StorageService } from '../storage/storage.service';
 import { enabledPaymentMethods, ONLY_COD_MESSAGE } from '../payments/payments.controller';
 
+/** Pharmacy short of a raised medicine: send what it has (bill quantity at least); the customer is told. */
+const AcceptBody = z.object({
+  trims: z.array(z.object({ itemId: z.coerce.string().min(1).max(64), quantity: z.coerce.number().int().min(0) })).max(50).optional(),
+});
+
 const Checkout = z.object({
   storeId: z.string().uuid(),
   addressText: z.string().min(5),
@@ -121,7 +126,20 @@ export class OrdersController {
        WHERE h.order_id = $1 ORDER BY h.created_at`, [id]);
     // A pharmacy only learns that the order came from another shop, not which one.
     const handovers = can(u, 'ledger.view') || (u.amr === 'mfa' && u.role.includes('admin')) ? moves.rows : moves.rows.map((m) => ({ reason: m.reason, created_at: m.created_at }));
-    return { ...o, items: items.rows, pending_change: change, rx, handovers };
+    // An order the customer changed before placing it: the medicines taken off the pharmacist's bill.
+    let removed: { name: string; quantity: number }[] = [];
+    if (o.customer_changed && o.quotation_id) {
+      const qi = await this.db.query(
+        `SELECT medicine_name, strength, quantity FROM quotation_items WHERE quotation_id = $1 AND is_available ORDER BY id`, [o.quotation_id]);
+      const left = new Map<string, number>();
+      for (const i of items.rows) left.set(i.product_name, (left.get(i.product_name) ?? 0) + 1);
+      for (const q of qi.rows) {
+        const name = [q.medicine_name, q.strength].filter(Boolean).join(' ');
+        if ((left.get(name) ?? 0) > 0) left.set(name, left.get(name)! - 1);
+        else removed.push({ name, quantity: Number(q.quantity) });
+      }
+    }
+    return { ...o, items: items.rows, pending_change: change, rx, handovers, removed_items: removed };
   }
 
   @Roles('customer') @Post(':id/cancel')
@@ -139,18 +157,19 @@ export class OrdersController {
     assertStoreAccess(u, storeId);
     const r = await this.db.query(
       `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
-              handover_count, change_status, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop
+              handover_count, change_status, customer_changed, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
     return r.rows;
   }
 
   @Roles('vendor') @Post(':id/accept')
-  async accept(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async accept(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     await this.assertOrderStore(id, u);
     const o = await this.db.one(`SELECT change_status FROM orders WHERE id = $1`, [id]);
     if (o?.change_status === 'pending') throw new BadRequestException('Bill ki tabdeeli par customer ka jawab aane dein.');
-    return this.orders.transition(id, 'accepted', u.sub);
+    const t = AcceptBody.parse(body ?? {});
+    return this.orders.acceptWithTrims(id, u.sub, t.trims ?? []);
   }
 
   /** A prescription order the pharmacy refuses is not closed: it moves to the next pharmacy nearby. */

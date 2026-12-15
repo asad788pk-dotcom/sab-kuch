@@ -203,6 +203,30 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                         child: Text(o.cancelReason!,
                             style: const TextStyle(color: Colors.black54))),
                   const SizedBox(height: 10),
+                  if ((o.customerNotice ?? '').isNotEmpty)
+                    Card(
+                      color: Colors.amber.shade50,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: Colors.amber.shade300)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Barhayi hui dawai poori maujood nahi',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.amber.shade900)),
+                              const SizedBox(height: 6),
+                              Text(o.customerNotice!),
+                              const SizedBox(height: 6),
+                              const Text(
+                                  'Baqi dawai pharmacy bhej rahi hai. Aap ko sirf naye bill ke paisay dene hain.',
+                                  style: TextStyle(color: Colors.black54)),
+                            ]),
+                      ),
+                    ),
                   if (o.pendingChange != null && o.status == OrderStatus.placed)
                     _ChangeCard(
                         change: o.pendingChange!,

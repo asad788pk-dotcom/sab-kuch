@@ -80,17 +80,19 @@ const added = (name, qty, unit, price, extra = {}) => ({ ai_line_index: null, ac
   ]);
   ok('bill inside the limit accepted', !!q1.quotationId);
 
-  console.log('--- 4. Customer sees the days on the bill and can only take less');
+  console.log('--- 4. Customer sees the days on the bill; a raised quantity goes to the pharmacy as an update');
   const cv = await call('GET', `/prescriptions/${r.id}`, cust.accessToken);
   ok('customer view shows 3 days', cv.supply_days === 3);
   const bill = cv.quotations.find((x) => x.id === q1.quotationId);
   ok('bill carries 3 days', bill?.supply_days === 3);
   const pan = bill.items.find((i) => i.medicine_name.startsWith('Panadol'));
   ok('line keeps the working (2 a day, 1 per unit, max 6)', Number(pan.per_day) === 2 && pan.per_unit === 1 && pan.max_quantity === 6, JSON.stringify(pan));
-  await fails('customer cannot raise above the bill', () => call('POST', `/quotations/${q1.quotationId}/accept`, cust.accessToken, { paymentMethod: 'COD', items: [{ id: pan.id, quantity: 7 }] }));
-  const ord = await call('POST', `/quotations/${q1.quotationId}/accept`, cust.accessToken, { paymentMethod: 'COD' });
+  // The customer may raise a quantity; the pharmacy sees the order as "updated", with the days limit flagged.
+  const ord = await call('POST', `/quotations/${q1.quotationId}/accept`, cust.accessToken, { paymentMethod: 'COD', items: [{ id: pan.id, quantity: 7 }] });
   const o = await call('GET', `/orders/${ord.orderId}`, shop);
   ok('pharmacy order page shows 3 days', o.rx?.supply_days === 3);
+  const op = o.items.find((i) => i.product_name.startsWith('Panadol'));
+  ok('raised line reaches the pharmacy flagged (7, bill 6, days max 6)', o.customer_changed === true && op.quantity === 7 && op.quoted_quantity === 6 && op.supply_max === 6, JSON.stringify(op));
 
   console.log('--- 5. A changed bill on the order cannot add days either');
   const lines = o.items.map((i) => ({ name: i.product_name, label: i.variant_label, quantity: i.quantity, unitPrice: Number(i.unit_price) }));

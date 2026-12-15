@@ -633,7 +633,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
 
   /** Call after COMMIT of acceptQuotationTx: tell the pharmacy, close the others, ring the store if payable. */
   afterQuotationAccepted(res: Awaited<ReturnType<PrescriptionsService['acceptQuotationTx']>>) {
-    this.rt.toStore(res.q.store_id, 'rx.quotation_accepted', { quotationId: res.quotationId, orderId: res.order.id });
+    this.rt.toStore(res.q.store_id, 'rx.quotation_accepted', { quotationId: res.quotationId, orderId: res.order.id, updated: !!res.order.customer_changed });
     for (const s of res.closedStores) this.rt.toStore(s, 'rx.request_closed', { requestId: res.q.request_id, reason: 'accepted_elsewhere' });
     this.orders.afterPlaced(res.order);
   }

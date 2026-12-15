@@ -58,8 +58,10 @@ const AT = { lat: 30.207, lng: 71.474 };   // a house between the demo shops in 
   const risek = q.items.find((i) => /risek/i.test(i.medicine_name));
   let waiting = await call('GET', '/me/waiting-answers', cust);
   ok('bill rings before it is in the cart', waiting.quotes.some((x) => x.quotation_id === q.quotationId));
-  try { await call('PUT', `/basket/quotations/${q.quotationId}`, cust, { items: [{ id: risek.id, quantity: 5 }] }); ok('more than the pharmacist quoted is refused', false); }
-  catch (e) { ok('more than the pharmacist quoted is refused', e.status === 400); }
+  // More than the pharmacist quoted is allowed now: the order reaches the pharmacy marked "updated" for a check.
+  await call('PUT', `/basket/quotations/${q.quotationId}`, cust, { items: [{ id: risek.id, quantity: 5 }] });
+  let kept = await call('GET', '/basket', cust);
+  ok('raising a quantity in the cart is accepted (Risek 5)', kept.parts.find((p) => p.kind === 'rx')?.items.some((i) => /risek/i.test(i.name) && i.quantity === 5 && i.quotedQuantity === 2));
   await call('PUT', `/basket/quotations/${q.quotationId}`, cust, { items: [{ id: risek.id, quantity: 1 }] });
   waiting = await call('GET', '/me/waiting-answers', cust);
   ok('bill kept in the cart stops ringing', !waiting.quotes.some((x) => x.quotation_id === q.quotationId));
