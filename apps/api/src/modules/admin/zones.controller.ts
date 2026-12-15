@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 /** A ring of [lng, lat] points (GeoJSON order). Closing point is optional. */
 const Ring = z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(3).max(500);
@@ -37,7 +38,7 @@ function toMultiPolygon(ring: [number, number][]) {
   const r = [...ring];
   const [f, l] = [r[0], r[r.length - 1]];
   if (f[0] !== l[0] || f[1] !== l[1]) r.push(f);
-  if (r.length < 4) throw new BadRequestException('Zone ke liye kam az kam 3 alag points chahiye');
+  if (r.length < 4) throw new BadRequestException(tt('A zone needs at least 3 different points', 'زون کے لیے کم از کم 3 الگ پوائنٹ چاہئیں'));
   return JSON.stringify({ type: 'MultiPolygon', coordinates: [[r]] });
 }
 
@@ -59,7 +60,7 @@ export class ZonesController {
   @Perm('zones.manage') @Get('cities/:cityId/zones/lookup')
   async lookup(@Param('cityId', ParseIntPipe) cityId: number, @Query('lat') lat: string, @Query('lng') lng: string) {
     const [la, ln] = [Number(lat), Number(lng)];
-    if (!Number.isFinite(la) || !Number.isFinite(ln)) throw new BadRequestException('lat/lng chahiye');
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) throw new BadRequestException(tt('lat/lng required', 'lat/lng چاہیے'));
     const r = await this.db.one(
       `SELECT id, name FROM zones WHERE city_id = $1 AND is_active
          AND ST_Covers(boundary, ST_SetSRID(ST_MakePoint($3,$2),4326)::geography)
@@ -77,7 +78,7 @@ export class ZonesController {
         `INSERT INTO zones (city_id, name, boundary, base_delivery_fee, per_km_fee)
          VALUES ($1, $2, ST_SetSRID(ST_GeomFromGeoJSON($3),4326)::geography, $4, $5) RETURNING id`,
         [cityId, b.name, geo, b.baseDeliveryFee, b.perKmFee], c).catch((e) => {
-        if (e?.code === '23505') throw new BadRequestException('Is naam ka zone pehle se maujood hai');
+        if (e?.code === '23505') throw new BadRequestException(tt('A zone with this name already exists', 'اس نام کا زون پہلے سے موجود ہے'));
         throw e;
       });
       const after = await this.db.one(`${SELECT_ZONE} WHERE z.id = $1`, [ins.id], c);
@@ -92,7 +93,7 @@ export class ZonesController {
     const geo = b.polygon ? toMultiPolygon(b.polygon) : null;
     return this.db.tx(async (c) => {
       const before = await this.db.one(`${SELECT_ZONE} WHERE z.id = $1 FOR UPDATE OF z`, [id], c);
-      if (!before) throw new NotFoundException('Zone nahi mila');
+      if (!before) throw new NotFoundException(tt('Zone not found', 'زون نہیں ملا'));
       if (geo) await this.assertValid(geo, c);
       await this.db.query(
         `UPDATE zones SET name = COALESCE($2, name),
@@ -101,7 +102,7 @@ export class ZonesController {
            is_active = COALESCE($6, is_active)
          WHERE id = $1`,
         [id, b.name ?? null, geo, b.baseDeliveryFee ?? null, b.perKmFee ?? null, b.isActive ?? null], c).catch((e) => {
-        if (e?.code === '23505') throw new BadRequestException('Is naam ka zone pehle se maujood hai');
+        if (e?.code === '23505') throw new BadRequestException(tt('A zone with this name already exists', 'اس نام کا زون پہلے سے موجود ہے'));
         throw e;
       });
       const after = await this.db.one(`${SELECT_ZONE} WHERE z.id = $1`, [id], c);
@@ -115,8 +116,8 @@ export class ZonesController {
     const v = await this.db.one(
       `SELECT ST_IsValid(g) AS ok, ST_IsValidReason(g) AS why, ST_Area(g::geography) AS m2
        FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1),4326) AS g) x`, [geo], c);
-    if (!v.ok) throw new BadRequestException(`Zone ki lakeerein aapas mein kat rahi hain (${v.why})`);
-    if (v.m2 < 10_000) throw new BadRequestException('Zone bohat chhota hai');
+    if (!v.ok) throw new BadRequestException(tt(`The zone's lines cross each other (${v.why})`, `زون کی لکیریں آپس میں کٹ رہی ہیں (${v.why})`));
+    if (v.m2 < 10_000) throw new BadRequestException(tt('The zone is too small', 'زون بہت چھوٹا ہے'));
   }
 
   private audit(c: PoolClient, u: AuthUser, action: string, id: number, before: any, after: any) {

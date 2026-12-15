@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Public } from '../../common/auth/decorators';
 import { AuthService } from './auth.service';
 import { AppPasswordService } from './app-password.service';
+import { t as tt } from '../../common/i18n';
 
 const RequestOtp = z.object({ phone: z.string().max(20) });
 const PasswordLogin = z.object({ phone: z.string().max(20), password: z.string().min(1).max(128), deviceId: z.string().max(200).optional() });
@@ -54,7 +55,7 @@ export class AuthController {
   @Public() @Post('signup')
   signup(@Body() body: unknown, @Req() req: Request) {
     const r = SignUp.safeParse(body);
-    if (!r.success) throw new BadRequestException({ message: 'Number, naam aur password likhein', field: String(r.error.issues[0]?.path[0] ?? '') });
+    if (!r.success) throw new BadRequestException({ message: tt('Enter number, name and password', 'نمبر، نام اور پاس ورڈ لکھیں'), field: String(r.error.issues[0]?.path[0] ?? '') });
     return this.passwords.signup(r.data, req.ip?.replace(/^::ffff:/, ''));
   }
 

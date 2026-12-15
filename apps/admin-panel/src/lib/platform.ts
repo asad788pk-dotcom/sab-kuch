@@ -10,7 +10,7 @@ export interface CategoryRow {
   children?: CategoryRow[]; parent_id?: number | null;
 }
 export interface TypeRow {
-  id: number; name: string; slug: string; kind: Kind; name_ur: string | null; tagline: string | null; description: string | null;
+  id: number; name: string; slug: string; kind: Kind; name_ur: string | null; tagline: string | null; tagline_ur?: string | null; description: string | null;
   icon: string; color: string | null; keywords: string | null; provider_label: string | null; is_active: boolean; display_order: number;
   commission_type: 'percent' | 'fixed'; default_commission_rate: string | number; commission_fixed: string | number; visit_fee: string | number;
   city_active: boolean | null; search_radius_m: number | null; city_commission_rate: string | number | null; min_order_amount: string | number | null;
@@ -21,7 +21,7 @@ export interface CategoryInput {
   parentId?: number;
 }
 export interface TypeInput {
-  name: string; nameUr?: string; kind: 'shop' | 'service'; tagline?: string; description?: string; icon?: string; color?: string;
+  name: string; nameUr?: string; kind: 'shop' | 'service'; tagline?: string; taglineUr?: string; description?: string; icon?: string; color?: string;
   keywords?: string; providerLabel?: string; commissionType: 'percent' | 'fixed'; commissionRate: number; commissionFixed: number;
   visitFee: number; minOrderAmount: number; searchRadiusM: number; cityId: number; activeInCity: boolean; categories: CategoryInput[];
 }
@@ -69,11 +69,11 @@ const patch = <T,>(p: string, b: unknown) => api<T>(p, { method: 'PATCH', body: 
 
 /* ---------- demo mode (no API): a few sample rows so every screen can be seen ---------- */
 let demoTypes: TypeRow[] = [
-  { id: 1, name: tx('Pharmacy', 'فارمیسی'), slug: 'pharmacy', kind: 'rx', name_ur: 'فارمیسی', tagline: 'Nuskha bhejein, dawai ghar par', description: null, icon: 'pharmacy', color: '#E4572E',
+  { id: 1, name: tx('Pharmacy', 'فارمیسی'), slug: 'pharmacy', kind: 'rx', name_ur: 'فارمیسی', tagline: 'Send a prescription, medicine at home', tagline_ur: 'نسخہ بھیجیں، دوا گھر پر', description: null, icon: 'pharmacy', color: '#E4572E',
     keywords: null, provider_label: tx('Pharmacy', 'فارمیسی'), is_active: true, display_order: 1, commission_type: 'percent', default_commission_rate: 8, commission_fixed: 0, visit_fee: 0,
     city_active: true, search_radius_m: 5000, city_commission_rate: null, min_order_amount: 0, launched_at: '2026-12-01', businesses: 4, pending: 0, categories: [] },
-  { id: 5, name: 'Home Services', slug: 'home-services', kind: 'service', name_ur: 'گھریلو سروس', tagline: 'Plumber, electrician, painter ghar par', description: null, icon: 'home_repair', color: '#2E86AB',
-    keywords: null, provider_label: 'Mistri', is_active: true, display_order: 5, commission_type: 'percent', default_commission_rate: 10, commission_fixed: 0, visit_fee: 300,
+  { id: 5, name: 'Home Services', slug: 'home-services', kind: 'service', name_ur: 'گھریلو سروس', tagline: 'Plumber, electrician, painter at home', tagline_ur: 'پلمبر، الیکٹریشن، پینٹر گھر پر', description: null, icon: 'home_repair', color: '#2E86AB',
+    keywords: null, provider_label: tx('Technician', 'مستری'), is_active: true, display_order: 5, commission_type: 'percent', default_commission_rate: 10, commission_fixed: 0, visit_fee: 300,
     city_active: true, search_radius_m: 15000, city_commission_rate: null, min_order_amount: 0, launched_at: '2026-12-13', businesses: 2, pending: 0,
     categories: [
       { id: 14, name: 'Plumber', name_ur: 'پلمبر', slug: 'plumber', icon: 'plumbing', description: null, keywords: null, visit_fee: null, is_active: true, display_order: 1 },

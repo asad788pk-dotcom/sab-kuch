@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 const Verify = z.object({ isVerified: z.boolean() });
 
@@ -114,14 +115,14 @@ export class AdminController {
     const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
     const stores = s.rows.map((x) => {
       let reason: string;
-      if (x.got) reason = x.quote_status ? `Qeemat bheji (Rs ${x.quote_total})` : x.declined_at ? 'Mil gaya, pharmacy ne mana kiya' : 'Mil gaya, qeemat ka intezar';
-      else if (x.vertical !== 'pharmacy') reason = `Pharmacy nahi (category: ${x.vertical})`;
-      else if (!x.is_verified) reason = `Approve nahi hui (${x.kyc_status})`;
-      else if (!x.vertical_on) reason = 'Is shehar mein dawai ka khaana band hai';
-      else if (!x.is_open) reason = 'Dukaan band hai ("Dukaan kholein" nahi dabaya)';
-      else if (x.distance_m > x.reach_m) reason = `Door hai: customer ${km(x.distance_m)} par, dukaan sirf ${km(x.reach_m)} tak deliver karti hai`;
-      else if (r.live) reason = 'Ab pohanch jayega (20 second mein)';
-      else reason = 'Nuskha band ho chuka tha';
+      if (x.got) reason = x.quote_status ? tt(`Price sent (Rs ${x.quote_total})`, `قیمت بھیجی (Rs ${x.quote_total})`) : x.declined_at ? tt('Received, pharmacy declined', 'مل گیا، فارمیسی نے منع کیا') : tt('Received, waiting for the price', 'مل گیا، قیمت کا انتظار');
+      else if (x.vertical !== 'pharmacy') reason = tt(`Not a pharmacy (category: ${x.vertical})`, `فارمیسی نہیں (کیٹیگری: ${x.vertical})`);
+      else if (!x.is_verified) reason = tt(`Not approved (${x.kyc_status})`, `منظور نہیں ہوئی (${x.kyc_status})`);
+      else if (!x.vertical_on) reason = tt('Medicine is switched off in this city', 'اس شہر میں دوا کا خانہ بند ہے');
+      else if (!x.is_open) reason = tt('Shop is closed ("Open shop" not pressed)', 'دکان بند ہے ("دکان کھولیں" نہیں دبایا)');
+      else if (x.distance_m > x.reach_m) reason = tt(`Too far: customer is ${km(x.distance_m)} away, shop delivers only up to ${km(x.reach_m)}`, `دور ہے: کسٹمر ${km(x.distance_m)} پر، دکان صرف ${km(x.reach_m)} تک ڈیلیور کرتی ہے`);
+      else if (r.live) reason = tt('Will reach now (within 20 seconds)', 'اب پہنچ جائے گا (20 سیکنڈ میں)');
+      else reason = tt('The prescription was already closed', 'نسخہ بند ہو چکا تھا');
       return { ...x, reason };
     });
     return { request: r, stores };

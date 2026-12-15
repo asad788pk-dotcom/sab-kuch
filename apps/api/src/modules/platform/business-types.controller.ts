@@ -5,9 +5,10 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Perm, Public } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { anyWord, color, icon, lat, lng, money, optional, nullable, parse, slugify, trim, words } from './platform.util';
+import { t as tt } from '../../common/i18n';
 
 const Category = z.object({
-  name: trim(100).min(2, 'Qisam ka naam likhein'),
+  name: trim(100).min(2, tt('Enter the type name', 'قسم کا نام لکھیں')),
   /** Set = a sub-category (box inside a box), e.g. "Lipstick" inside "Makeup". */
   parentId: z.coerce.number().int().positive().optional(),
   nameUr: optional(80),
@@ -20,11 +21,12 @@ const Category = z.object({
 
 /** One form in the admin panel = one new kind of business in the app. */
 const TypeCreate = z.object({
-  name: trim(100).min(2, 'Karobar ka naam likhein'),
+  name: trim(100).min(2, tt('Enter the business name', 'کاروبار کا نام لکھیں')),
   nameUr: optional(80),
   slug: optional(50),
   kind: z.enum(['shop', 'service']),
   tagline: optional(160),
+  taglineUr: optional(160),
   description: optional(1000),
   icon,
   color,
@@ -47,6 +49,7 @@ const TypeEdit = z.object({
   name: trim(100).min(2).optional(),
   nameUr: nullable(80),
   tagline: nullable(160),
+  taglineUr: nullable(160),
   description: nullable(1000),
   icon,
   color,
@@ -86,7 +89,7 @@ const Nearby = z.object({
 });
 
 const TYPE_COLS = `v.id, v.name, v.name_ur, v.slug, v.kind, v.default_flow, v.requires_prescription, v.icon, v.icon_url, v.color,
-  v.tagline, v.description, v.provider_label, v.visit_fee, v.display_order`;
+  v.tagline, v.tagline_ur, v.description, v.provider_label, v.visit_fee, v.display_order`;
 /** Top-level categories of a business type, each with its own sub-categories ("children") for the box tiles in the app. */
 const CATS = (alias = 'v') => `COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'name_ur', c.name_ur, 'slug', c.slug,
     'icon', c.icon, 'image_url', c.image_url, 'visit_fee', COALESCE(c.visit_fee, ${alias}.visit_fee),
@@ -133,7 +136,7 @@ export class BusinessTypesController {
       `SELECT ${TYPE_COLS}, cv.min_order_amount, cv.search_radius_m, COALESCE(cv.is_active, FALSE) AS live, ${CATS()} AS categories
        FROM verticals v LEFT JOIN city_verticals cv ON cv.vertical_id = v.id AND cv.city_id = $2
        WHERE v.slug = $1 AND v.is_active`, [String(slug).slice(0, 60), city]);
-    if (!t) throw new NotFoundException('Yeh karobar nahi mila');
+    if (!t) throw new NotFoundException(tt('This business was not found', 'یہ کاروبار نہیں ملا'));
     return t;
   }
 
@@ -251,7 +254,7 @@ export class BusinessTypesController {
        FROM stores s JOIN verticals v ON v.id = s.vertical_id
        LEFT JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id
        WHERE s.id = $1 AND s.is_verified`, [id]);
-    if (!s) throw new NotFoundException('Yeh dukaan nahi mili');
+    if (!s) throw new NotFoundException(tt('This shop was not found', 'یہ دکان نہیں ملی'));
     return s;
   }
 
@@ -281,22 +284,22 @@ export class BusinessTypesController {
   async create(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = parse(TypeCreate, body);
     const slug = slugify(b.slug || b.name);
-    if (slug.length < 2) throw new BadRequestException({ message: 'Naam angrezi haroof mein bhi likhein (slug ke liye)', field: 'name' });
+    if (slug.length < 2) throw new BadRequestException({ message: tt('Also write the name in English letters (for the slug)', 'نام انگریزی حروف میں بھی لکھیں (slug کے لیے)'), field: 'name' });
     return this.db.tx(async (c) => {
       if (await this.db.one(`SELECT 1 FROM verticals WHERE slug = $1`, [slug], c)) {
-        throw new ConflictException({ message: 'Is naam ka karobar pehle se hai', field: 'name' });
+        throw new ConflictException({ message: tt('A business with this name already exists', 'اس نام کا کاروبار پہلے سے ہے'), field: 'name' });
       }
       const city = await this.db.one(`SELECT id FROM cities WHERE id = $1`, [b.cityId], c);
-      if (!city) throw new BadRequestException('Shehar nahi mila');
+      if (!city) throw new BadRequestException(tt('City not found', 'شہر نہیں ملا'));
       const v = await this.db.one(
         `INSERT INTO verticals (name, slug, default_flow, requires_prescription, is_active, display_order, default_commission_rate,
-            kind, name_ur, tagline, description, icon, color, keywords, provider_label, commission_type, commission_fixed, visit_fee, created_by)
+            kind, name_ur, tagline, description, icon, color, keywords, provider_label, commission_type, commission_fixed, visit_fee, created_by, tagline_ur)
          VALUES ($1,$2,'direct_cart',FALSE,TRUE,COALESCE($3,(SELECT COALESCE(max(display_order),0)+1 FROM verticals)),$4,
-            $5,$6,$7,$8,COALESCE($9,'store'),COALESCE($10,'#E4572E'),$11,$12,$13,$14,$15,$16)
+            $5,$6,$7,$8,COALESCE($9,'store'),COALESCE($10,'#E4572E'),$11,$12,$13,$14,$15,$16,$17)
          RETURNING *`,
         [b.name, slug, b.displayOrder ?? null, b.commissionRate, b.kind, b.nameUr ?? null, b.tagline ?? null, b.description ?? null,
-         b.icon ?? null, b.color ?? null, b.keywords ?? null, b.providerLabel ?? (b.kind === 'service' ? 'Provider' : 'Dukaan'),
-         b.commissionType, b.commissionFixed, b.visitFee, u.sub], c);
+         b.icon ?? null, b.color ?? null, b.keywords ?? null, b.providerLabel ?? (b.kind === 'service' ? 'Provider' : 'Shop'),
+         b.commissionType, b.commissionFixed, b.visitFee, u.sub, b.taglineUr ?? null], c);
       await this.db.query(
         `INSERT INTO city_verticals (city_id, vertical_id, is_active, search_radius_m, min_order_amount, launched_at, updated_by)
          VALUES ($1,$2,$3,$4,$5,CASE WHEN $3 THEN NOW() END,$6)`,
@@ -315,11 +318,11 @@ export class BusinessTypesController {
       if (!before) throw new NotFoundException();
       // Pharmacy keeps its prescription flow and percent commission exactly as before.
       if (before.kind === 'rx' && (b.commissionType === 'fixed')) {
-        throw new BadRequestException('Pharmacy ka commission percent hi rahega');
+        throw new BadRequestException(tt('Pharmacy commission stays a percent', 'فارمیسی کا کمیشن فیصد ہی رہے گا'));
       }
       const set: string[] = [], vals: unknown[] = [id];
       const put = (col: string, v: unknown) => { if (v !== undefined) { vals.push(v); set.push(`${col} = $${vals.length}`); } };
-      put('name', b.name); put('name_ur', b.nameUr); put('tagline', b.tagline); put('description', b.description);
+      put('name', b.name); put('name_ur', b.nameUr); put('tagline', b.tagline); put('tagline_ur', b.taglineUr); put('description', b.description);
       put('icon', b.icon); put('color', b.color); put('keywords', b.keywords); put('provider_label', b.providerLabel);
       put('commission_type', b.commissionType); put('default_commission_rate', b.commissionRate);
       put('commission_fixed', b.commissionFixed); put('visit_fee', b.visitFee); put('display_order', b.displayOrder);
@@ -366,8 +369,8 @@ export class BusinessTypesController {
     if (cat.parentId != null) {
       // Two levels only (box, and boxes inside it), and the parent must belong to the same business type.
       const parent = await this.db.one(`SELECT parent_id FROM categories WHERE id = $1 AND vertical_id = $2`, [cat.parentId, verticalId], c);
-      if (!parent) throw new BadRequestException({ message: 'Upar wali qisam nahi mili', field: 'parentId' });
-      if (parent.parent_id != null) throw new BadRequestException({ message: 'Qisam ke andar sirf aik darja aur ban sakta hai', field: 'parentId' });
+      if (!parent) throw new BadRequestException({ message: tt('Parent type not found', 'اوپر والی قسم نہیں ملی'), field: 'parentId' });
+      if (parent.parent_id != null) throw new BadRequestException({ message: tt('Only one more level can be made inside a type', 'قسم کے اندر صرف ایک درجہ اور بن سکتا ہے'), field: 'parentId' });
     }
     let slug = slugify(cat.name) || 'qisam';
     if (await this.db.one(`SELECT 1 FROM categories WHERE vertical_id = $1 AND slug = $2`, [verticalId, slug], c)) {

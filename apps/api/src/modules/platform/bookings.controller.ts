@@ -6,17 +6,18 @@ import { CurrentUser, Perm, Roles } from '../../common/auth/decorators';
 import { can } from '../../common/auth/permissions';
 import { BookingsService } from './bookings.service';
 import { lat, lng, money, optional, parse, trim } from './platform.util';
+import { t as tt } from '../../common/i18n';
 
 const NewBooking = z.object({
   typeSlug: trim(60).min(2),
   categoryId: z.coerce.number().int().optional(),
   storeId: z.string().uuid().optional(),             // a provider the customer picked himself
   cityId: z.coerce.number().int().optional(),
-  addressText: trim(300).min(5, 'Pata likhein'),
+  addressText: trim(300).min(5, tt('Enter the address', 'پتہ لکھیں')),
   lat, lng,
-  preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh chunein'),
+  preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, tt('Choose a date', 'تاریخ چنیں')),
   timeSlot: z.enum(['asap', 'morning', 'afternoon', 'evening']).default('asap'),
-  description: trim(1000).min(5, 'Kaam thora tafseel se likhein (kya kharab hai)'),
+  description: trim(1000).min(5, tt('Describe the job in a bit more detail (what is broken)', 'کام تھوڑا تفصیل سے لکھیں (کیا خراب ہے)')),
 });
 const Accept = z.object({
   visitFee: z.preprocess((v) => (v === '' || v == null ? undefined : v), money.optional()),
@@ -93,7 +94,7 @@ export class BookingsController {
     assertStoreAccess(u, storeId);
     const b = parse(z.object({
       finalAmount: z.coerce.number().min(0).max(5_000_000),
-      code: z.string().trim().regex(/^\d{4}$/, 'Customer ka 4 hindsay ka code likhein'),
+      code: z.string().trim().regex(/^\d{4}$/, tt('Enter the customer\'s 4-digit code', 'کسٹمر کا 4 ہندسوں کا کوڈ لکھیں')),
     }), body);
     return this.bookings.complete(storeId, u.sub, id, b.finalAmount, b.code);
   }
@@ -104,7 +105,7 @@ export class BookingsController {
 
   @Perm('orders.act') @Post('admin/bookings/:id/cancel')
   adminCancel(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
-    const b = parse(z.object({ reason: trim(300).min(3, 'Wajah likhein') }), body);
+    const b = parse(z.object({ reason: trim(300).min(3, tt('Write the reason', 'وجہ لکھیں')) }), body);
     return this.bookings.adminCancel(u.sub, id, b.reason);
   }
 }

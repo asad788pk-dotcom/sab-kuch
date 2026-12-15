@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { dirname, join, normalize } from 'path';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { env } from '../../config/env';
+import { t as tt } from '../../common/i18n';
 
 /**
  * Private object storage for prescriptions (medical data: never public URLs).
@@ -47,7 +48,7 @@ export class StorageService {
     const said = mimeType.split(';')[0].trim();
     const real = sniffType(data);
     const sameKind = real && (real === said || (real.startsWith('audio/') && said.startsWith('audio/')));
-    if (!sameKind) throw new BadRequestException('Yeh file kharab hai ya is qisam ki file nahi lag sakti.');
+    if (!sameKind) throw new BadRequestException(tt('This file is damaged or this kind of file cannot be added.', 'یہ فائل خراب ہے یا اس قسم کی فائل نہیں لگ سکتی۔'));
     const ext = EXT[real];
     const key = `${prefix}/${randomUUID()}.${ext}`;
     const path = join(this.root, key);

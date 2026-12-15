@@ -6,13 +6,14 @@ import { env, isTestPhone } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthUser, Role } from '../../common/auth/auth.types';
 import { isStaffRole } from '../../common/auth/permissions';
+import { t as tt } from '../../common/i18n';
 
 /** 429 with a message people can act on: how long to wait, in Roman Urdu. */
 function tooMany(waitSec: number) {
   const sec = Math.max(1, waitSec);
   const human = sec < 90 ? `${sec} second` : sec < 5400 ? `${Math.ceil(sec / 60)} minute` : `${Math.ceil(sec / 3600)} ghante`;
   return new HttpException(
-    { statusCode: 429, message: `Naya code ${human} baad maang sakte hain.`, retryAfterSec: sec },
+    { statusCode: 429, message: tt(`You can ask for a new code after ${human}.`, `نیا کوڈ ${human} بعد مانگ سکتے ہیں۔`), retryAfterSec: sec },
     HttpStatus.TOO_MANY_REQUESTS);
 }
 
@@ -23,7 +24,7 @@ export function normalisePkPhone(input: string): string {
   const d = input.replace(/\D/g, '');
   if (/^03\d{9}$/.test(d)) return '+92' + d.slice(1);
   if (/^923\d{9}$/.test(d)) return '+' + d;
-  throw new BadRequestException('Mobile number theek nahi. 03xx xxxxxxx likhein.');
+  throw new BadRequestException(tt('Mobile number is not valid. Write 03xx xxxxxxx.', 'موبائل نمبر درست نہیں۔ 03xx xxxxxxx لکھیں۔'));
 }
 
 @Injectable()
@@ -95,7 +96,7 @@ export class AuthService {
       const want = Buffer.from(env.TEST_LOGIN_CODE);
       const got = Buffer.from(String(code));
       if (want.length === got.length && timingSafeEqual(want, got)) return phone;
-      throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
+      throw new UnauthorizedException(tt('Wrong code. Check it and enter it again.', 'کوڈ غلط ہے۔ دوبارہ چیک کر کے لکھیں۔'));
     }
     const otp = await this.db.one<{ id: string; code_hash: string; attempts: number; max_attempts: number }>(
       `UPDATE otp_codes SET attempts = attempts + 1
@@ -105,30 +106,30 @@ export class AuthService {
        RETURNING id, code_hash, attempts, max_attempts`, [phone]);
     if (!otp) {
       securityEvent('otp.locked_or_expired', ip, `phone ${phone.slice(0, 6)}***`);
-      throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
+      throw new UnauthorizedException(tt('The code has expired. Ask for a new code.', 'کوڈ پرانا ہو گیا۔ نیا کوڈ منگوائیں۔'));
     }
     const want = Buffer.from(otp.code_hash);
     const got = Buffer.from(hash(code));
     if (want.length !== got.length || !timingSafeEqual(want, got)) {
       if (otp.attempts >= otp.max_attempts) securityEvent('otp.max_wrong_codes', ip, `phone ${phone.slice(0, 6)}***`);
-      throw new UnauthorizedException('Code ghalat hai. Dobara check kar ke likhein.');
+      throw new UnauthorizedException(tt('Wrong code. Check it and enter it again.', 'کوڈ غلط ہے۔ دوبارہ چیک کر کے لکھیں۔'));
     }
     // Only one request can use a code, even if two arrive together.
     const used = await this.db.one(
       `UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL RETURNING id`, [otp.id]);
-    if (!used) throw new UnauthorizedException('Code purana ho gaya. Naya code mangwayein.');
+    if (!used) throw new UnauthorizedException(tt('The code has expired. Ask for a new code.', 'کوڈ پرانا ہو گیا۔ نیا کوڈ منگوائیں۔'));
     return phone;
   }
 
   /** POST /auth/otp/verify : returns access + refresh tokens; creates the user on first login. */
   async verifyOtp(rawPhone: string, code: string, deviceId?: string, ip?: string) {
-    if (env.APP_LOGIN === 'password') throw new BadRequestException('SMS code se login abhi band hai. Mobile number aur password se login karein.');
+    if (env.APP_LOGIN === 'password') throw new BadRequestException(tt('SMS code login is switched off for now. Log in with mobile number and password.', 'SMS کوڈ سے لاگ ان ابھی بند ہے۔ موبائل نمبر اور پاس ورڈ سے لاگ ان کریں۔'));
     const phone = await this.consumeOtp(rawPhone, code, ip);
     const user = await this.db.one(
       `INSERT INTO users (phone, is_phone_verified, last_login_at) VALUES ($1, TRUE, NOW())
        ON CONFLICT (phone) DO UPDATE SET is_phone_verified = TRUE, last_login_at = NOW()
        RETURNING id, role, city_id, is_active`, [phone]);
-    if (!user.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    if (!user.is_active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
     return this.issueTokens(user.id, deviceId);
   }
 
@@ -158,11 +159,11 @@ export class AuthService {
       [hash(refreshToken)]);
     if (!row) { securityEvent('auth.bad_refresh_token', ip); throw new UnauthorizedException(); }
     const u = await this.db.one(`SELECT is_active, role FROM users WHERE id = $1`, [row.user_id]);
-    if (!u?.is_active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    if (!u?.is_active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
     if (row.kind === 'staff') {
       // Staff sessions end after a fixed time, however busy, and when the account is no longer staff.
       const ageH = (Date.now() - new Date(row.session_started_at).getTime()) / 3_600_000;
-      if (ageH > env.STAFF_SESSION_MAX_HOURS || !isStaffRole(u.role)) throw new UnauthorizedException('Session khatam. Dobara login karein.');
+      if (ageH > env.STAFF_SESSION_MAX_HOURS || !isStaffRole(u.role)) throw new UnauthorizedException(tt('Session ended. Log in again.', 'سیشن ختم۔ دوبارہ لاگ ان کریں۔'));
     }
     return this.issueTokens(row.user_id, row.device_id ?? undefined, row.kind, row.session_started_at); // rotate
   }

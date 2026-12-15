@@ -9,7 +9,8 @@ import { tx } from '@/lib/lang';
 const SOURCE: Record<string, string> = {
   store_plan: tx('This business\'s own rule', 'اس کاروبار کا اپنا اصول'), store_rate: tx('% set on the business', 'کاروبار پر لکھا %'), type_plan: tx('Business type rule', 'قسم کا اصول'), city_type: tx('City %', 'شہر کا %'), type_default: tx('Business type default', 'قسم کا ڈیفالٹ'),
 };
-const STATE_TONE: Record<string, 'ok' | 'warn' | 'mut'> = { 'chal raha': 'ok', 'aane wala': 'warn', khatam: 'mut', band: 'mut' };
+const STATE_TONE: Record<string, 'ok' | 'warn' | 'mut'> = { active: 'ok', upcoming: 'warn', ended: 'mut', off: 'mut' };
+const STATE_LABEL: Record<string, string> = { active: tx('Active', 'چل رہا'), upcoming: tx('Upcoming', 'آنے والا'), ended: tx('Ended', 'ختم'), off: tx('Off', 'بند') };
 
 /**
  * One form for all commission: a rule for a whole business type (e.g. every pharmacy) or for one business.
@@ -142,10 +143,10 @@ export function Commission() {
                 <td className={td}>{p.commission_type === 'fixed' ? rupees(p.fixed_amount) : `${p.rate}%`}</td>
                 <td className={`${td} text-sm`}>{p.min_amount != null ? tx(`min ${rupees(p.min_amount)}`, `کم از کم ${rupees(p.min_amount)}`) : ''}{p.max_amount != null ? tx(`· max ${rupees(p.max_amount)}`, `· زیادہ سے زیادہ ${rupees(p.max_amount)}`) : ''}</td>
                 <td className={`${td} text-sm`}>{pkTime(p.valid_from)} → {p.valid_to ? pkTime(p.valid_to) : tx('until turned off', 'جب تک بند نہ ہو')}</td>
-                <td className={td}><Pill tone={STATE_TONE[p.state] ?? 'mut'}>{p.state}</Pill></td>
+                <td className={td}><Pill tone={STATE_TONE[p.state] ?? 'mut'}>{STATE_LABEL[p.state] ?? p.state}</Pill></td>
                 <td className={`${td} text-sm`}>{p.created_by_name ?? '—'}{p.note ? <><br /><span className="text-black/50">{p.note}</span></> : null}</td>
                 <td className={td}>
-                  {canEdit && (p.state === 'chal raha' || p.state === 'aane wala') && (
+                  {canEdit && (p.state === 'active' || p.state === 'upcoming') && (
                     <span className="flex gap-2 text-sm">
                       <button className="underline" onClick={() => end(p, 'end_now')}>{tx('End now', 'ابھی ختم')}</button>
                       <button className="text-red-700 underline" onClick={() => end(p, 'switch_off')}>{tx('Closed', 'بند')}</button>

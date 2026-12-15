@@ -10,6 +10,7 @@ import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AUDIO_TYPES, StorageService } from '../storage/storage.service';
 import { MAX_PHOTO, PHOTO_TYPES } from '../photos/photo-chat.controller';
+import { t as tt } from '../../common/i18n';
 
 type Sender = 'customer' | 'store';
 type ChatFiles = { audio?: Express.Multer.File[]; photo?: Express.Multer.File[] } | undefined;
@@ -65,7 +66,7 @@ export class RxChatController {
        JOIN stores s ON s.id = b.store_id WHERE r.id = $1`, [requestId, storeId]);
     if (!t) throw new NotFoundException();
     if (who.customerId && t.customer_id !== who.customerId) throw new ForbiddenException();
-    if (!t.accepted_at) throw new ForbiddenException('Pharmacy ne abhi nuskha qubool nahi kiya.');
+    if (!t.accepted_at) throw new ForbiddenException(tt('The pharmacy has not accepted the prescription yet.', 'فارمیسی نے ابھی نسخہ قبول نہیں کیا۔'));
     return t as { request_id: string; customer_id: string; store_id: string; store_name: string };
   }
 
@@ -83,18 +84,18 @@ export class RxChatController {
   private async send(t: { request_id: string; customer_id: string; store_id: string }, sender: Sender, userId: string,
                      b: { body?: string; audioSec?: string }, audio?: Express.Multer.File, photo?: Express.Multer.File) {
     const body = (b.body ?? '').trim().slice(0, 1000) || null;
-    if (!body && !audio && !photo) throw new BadRequestException('Kuch likhein, awaaz ka paigham ya tasveer bhejein.');
-    if (audio && audio.size > MAX_AUDIO) throw new BadRequestException('Awaaz ka paigham bohat lamba hai (3 minute tak).');
+    if (!body && !audio && !photo) throw new BadRequestException(tt('Write something, or send a voice message or picture.', 'کچھ لکھیں، آواز کا پیغام یا تصویر بھیجیں۔'));
+    if (audio && audio.size > MAX_AUDIO) throw new BadRequestException(tt('The voice message is too long (up to 3 minutes).', 'آواز کا پیغام بہت لمبا ہے (3 منٹ تک)۔'));
     let imageKey: string | null = null;
     if (photo) {
       const mime = photo.mimetype.split(';')[0].trim();
-      if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException('Sirf tasveer (JPG, PNG ya WEBP) lag sakti hai.');
+      if (!PHOTO_TYPES.includes(mime)) throw new BadRequestException(tt('Only pictures (JPG, PNG or WEBP) can be added.', 'صرف تصویر (JPG، PNG یا WEBP) لگ سکتی ہے۔'));
       imageKey = await this.storage.put(`chat/${t.request_id}`, photo.buffer, mime);
     }
     let audioKey: string | null = null;
     if (audio) {
       const mime = audio.mimetype.split(';')[0].trim();
-      if (!AUDIO_TYPES.includes(mime)) throw new BadRequestException('Yeh awaaz ki file nahi chal sakti.');
+      if (!AUDIO_TYPES.includes(mime)) throw new BadRequestException(tt('This audio file cannot be played.', 'یہ آواز کی فائل نہیں چل سکتی۔'));
       audioKey = await this.storage.put(`chat/${t.request_id}`, audio.buffer, mime);
     }
     const sec = Math.max(0, Math.min(600, Math.round(Number(b.audioSec) || 0))) || null;

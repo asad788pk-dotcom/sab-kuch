@@ -6,6 +6,7 @@ import { CurrentUser, Perm } from '../../common/auth/decorators';
 import { maskForRole, maskValue } from '../../common/security/mask.interceptor';
 import { DatabaseService } from '../../database/database.service';
 import { audit, dayRange, pkDateBetween, sendCsv } from './util';
+import { t as tt } from '../../common/i18n';
 
 const KINDS = ['riders', 'businesses', 'customers', 'staff', 'orders', 'bookings', 'tickets', 'commission'] as const;
 type Kind = (typeof KINDS)[number];
@@ -22,7 +23,7 @@ export class ExportsController {
   @Perm('export.run') @Get('export/:kind')
   async sheet(@Param('kind') kind: string, @Query('from') f: string, @Query('to') t: string,
               @CurrentUser() u: AuthUser, @Req() req: Request, @Res() res: Response) {
-    if (!(KINDS as readonly string[]).includes(kind)) throw new BadRequestException('Yeh sheet mojood nahi.');
+    if (!(KINDS as readonly string[]).includes(kind)) throw new BadRequestException(tt('This sheet does not exist.', 'یہ شیٹ موجود نہیں۔'));
     const { from, to } = dayRange(f, t, 30);
     const rows = this.protect(u, await this.rows(kind as Kind, from, to));
     await audit(this.db, null, u.sub, `export.${kind}`, 'export', `${kind}:${from}:${to}`, null, { rows: rows.length }, req.ip);
@@ -38,7 +39,7 @@ export class ExportsController {
        FROM users u LEFT JOIN cities c ON c.id = u.city_id WHERE u.id = $1`, [userId]);
     if (!p) throw new NotFoundException();
     const isStaff = (STAFF_ROLE_LIST as readonly string[]).includes(p.role);
-    if (isStaff && !can(u, 'staff.manage')) throw new ForbiddenException('Staff ki file sirf owner dekh sakta hai.');
+    if (isStaff && !can(u, 'staff.manage')) throw new ForbiddenException(tt('Only the owner can see the staff file.', 'اسٹاف کی فائل صرف مالک دیکھ سکتا ہے۔'));
     const out: Record<string, any> = { person: p };
     if (p.role === 'customer') {
       out.orders = (await this.db.query(
@@ -72,7 +73,7 @@ export class ExportsController {
        WHERE user_id = $1 OR created_by = $1 ORDER BY created_at DESC LIMIT 200`, [userId])).rows;
     await audit(this.db, null, u.sub, 'person.file', 'user', userId, null, { format: format === 'csv' ? 'csv' : 'view' }, req.ip);
     if (format === 'csv') {
-      if (!can(u, 'export.run')) throw new ForbiddenException('Sheet nikalne ki ijazat nahi.');
+      if (!can(u, 'export.run')) throw new ForbiddenException(tt('No permission to download sheets.', 'شیٹ نکالنے کی اجازت نہیں۔'));
       const list: Record<string, unknown>[] = out.orders ?? out.deliveries ?? out.businesses ?? out.bookings ?? [];
       return sendCsv(res, `person_${(p.full_name ?? 'file').replace(/\s+/g, '_')}`, this.protect(u, list.length ? list : [p]));
     }

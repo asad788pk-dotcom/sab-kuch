@@ -9,6 +9,7 @@ import { CurrentUser, Perm, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { audit, dayRange, pkDateBetween, r2, sendCsv } from './util';
+import { t as tt, tSql } from '../../common/i18n';
 
 /** Same window in every sheet: the delivery's Pakistan date. */
 const D = (col: string) => pkDateBetween(col, 2, 3);
@@ -77,7 +78,7 @@ export class LedgersController {
               CASE WHEN o.payment_method = 'COD' THEN o.total_amount ELSE 0 END::float AS cash_collected,
               o.rider_fee::float AS earning,
               CASE WHEN o.payment_method <> 'COD' THEN 'online'
-                   WHEN cc.deposit_id IS NULL THEN 'rider ke paas' ELSE 'jama ho gaya' END AS cash_status
+                   WHEN cc.deposit_id IS NULL THEN ${tSql('with the rider', 'رائیڈر کے پاس')} ELSE ${tSql('deposited', 'جمع ہو گیا')} END AS cash_status
        FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN cod_collections cc ON cc.order_id = o.id
        WHERE o.rider_id = $1 AND o.status = 'delivered' AND ${D('o.delivered_at')}
        ORDER BY o.delivered_at DESC LIMIT 2000`, [riderId, from, to]);
@@ -172,8 +173,8 @@ export class LedgersController {
               (o.subtotal - o.discount_amount - o.commission_amount
                  + CASE WHEN o.delivery_mode = 'platform_rider' AND o.rider_id IS NOT NULL THEN 0 ELSE o.delivery_fee END)::float AS your_share,
               CASE WHEN o.payment_method <> 'COD' THEN 'company'
-                   WHEN cc.rider_id IS NULL THEN 'aap ke paas'
-                   WHEN cc.deposit_id IS NULL THEN 'rider ke paas' ELSE 'company' END AS cash_with
+                   WHEN cc.rider_id IS NULL THEN ${tSql('with you', 'آپ کے پاس')}
+                   WHEN cc.deposit_id IS NULL THEN ${tSql('with the rider', 'رائیڈر کے پاس')} ELSE ${tSql('company', 'کمپنی')} END AS cash_with
        FROM orders o LEFT JOIN cod_collections cc ON cc.order_id = o.id
        WHERE o.store_id = $1 AND o.status = 'delivered' AND ${D('o.delivered_at')}
        ORDER BY o.delivered_at DESC LIMIT 2000`, [storeId, from, to]);
@@ -201,7 +202,7 @@ export class LedgersController {
         serviceBills: sum(jobs.rows, 'bill'),
         serviceCommission: sum(jobs.rows, 'commission'),
         /** Cash the business itself collected (own rider / service visit) in this period. */
-        cashAtBusiness: r2(orders.rows.filter((o) => o.cash_with === 'aap ke paas').reduce((s, o) => s + o.bill, 0) + sum(jobs.rows, 'bill')),
+        cashAtBusiness: r2(orders.rows.filter((o) => o.cash_with === tt('with you', 'آپ کے پاس')).reduce((s, o) => s + o.bill, 0) + sum(jobs.rows, 'bill')),
         /** + company owes the business now; - the business owes the company commission. */
         balanceNow: store.balance_now,
         payoutSheetsPending: sum(pending, 'amount'),
@@ -296,7 +297,7 @@ export class LedgersController {
       const w = await this.ledger.walletId(c, 'store', b.storeId);
       const bal = await this.db.one(`SELECT balance FROM wallets WHERE id = $1 FOR UPDATE`, [w], c);
       if (Number(bal.balance) + b.amount > 0.009) {
-        throw new BadRequestException(`Yeh karobar sirf Rs ${r2(-Number(bal.balance))} ka bakaya hai. Zyada raqam yahan na likhein.`);
+        throw new BadRequestException(tt(`This business owes only Rs ${r2(-Number(bal.balance))}. Do not enter a larger amount here.`, `اس کاروبار کا صرف Rs ${r2(-Number(bal.balance))} بقایا ہے۔ زیادہ رقم یہاں نہ لکھیں۔`));
       }
       const col = await this.db.one(
         `INSERT INTO store_collections (store_id, amount, method, reference_no, note, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
@@ -318,7 +319,7 @@ export class LedgersController {
 
   // ------------------------------------------------------------------ helpers
   private async csv(u: AuthUser, res: Response, name: string, rows: Record<string, unknown>[], action: string) {
-    if (!can(u, 'export.run')) throw new ForbiddenException('Sheet nikalne ki ijazat nahi.');
+    if (!can(u, 'export.run')) throw new ForbiddenException(tt('No permission to download sheets.', 'شیٹ نکالنے کی اجازت نہیں۔'));
     await audit(this.db, null, u.sub, action, 'export', name, null, { rows: rows.length });
     sendCsv(res, name, rows);
   }

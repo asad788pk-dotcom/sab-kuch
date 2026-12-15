@@ -1,4 +1,5 @@
 import { env } from '../../config/env';
+import { tSql } from '../../common/i18n';
 
 /**
  * Live countdowns. Every app and panel gets the same two timestamps (timer_started_at, timer_due_at)
@@ -23,12 +24,12 @@ export function orderTimerSql(o = 'o') {
   return `${started} AS timer_started_at,
     (${started}) + make_interval(mins => (${minutes})) AS timer_due_at,
     CASE ${o}.status
-      WHEN 'placed' THEN CASE WHEN ${o}.change_status = 'pending' THEN 'Bill mein tabdeeli: manzoori ka intezar'
-                              WHEN ${o}.handover_count > 0 THEN 'Order process mein hai' ELSE 'Pharmacy order qubool kare' END
-      WHEN 'accepted' THEN 'Pharmacy dawai pack kar rahi hai'
-      WHEN 'ready_for_pickup' THEN 'Rider dhoonda ja raha hai'
-      WHEN 'rider_assigned' THEN 'Rider pharmacy pohanch raha hai'
-      WHEN 'picked_up' THEN 'Rider aap ki taraf aa raha hai' END AS timer_label`;
+      WHEN 'placed' THEN CASE WHEN ${o}.change_status = 'pending' THEN ${tSql('Bill changed: waiting for approval', 'بل میں تبدیلی: منظوری کا انتظار')}
+                              WHEN ${o}.handover_count > 0 THEN ${tSql('Order is in process', 'آرڈر پروسیس میں ہے')} ELSE ${tSql('Pharmacy to accept the order', 'فارمیسی آرڈر قبول کرے')} END
+      WHEN 'accepted' THEN ${tSql('Pharmacy is packing the medicine', 'فارمیسی دوا پیک کر رہی ہے')}
+      WHEN 'ready_for_pickup' THEN ${tSql('Finding a rider', 'رائیڈر ڈھونڈا جا رہا ہے')}
+      WHEN 'rider_assigned' THEN ${tSql('Rider is going to the pharmacy', 'رائیڈر فارمیسی پہنچ رہا ہے')}
+      WHEN 'picked_up' THEN ${tSql('Rider is on the way to you', 'رائیڈر آپ کی طرف آ رہا ہے')} END AS timer_label`;
 }
 
 /** SQL for one pharmacy's prescription deadlines (alias b = prescription_broadcasts). */

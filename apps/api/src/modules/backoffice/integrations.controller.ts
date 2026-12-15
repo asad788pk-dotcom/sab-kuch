@@ -5,6 +5,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { audit } from './util';
+import { t as tt } from '../../common/i18n';
 
 /** Every event the system can hand to an outside service. */
 export const KNOWN_EVENTS = [
@@ -42,7 +43,7 @@ export class IntegrationsController {
       config: z.record(z.string().max(40), z.string().max(200)).optional(),
     }).parse(raw);
     if (b.config && Object.keys(b.config).some((k) => SECRET_KEY.test(k))) {
-      throw new BadRequestException('Password ya token yahan na likhein. Woh server ki .env file mein jata hai.');
+      throw new BadRequestException(tt('Do not write passwords or tokens here. They go in the server\'s .env file.', 'پاس ورڈ یا ٹوکن یہاں نہ لکھیں۔ وہ سرور کی .env فائل میں جاتا ہے۔'));
     }
     const before = await this.db.one(`SELECT enabled, events, config FROM integration_settings WHERE key = $1`, [key]);
     if (!before) throw new NotFoundException();

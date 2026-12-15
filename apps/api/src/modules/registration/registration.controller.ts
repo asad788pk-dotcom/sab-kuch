@@ -18,6 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { env } from '../../config/env';
 import { maskCnic, piiSearchSql, scrubPii } from '../../common/security/pii';
 import { BankFields, BankService, readBank, type BankOwner } from './bank';
+import { t as tt } from '../../common/i18n';
 
 /**
  * Sign-up forms.
@@ -30,28 +31,28 @@ import { BankFields, BankService, readBank, type BankOwner } from './bank';
 const trim = (max: number) => z.string().trim().max(max);
 const optional = (max: number) => z.preprocess((v) => (v === '' || v === null ? undefined : v), trim(max).optional());
 const bool = z.preprocess((v) => v === true || v === 'true' || v === '1' || v === 'on', z.boolean());
-const cnic = z.string().trim().regex(/^\d{5}-?\d{7}-?\d$/, 'CNIC 13 hindsay ka hona chahiye (12345-1234567-1)')
+const cnic = z.string().trim().regex(/^\d{5}-?\d{7}-?\d$/, tt('CNIC must have 13 digits (12345-1234567-1)', 'شناختی کارڈ نمبر 13 ہندسوں کا ہونا چاہیے (12345-1234567-1)'))
   .transform((v) => v.replace(/-/g, '').replace(/^(\d{5})(\d{7})(\d)$/, '$1-$2-$3'));
 const phone = z.string().transform((v, ctx) => {
-  try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: 'Mobile number theek nahi (03xx xxxxxxx)' }); return z.NEVER; }
+  try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: tt('Mobile number is not valid (03xx xxxxxxx)', 'موبائل نمبر درست نہیں (03xx xxxxxxx)') }); return z.NEVER; }
 });
 const optPhone = z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional());
 const optCnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), cnic.optional());
-const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh theek nahi').optional());
+const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, tt('Date is not valid', 'تاریخ درست نہیں')).optional());
 const lat = z.coerce.number().min(23).max(38);
 const lng = z.coerce.number().min(60).max(78);
 
 const Address = z.object({
   label: optional(40),
-  addressLine: trim(300).min(5, 'Pata thora tafseel se likhein'),
+  addressLine: trim(300).min(5, tt('Write the address in a bit more detail', 'پتہ تھوڑا تفصیل سے لکھیں')),
   landmark: optional(200),
   lat, lng,
 });
 
 const CustomerProfile = z.object({
-  fullName: trim(120).min(3, 'Poora naam likhein'),
+  fullName: trim(120).min(3, tt('Enter the full name', 'پورا نام لکھیں')),
   fatherName: optional(120),
-  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email('Email theek nahi').optional()),
+  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email(tt('Email is not valid', 'ای میل درست نہیں')).optional()),
   gender: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.enum(['male', 'female', 'other']).optional()),
   /** Customers: optional unless CUSTOMER_CNIC_REQUIRED. Left empty later = the saved one stays. */
   cnic: optCnic,
@@ -62,7 +63,7 @@ const CustomerProfile = z.object({
 }).merge(BankFields);
 
 const RiderApplication = z.object({
-  fullName: trim(120).min(3, 'Poora naam likhein'),
+  fullName: trim(120).min(3, tt('Enter the full name', 'پورا نام لکھیں')),
   fatherName: optional(120),
   cnic,
   cnicExpiry: optDate,
@@ -75,8 +76,8 @@ const RiderApplication = z.object({
 }).merge(BankFields);
 
 const StoreApplication = z.object({
-  storeName: trim(150).min(3, 'Store ka naam likhein'),
-  ownerName: trim(120).min(3, 'Malik ka naam likhein'),
+  storeName: trim(150).min(3, tt('Enter the store name', 'اسٹور کا نام لکھیں')),
+  ownerName: trim(120).min(3, tt('Enter the owner\'s name', 'مالک کا نام لکھیں')),
   ownerFatherName: optional(120),
   /** Needed, unless this account already gave its CNIC (then empty keeps it). */
   ownerCnic: optCnic,
@@ -85,10 +86,10 @@ const StoreApplication = z.object({
   whatsappPhone: optPhone,
   ntnNo: optional(30),
   timingsText: optional(120),
-  licenseNo: trim(100).min(3, 'Drug Sale License number likhein'),
+  licenseNo: trim(100).min(3, tt('Enter the Drug Sale License number', 'ڈرگ سیل لائسنس نمبر لکھیں')),
   licenseExpiry: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
   storePhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
-  address: trim(300).min(5, 'Store ka pata likhein'),
+  address: trim(300).min(5, tt('Enter the store address', 'اسٹور کا پتہ لکھیں')),
   lat, lng,
   is24Hours: bool.default(false),
   hasOwnRiders: bool.default(false),
@@ -96,15 +97,15 @@ const StoreApplication = z.object({
   ownerIsPharmacist: bool.default(true),
   pharmacistName: optional(120),
   pharmacistPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
-  pharmacistRegNo: trim(60).min(3, 'Pharmacist ka registration number likhein'),
+  pharmacistRegNo: trim(60).min(3, tt('Enter the pharmacist\'s registration number', 'فارماسسٹ کا رجسٹریشن نمبر لکھیں')),
   citySlug: z.string().default('multan'),
   verticalSlug: z.string().default('pharmacy'),
 }).merge(BankFields);
 
 const AdminCustomer = z.object({
   phone,
-  fullName: trim(120).min(3, 'Poora naam likhein'),
-  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email('Email theek nahi').optional()),
+  fullName: trim(120).min(3, tt('Enter the full name', 'پورا نام لکھیں')),
+  email: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().email(tt('Email is not valid', 'ای میل درست نہیں')).optional()),
   gender: z.enum(['male', 'female', 'other']).optional(),
   altPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
   address: Address.optional(),
@@ -113,13 +114,13 @@ const AdminCustomer = z.object({
 /** Admin edits any person's record. Only the fields sent change. */
 const UserEdit = z.object({
   fullName: trim(120).min(3).optional(),
-  email: z.preprocess((v) => (v === '' ? null : v), z.string().trim().email('Email theek nahi').nullable().optional()),
+  email: z.preprocess((v) => (v === '' ? null : v), z.string().trim().email(tt('Email is not valid', 'ای میل درست نہیں')).nullable().optional()),
   cnic: z.preprocess((v) => (v === '' ? null : v), cnic.nullable().optional()),
   altPhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   fatherName: z.preprocess((v) => (v === '' ? null : v), trim(120).nullable().optional()),
   whatsappPhone: z.preprocess((v) => (v === '' ? null : v), phone.nullable().optional()),
-  cnicExpiry: z.preprocess((v) => (v === '' ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh YYYY-MM-DD likhein').nullable().optional()),
+  cnicExpiry: z.preprocess((v) => (v === '' ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, tt('Enter the date as YYYY-MM-DD', 'تاریخ YYYY-MM-DD میں لکھیں')).nullable().optional()),
   /** false = login closed (they can't sign in; open sessions end). */
   isActive: z.boolean().optional(),
   address: Address.optional(),
@@ -202,12 +203,12 @@ export class RegistrationController {
     const bank = readBank(p, false);
     await this.db.tx(async (c) => {
       const cur = await this.db.one(`SELECT role::text AS role, cnic, phone FROM users WHERE id = $1 FOR UPDATE`, [u.sub], c);
-      if (env.CUSTOMER_CNIC_REQUIRED && !p.cnic && !cur?.cnic) throw new BadRequestException({ message: 'Shanakhti card (CNIC) number likhein', field: 'cnic' });
+      if (env.CUSTOMER_CNIC_REQUIRED && !p.cnic && !cur?.cnic) throw new BadRequestException({ message: tt('Enter the identity card (CNIC) number', 'شناختی کارڈ (CNIC) نمبر لکھیں'), field: 'cnic' });
       // A shop owner's or rider's CNIC was checked by the office: only the office changes it.
       if (p.cnic && cur?.cnic && p.cnic !== cur.cnic && cur.role !== 'customer') {
-        throw new ConflictException({ message: 'CNIC badalne ke liye SAB KUCH office se rabta karein.', field: 'cnic' });
+        throw new ConflictException({ message: tt('To change the CNIC, contact the SAB KUCH office.', 'شناختی کارڈ بدلنے کے لیے SAB KUCH دفتر سے رابطہ کریں۔'), field: 'cnic' });
       }
-      if (p.altPhone && p.altPhone === cur?.phone) throw new BadRequestException({ message: 'Doosra number apne login number se alag likhein', field: 'altPhone' });
+      if (p.altPhone && p.altPhone === cur?.phone) throw new BadRequestException({ message: tt('The second number must differ from your login number', 'دوسرا نمبر اپنے لاگ ان نمبر سے الگ لکھیں'), field: 'altPhone' });
       try {
         await this.db.query(
           `UPDATE users SET full_name = $2, email = COALESCE($3, email), gender = COALESCE($4, gender), alt_phone = COALESCE($5, alt_phone),
@@ -218,7 +219,7 @@ export class RegistrationController {
           [u.sub, p.fullName, p.email ?? null, p.gender ?? null, p.altPhone ?? null, p.fatherName ?? null, p.cnic ?? null,
            p.cnicExpiry ?? null, p.whatsappPhone ?? null], c);
       } catch (e: any) {
-        if (e.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+        if (e.code === '23505') throw new ConflictException(tt('This email is already on another account.', 'یہ ای میل پہلے سے کسی اور اکاؤنٹ پر ہے۔'));
         throw e;
       }
       if (p.address) await this.insertAddress(u.sub, { ...p.address, makeDefault: true }, c);
@@ -238,13 +239,13 @@ export class RegistrationController {
     let kind: BankOwner = 'customer'; let ownerId = u.sub; let city: number | null = null;
     if (b.for === 'rider') {
       const r = await this.db.one(`SELECT id, city_id FROM riders WHERE user_id = $1`, [u.sub]);
-      if (!r) throw new NotFoundException('Aap rider nahi hain.');
+      if (!r) throw new NotFoundException(tt('You are not a rider.', 'آپ رائیڈر نہیں ہیں۔'));
       kind = 'rider'; ownerId = r.id; city = r.city_id;
     } else if (b.for === 'store') {
       const s = b.storeId ? await this.db.one(
         `SELECT id, city_id FROM stores WHERE id = $1 AND (owner_user_id = $2
            OR id IN (SELECT store_id FROM store_staff WHERE user_id = $2 AND role = 'owner' AND is_active))`, [b.storeId, u.sub]) : null;
-      if (!s) throw new ForbiddenException('Sirf karobar ka malik bank account badal sakta hai.');
+      if (!s) throw new ForbiddenException(tt('Only the business owner can change the bank account.', 'صرف کاروبار کا مالک بینک اکاؤنٹ بدل سکتا ہے۔'));
       kind = 'store'; ownerId = s.id; city = s.city_id;
     }
     const out = await this.db.tx((c) => this.bank.save(c, kind, ownerId, bank, u.sub));
@@ -271,11 +272,11 @@ export class RegistrationController {
     const a = parse(RiderApplication, body);
     const bank = readBank(a, false);
     if (isStaffRole(u.role) || u.role === 'vendor') {
-      throw new ConflictException('Yeh number pehle se store/admin account hai. Rider ke liye alag number use karein.');
+      throw new ConflictException(tt('This number is already a store/admin account. Use a different number for the rider.', 'یہ نمبر پہلے سے اسٹور/ایڈمن اکاؤنٹ ہے۔ رائیڈر کے لیے الگ نمبر استعمال کریں۔'));
     }
     const existing = await this.db.one(`SELECT id, kyc_status FROM riders WHERE user_id = $1`, [u.sub]);
     if (existing && existing.kyc_status !== 'rejected') {
-      throw new ConflictException(existing.kyc_status === 'approved' ? 'Aap pehle se rider hain.' : 'Aap ki darkhwast pehle se jama hai.');
+      throw new ConflictException(existing.kyc_status === 'approved' ? tt('You are already a rider.', 'آپ پہلے سے رائیڈر ہیں۔') : tt('Your application has already been submitted.', 'آپ کی درخواست پہلے سے جمع ہے۔'));
     }
     const docs = await this.saveDocs(`kyc/rider/${u.sub}`, files);
     const riderId = await this.db.tx(async (c) => {
@@ -309,18 +310,18 @@ export class RegistrationController {
   @UseInterceptors(docsInterceptor)
   async applyStore(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(StoreApplication, body);
-    if (u.role === 'rider') throw new ConflictException('Yeh number rider account hai. Store ke liye alag number use karein.');
-    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    if (u.role === 'rider') throw new ConflictException(tt('This number is a rider account. Use a different number for the store.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ اسٹور کے لیے الگ نمبر استعمال کریں۔'));
+    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: tt('Enter the pharmacist\'s mobile number', 'فارماسسٹ کا موبائل نمبر لکھیں'), field: 'pharmacistPhone' });
     await this.needCnic(u.sub, a.ownerCnic, 'ownerCnic');
     const bank = readBank(a, true);
     const pending = await this.db.one(
       `SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
-    if (pending) throw new ConflictException('Aap ki darkhwast pehle se jama hai. Admin ke faislay ka intezar karein.');
+    if (pending) throw new ConflictException(tt('Your application has already been submitted. Wait for the admin\'s decision.', 'آپ کی درخواست پہلے سے جمع ہے۔ ایڈمن کے فیصلے کا انتظار کریں۔'));
     const docs = await this.saveDocs(`kyc/store/${u.sub}`, files);
     const out = await this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const vertical = await this.db.one(`SELECT id FROM verticals WHERE slug = $1`, [a.verticalSlug], c);
-      if (!vertical) throw new BadRequestException('Category theek nahi');
+      if (!vertical) throw new BadRequestException(tt('Category is not valid', 'کیٹیگری درست نہیں'));
       // Admins keep their role (owner testing); anyone else becomes a store account.
       await this.db.query(
         `UPDATE users SET full_name = $2, cnic = COALESCE($3, cnic), city_id = COALESCE(city_id, $4),
@@ -374,7 +375,7 @@ export class RegistrationController {
   async decide(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     if (kind !== 'rider' && kind !== 'store') throw new NotFoundException();
     const d = parse(Decision, body);
-    if (!d.approve && !d.note) throw new BadRequestException({ message: 'Inkaar ki wajah likhein (applicant ko nazar aayegi)', field: 'note' });
+    if (!d.approve && !d.note) throw new BadRequestException({ message: tt('Write the reason for rejection (the applicant will see it)', 'انکار کی وجہ لکھیں (درخواست دینے والے کو نظر آئے گی)'), field: 'note' });
     const table = kind === 'rider' ? 'riders' : 'stores';
     const owner = kind === 'rider' ? 'user_id' : 'owner_user_id';
     const status = d.approve ? 'approved' : 'rejected';
@@ -426,11 +427,11 @@ export class RegistrationController {
   async adminAddRider(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(RiderApplication.extend({ phone }), body);
     const bank = readBank(a, false);
-    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException(tt('Only admin / accounts can add a bank account.', 'بینک اکاؤنٹ صرف ایڈمن / اکاؤنٹس ڈال سکتے ہیں۔'));
     return this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const user = await this.userFor(c, a.phone, a.fullName, 'rider', city);
-      if (isStaffRole(user.role) || user.role === 'vendor') throw new ConflictException('Yeh number store/admin account hai.');
+      if (isStaffRole(user.role) || user.role === 'vendor') throw new ConflictException(tt('This number is a store/admin account.', 'یہ نمبر اسٹور/ایڈمن اکاؤنٹ ہے۔'));
       await this.db.query(
         `UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider', father_name = COALESCE($4, father_name),
            cnic_expiry = COALESCE($5::date, cnic_expiry), whatsapp_phone = COALESCE($6, whatsapp_phone), signup_source = COALESCE(signup_source, 'office')
@@ -453,18 +454,18 @@ export class RegistrationController {
   @Perm('people.edit') @Post('admin/stores')
   async adminAddStore(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(StoreApplication.extend({ ownerPhone: phone }), body);
-    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: 'Pharmacist ka mobile number likhein', field: 'pharmacistPhone' });
+    if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: tt('Enter the pharmacist\'s mobile number', 'فارماسسٹ کا موبائل نمبر لکھیں'), field: 'pharmacistPhone' });
     const bank = readBank(a, false);
-    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException(tt('Only admin / accounts can add a bank account.', 'بینک اکاؤنٹ صرف ایڈمن / اکاؤنٹس ڈال سکتے ہیں۔'));
     return this.db.tx(async (c) => {
       const city = await this.city(a.citySlug, c);
       const vertical = await this.db.one(`SELECT id FROM verticals WHERE slug = $1`, [a.verticalSlug], c);
-      if (!vertical) throw new BadRequestException('Category theek nahi');
+      if (!vertical) throw new BadRequestException(tt('Category is not valid', 'کیٹیگری درست نہیں'));
       const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
-      if (owner.role === 'rider') throw new ConflictException('Yeh number rider account hai.');
+      if (owner.role === 'rider') throw new ConflictException(tt('This number is a rider account.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔'));
       if (!a.ownerCnic) {
         const has = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [owner.id], c);
-        if (!has?.cnic) throw new BadRequestException({ message: 'Malik ka CNIC likhein', field: 'ownerCnic' });
+        if (!has?.cnic) throw new BadRequestException({ message: tt('Enter the owner\'s CNIC', 'مالک کا شناختی کارڈ نمبر لکھیں'), field: 'ownerCnic' });
       }
       await this.db.query(
         `UPDATE users SET cnic = COALESCE($2, cnic), father_name = COALESCE($3, father_name), cnic_expiry = COALESCE($4::date, cnic_expiry),
@@ -487,7 +488,7 @@ export class RegistrationController {
     return this.db.tx(async (c) => {
       const city = await this.city('multan', c);
       const exists = await this.db.one(`SELECT id, role FROM users WHERE phone = $1`, [a.phone], c);
-      if (exists && exists.role !== 'customer') throw new ConflictException(`Yeh number pehle se ${exists.role} account hai.`);
+      if (exists && exists.role !== 'customer') throw new ConflictException(tt(`This number is already a ${exists.role} account.`, `یہ نمبر پہلے سے ${exists.role} اکاؤنٹ ہے۔`));
       let user;
       try {
         user = await this.db.one(
@@ -497,7 +498,7 @@ export class RegistrationController {
              registered_at = COALESCE(users.registered_at, NOW())
            RETURNING id`, [a.phone, a.fullName, a.email ?? null, a.gender ?? null, a.altPhone ?? null, city], c);
       } catch (e: any) {
-        if (e.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+        if (e.code === '23505') throw new ConflictException(tt('This email is already on another account.', 'یہ ای میل پہلے سے کسی اور اکاؤنٹ پر ہے۔'));
         throw e;
       }
       if (a.address) await this.insertAddress(user!.id, { ...a.address, makeDefault: true }, c);
@@ -564,17 +565,17 @@ export class RegistrationController {
     const b = parse(z.object({ password: z.string().max(40).optional() }), body ?? {});
     const target = await this.db.one(`SELECT role FROM users WHERE id = $1`, [id]);
     if (!target) throw new NotFoundException();
-    if (isStaffRole(target.role)) throw new ForbiddenException('Staff ka password Staff tab se badlein.');
+    if (isStaffRole(target.role)) throw new ForbiddenException(tt('Change staff passwords from the Staff tab.', 'اسٹاف کا پاس ورڈ اسٹاف ٹیب سے بدلیں۔'));
     return this.passwords.setByOffice(id, u.sub, b.password);
   }
 
   @Perm('people.edit') @Patch('admin/users/:id')
   async adminEditUser(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(UserEdit, body);
-    if (id === u.sub && e.isActive === false) throw new BadRequestException('Apna hi login band nahi kar sakte.');
-    if (e.isActive !== undefined && !can(u, 'users.block')) throw new ForbiddenException('Login band/chalu karne ki ijazat sirf admin ko hai.');
+    if (id === u.sub && e.isActive === false) throw new BadRequestException(tt('You cannot switch off your own login.', 'اپنا ہی لاگ ان بند نہیں کر سکتے۔'));
+    if (e.isActive !== undefined && !can(u, 'users.block')) throw new ForbiddenException(tt('Only admin can switch logins off or on.', 'لاگ ان بند/چالو کرنے کی اجازت صرف ایڈمن کو ہے۔'));
     const target = await this.db.one(`SELECT role FROM users WHERE id = $1`, [id]);
-    if (isStaffRole(target?.role) && !can(u, 'staff.manage')) throw new ForbiddenException('Staff ke account sirf owner badal sakta hai.');
+    if (isStaffRole(target?.role) && !can(u, 'staff.manage')) throw new ForbiddenException(tt('Only the owner can change staff accounts.', 'اسٹاف کے اکاؤنٹ صرف مالک بدل سکتا ہے۔'));
     await this.db.tx(async (c) => {
       const before = await this.db.one(`SELECT full_name, email, cnic, alt_phone, gender, is_active FROM users WHERE id = $1 FOR UPDATE`, [id], c);
       if (!before) throw new NotFoundException();
@@ -586,7 +587,7 @@ export class RegistrationController {
         try {
           await this.db.query(`UPDATE users SET ${sets.join(', ')}, registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`, vals, c);
         } catch (err: any) {
-          if (err.code === '23505') throw new ConflictException('Yeh email pehle se kisi aur account par hai.');
+          if (err.code === '23505') throw new ConflictException(tt('This email is already on another account.', 'یہ ای میل پہلے سے کسی اور اکاؤنٹ پر ہے۔'));
           throw err;
         }
       }
@@ -609,7 +610,7 @@ export class RegistrationController {
   @Perm('people.edit') @Patch('admin/riders/:id')
   async adminEditRider(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(RiderEdit, body);
-    if (e.codLimit !== undefined && !can(u, 'finance.act')) throw new ForbiddenException('Cash ki had sirf admin badal sakta hai.');
+    if (e.codLimit !== undefined && !can(u, 'finance.act')) throw new ForbiddenException(tt('Only admin can change the cash limit.', 'کیش کی حد صرف ایڈمن بدل سکتا ہے۔'));
     const row = await this.db.tx(async (c) => {
       const before = await this.db.one(`SELECT user_id, vehicle_type, vehicle_reg_no, driving_license_no, cod_limit FROM riders WHERE id = $1 FOR UPDATE`, [id], c);
       if (!before) throw new NotFoundException();
@@ -629,7 +630,7 @@ export class RegistrationController {
   @Perm('people.edit') @Patch('admin/stores/:id')
   async adminEditStore(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const e = parse(StoreEdit, body);
-    if ((e.lat === undefined) !== (e.lng === undefined)) throw new BadRequestException('Latitude aur longitude dono dein.');
+    if ((e.lat === undefined) !== (e.lng === undefined)) throw new BadRequestException(tt('Give both latitude and longitude.', 'لیٹیٹیوڈ اور لونگیٹیوڈ دونوں دیں۔'));
     const row = await this.db.tx(async (c) => {
       const before = await this.db.one(
         `SELECT owner_user_id, store_name, license_or_reg_no, license_expiry, phone, address, is_24_hours, has_own_riders, is_open, service_radius_m,
@@ -658,11 +659,11 @@ export class RegistrationController {
   @UseInterceptors(docsInterceptor)
   async adminDocs(@Param('kind') kind: string, @Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Files, @CurrentUser() u: AuthUser) {
     if (kind !== 'riders' && kind !== 'stores') throw new NotFoundException();
-    if (!files?.length) throw new BadRequestException('Koi file nahi lagayi.');
+    if (!files?.length) throw new BadRequestException(tt('No file attached.', 'کوئی فائل نہیں لگائی۔'));
     const owner = kind === 'riders' ? 'user_id' : 'owner_user_id';
     const row = await this.db.one(`SELECT ${owner} AS user_id, cardinality(doc_urls) AS n FROM ${kind} WHERE id = $1`, [id]);
     if (!row) throw new NotFoundException();
-    if (row.n + files.length > 10) throw new BadRequestException('Zyada se zyada 10 documents.');
+    if (row.n + files.length > 10) throw new BadRequestException(tt('At most 10 documents.', 'زیادہ سے زیادہ 10 دستاویزات۔'));
     const keys = await this.saveDocs(`kyc/${kind === 'riders' ? 'rider' : 'store'}/${row.user_id}`, files);
     await this.db.tx(async (c) => {
       await this.db.query(`UPDATE ${kind} SET doc_urls = doc_urls || $2::text[] WHERE id = $1`, [id, keys], c);
@@ -700,7 +701,7 @@ export class RegistrationController {
 
   private async insertAddress(userId: string, a: z.infer<typeof Address> & { makeDefault?: boolean }, c: PoolClient) {
     const count = await this.db.one<{ n: number }>(`SELECT count(*)::int AS n FROM user_addresses WHERE user_id = $1`, [userId], c);
-    if ((count?.n ?? 0) >= 10) throw new BadRequestException('Zyada se zyada 10 pate save ho sakte hain.');
+    if ((count?.n ?? 0) >= 10) throw new BadRequestException(tt('At most 10 addresses can be saved.', 'زیادہ سے زیادہ 10 پتے محفوظ ہو سکتے ہیں۔'));
     const makeDefault = a.makeDefault || !count?.n;
     if (makeDefault) await this.db.query(`UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1`, [userId], c);
     return this.db.one(
@@ -708,7 +709,7 @@ export class RegistrationController {
        VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,
          (SELECT id FROM zones WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint($5,$6),4326)::geography) LIMIT 1), $7)
        RETURNING id, label, address_line, landmark, is_default, zone_id, ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng`,
-      [userId, a.label ?? 'Ghar', a.addressLine, a.landmark ?? null, a.lng, a.lat, makeDefault], c);
+      [userId, a.label ?? 'Home', a.addressLine, a.landmark ?? null, a.lng, a.lat, makeDefault], c);
   }
 
   private async insertStore(c: PoolClient, ownerId: string, city: number, verticalId: number,
@@ -729,7 +730,7 @@ export class RegistrationController {
       // Someone signing up a shop can type ANY number here. Until an admin approves the shop that number's
       // account is not changed and is not linked to the shop (before, it was turned into a store account at once).
       const ph = await this.userFor(c, a.pharmacistPhone!, a.pharmacistName ?? 'Pharmacist', approved ? 'vendor' : 'customer', city);
-      if (ph.role === 'rider') throw new ConflictException('Pharmacist ka number rider account hai. Doosra number dein.');
+      if (ph.role === 'rider') throw new ConflictException(tt('The pharmacist\'s number is a rider account. Give another number.', 'فارماسسٹ کا نمبر رائیڈر اکاؤنٹ ہے۔ دوسرا نمبر دیں۔'));
       if (approved && ph.role === 'customer') {
         // A number that has only shopped before can become this store's pharmacist.
         await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [ph.id], c);
@@ -754,7 +755,7 @@ export class RegistrationController {
 
   private async city(slug: string, c: PoolClient): Promise<number> {
     const r = await this.db.one(`SELECT id FROM cities WHERE slug = $1 AND is_active`, [slug], c);
-    if (!r) throw new BadRequestException('Yeh shehar abhi shamil nahi');
+    if (!r) throw new BadRequestException(tt('This city is not included yet', 'یہ شہر ابھی شامل نہیں'));
     return r.id;
   }
 
@@ -762,7 +763,7 @@ export class RegistrationController {
     const out: string[] = [];
     for (const f of files ?? []) {
       if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(f.mimetype)) {
-        throw new BadRequestException('Documents sirf photo (JPG/PNG) ya PDF.');
+        throw new BadRequestException(tt('Documents must be photos (JPG/PNG) or PDF only.', 'دستاویزات صرف تصویر (JPG/PNG) یا پی ڈی ایف۔'));
       }
       out.push(await this.storage.put(prefix, f.buffer, f.mimetype));
     }
@@ -780,7 +781,7 @@ export class RegistrationController {
   private async needCnic(userId: string, given: string | undefined, field: string) {
     if (given) return;
     const r = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [userId]);
-    if (!r?.cnic) throw new BadRequestException({ message: 'Malik ka shanakhti card (CNIC) number likhein', field });
+    if (!r?.cnic) throw new BadRequestException({ message: tt('Enter the owner\'s identity card (CNIC) number', 'مالک کا شناختی کارڈ (CNIC) نمبر لکھیں'), field });
   }
 
   private bankKind(kind: string): BankOwner {

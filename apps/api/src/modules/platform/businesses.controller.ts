@@ -20,9 +20,10 @@ import { piiSearchSql, scrubPii } from '../../common/security/pii';
 import {
   assertPublicWebhookUrl, bool, lat, lng, money, newApiKey, newPublicCode, newWebhookSecret, nullable, optional, parse, phone, trim,
 } from './platform.util';
+import { t as tt } from '../../common/i18n';
 
 const cnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().trim()
-  .regex(/^\d{5}-?\d{7}-?\d$/, 'CNIC 13 hindsay ka hona chahiye (12345-1234567-1)')
+  .regex(/^\d{5}-?\d{7}-?\d$/, tt('CNIC must have 13 digits (12345-1234567-1)', 'شناختی کارڈ نمبر 13 ہندسوں کا ہونا چاہیے (12345-1234567-1)'))
   .transform((v) => v.replace(/-/g, '').replace(/^(\d{5})(\d{7})(\d)$/, '$1-$2-$3')).optional());
 const ids = z.preprocess((v) => {
   if (typeof v === 'string') return v.split(',').filter(Boolean).map(Number);
@@ -30,15 +31,15 @@ const ids = z.preprocess((v) => {
 }, z.array(z.number().int().positive()).max(40).default([]));
 const optPhone = z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional());
 const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh YYYY-MM-DD likhein').optional());
-const website = z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Website ka poora address likhein (https://...)').max(300).regex(/^https?:\/\//i, 'Website ka address http:// ya https:// se shuru ho').nullable().optional());
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, tt('Enter the date as YYYY-MM-DD', 'تاریخ YYYY-MM-DD میں لکھیں')).optional());
+const website = z.preprocess((v) => (v === '' ? null : v), z.string().trim().url(tt('Enter the full website address (https://...)', 'ویب سائٹ کا پورا ایڈریس لکھیں (https://...)')).max(300).regex(/^https?:\/\//i, tt('The website address must start with http:// or https://', 'ویب سائٹ کا ایڈریس http:// یا https:// سے شروع ہو')).nullable().optional());
 
 /** Any business: shop, wholesaler, plumber, electrician ... (not pharmacy, which has its own form). */
 const Business = z.object({
   typeId: z.coerce.number().int().optional(),
   typeSlug: optional(60),
-  businessName: trim(150).min(3, 'Karobar ka naam likhein'),
-  ownerName: trim(120).min(3, 'Malik ka naam likhein'),
+  businessName: trim(150).min(3, tt('Enter the business name', 'کاروبار کا نام لکھیں')),
+  ownerName: trim(120).min(3, tt('Enter the owner\'s name', 'مالک کا نام لکھیں')),
   ownerCnic: cnic,
   ownerFatherName: optional(120),
   ownerCnicExpiry: optDate,
@@ -48,7 +49,7 @@ const Business = z.object({
   timingsText: optional(120),
   regNo: optional(100),                       // NTN / trade licence / anything the business has (optional)
   businessPhone: z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional()),
-  address: trim(300).min(5, 'Pata likhein'),
+  address: trim(300).min(5, tt('Enter the address', 'پتہ لکھیں')),
   lat, lng,
   categoryIds: ids,
   description: optional(1000),
@@ -103,18 +104,18 @@ export class BusinessesController {
   @UseInterceptors(docsInterceptor)
   async apply(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(Business, body);
-    if (u.role === 'rider') throw new ConflictException('Yeh number rider account hai. Karobar ke liye alag number use karein.');
+    if (u.role === 'rider') throw new ConflictException(tt('This number is a rider account. Use a different number for the business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
     const pending = await this.db.one(`SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
-    if (pending) throw new ConflictException('Aap ki darkhwast pehle se jama hai. Admin ke faislay ka intezar karein.');
+    if (pending) throw new ConflictException(tt('Your application has already been submitted. Wait for the admin\'s decision.', 'آپ کی درخواست پہلے سے جمع ہے۔ ایڈمن کے فیصلے کا انتظار کریں۔'));
     if (!a.ownerCnic) {
       const me = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [u.sub]);
-      if (!me?.cnic) throw new BadRequestException({ message: 'Malik ka shanakhti card (CNIC) number likhein', field: 'ownerCnic' });
+      if (!me?.cnic) throw new BadRequestException({ message: tt('Enter the owner\'s identity card (CNIC) number', 'مالک کا شناختی کارڈ (CNIC) نمبر لکھیں'), field: 'ownerCnic' });
     }
     const bank = readBank(a, true);
     const docs: string[] = [];
     for (const f of files ?? []) {
       if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(f.mimetype)) {
-        throw new BadRequestException('Documents sirf photo (JPG/PNG) ya PDF.');
+        throw new BadRequestException(tt('Documents must be photos (JPG/PNG) or PDF only.', 'دستاویزات صرف تصویر (JPG/PNG) یا پی ڈی ایف۔'));
       }
       docs.push(await this.storage.put(`kyc/store/${u.sub}`, f.buffer, f.mimetype));
     }
@@ -161,7 +162,7 @@ export class BusinessesController {
   async adminCreate(@Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(AdminBusiness, body);
     const bank = readBank(a, false);
-    if (bank && !can(u, 'bank.view')) throw new ForbiddenException('Bank account sirf admin / accounts dal sakte hain.');
+    if (bank && !can(u, 'bank.view')) throw new ForbiddenException(tt('Only admin / accounts can add a bank account.', 'بینک اکاؤنٹ صرف ایڈمن / اکاؤنٹس ڈال سکتے ہیں۔'));
     const out = await this.db.tx(async (c) => {
       const t = await this.type(c, a);
       const city = await this.city(c, a.citySlug);
@@ -170,7 +171,7 @@ export class BusinessesController {
          ON CONFLICT (phone) DO UPDATE SET full_name = COALESCE(users.full_name, EXCLUDED.full_name),
            cnic = COALESCE(users.cnic, EXCLUDED.cnic), registered_at = COALESCE(users.registered_at, NOW())
          RETURNING id, role::text AS role`, [a.ownerPhone, a.ownerName, city, a.ownerCnic ?? null], c))!;
-      if (owner.role === 'rider') throw new ConflictException({ message: 'Yeh number rider account hai.', field: 'ownerPhone' });
+      if (owner.role === 'rider') throw new ConflictException({ message: tt('This number is a rider account.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔'), field: 'ownerPhone' });
       if (owner.role === 'customer') await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [owner.id], c);
       await this.db.query(
         `UPDATE users SET father_name = COALESCE($2, father_name), cnic_expiry = COALESCE($3::date, cnic_expiry),
@@ -292,7 +293,7 @@ export class BusinessesController {
     if (!p) throw new NotFoundException();
     assertStoreAccess(u, p.store_id);
     if (b.categoryId != null && !(await this.db.one(`SELECT 1 FROM categories WHERE id = $1 AND vertical_id = $2`, [b.categoryId, p.vertical_id]))) {
-      throw new BadRequestException({ message: 'Yeh category is karobar ki nahi', field: 'categoryId' });
+      throw new BadRequestException({ message: tt('This category is not this business\'s', 'یہ کیٹیگری اس کاروبار کی نہیں'), field: 'categoryId' });
     }
     return this.db.one(
       `UPDATE products SET name = COALESCE($2, name), category_id = CASE WHEN $3 THEN $4 ELSE category_id END,
@@ -346,7 +347,7 @@ export class BusinessesController {
     return this.db.tx(async (c) => {
       if (!(await this.db.one(`SELECT 1 FROM stores WHERE id = $1`, [storeId], c))) throw new NotFoundException();
       const live = await this.db.one(`SELECT count(*)::int AS n FROM business_api_keys WHERE store_id = $1 AND revoked_at IS NULL`, [storeId], c);
-      if (live.n >= 5) throw new BadRequestException('Aik karobar ki zyada se zyada 5 keys. Purani band karein.');
+      if (live.n >= 5) throw new BadRequestException(tt('At most 5 keys per business. Switch off an old one.', 'ایک کاروبار کی زیادہ سے زیادہ 5 کیز۔ پرانی بند کریں۔'));
       const k = newApiKey();
       const secret = newWebhookSecret();
       const row = await this.db.one(
@@ -388,20 +389,20 @@ export class BusinessesController {
       `SELECT 1 FROM stores s WHERE s.id = $1 AND (s.owner_user_id = $2
          OR EXISTS (SELECT 1 FROM store_staff st WHERE st.store_id = s.id AND st.user_id = $2 AND st.role IN ('owner','manager') AND st.is_active))`,
       [storeId, u.sub]);
-    if (!s) throw new ForbiddenException('Yeh kaam sirf malik kar sakta hai.');
+    if (!s) throw new ForbiddenException(tt('Only the owner can do this.', 'یہ کام صرف مالک کر سکتا ہے۔'));
   }
 
   private async type(c: PoolClient, a: { typeId?: number; typeSlug?: string }) {
     const t = await this.db.one(
       `SELECT id, slug, kind FROM verticals WHERE is_active AND (id = $1 OR slug = $2)`, [a.typeId ?? null, a.typeSlug ?? null], c);
-    if (!t) throw new BadRequestException({ message: 'Karobar ki qisam chunein', field: 'typeId' });
-    if (t.kind === 'rx') throw new BadRequestException({ message: 'Pharmacy ke liye pharmacy wala form istemal karein.', field: 'typeId' });
+    if (!t) throw new BadRequestException({ message: tt('Choose the business type', 'کاروبار کی قسم چنیں'), field: 'typeId' });
+    if (t.kind === 'rx') throw new BadRequestException({ message: tt('Use the pharmacy form for a pharmacy.', 'فارمیسی کے لیے فارمیسی والا فارم استعمال کریں۔'), field: 'typeId' });
     return t as { id: number; slug: string; kind: string };
   }
 
   private async city(c: PoolClient, slug: string): Promise<number> {
     const r = await this.db.one(`SELECT id FROM cities WHERE slug = $1 AND is_active`, [slug], c);
-    if (!r) throw new BadRequestException('Yeh shehar abhi shamil nahi');
+    if (!r) throw new BadRequestException(tt('This city is not included yet', 'یہ شہر ابھی شامل نہیں'));
     return r.id;
   }
 
@@ -411,7 +412,7 @@ export class BusinessesController {
       `SELECT count(*)::int AS n FROM categories c
        WHERE c.id = ANY ($1::int[]) AND c.vertical_id = COALESCE($2, (SELECT vertical_id FROM stores WHERE id = $3))`,
       [catIds, verticalId ?? null, storeId]);
-    if (r.n !== new Set(catIds).size) throw new BadRequestException({ message: 'Kaam ki qisam is karobar ki nahi', field: 'categoryIds' });
+    if (r.n !== new Set(catIds).size) throw new BadRequestException({ message: tt('This job type is not this business\'s', 'کام کی قسم اس کاروبار کی نہیں'), field: 'categoryIds' });
   }
 
   private async insert(c: PoolClient, ownerId: string, city: number, t: { id: number; kind: string },

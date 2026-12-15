@@ -2,14 +2,14 @@
 import { useEffect, useState } from 'react';
 import { ICONS, KIND_LABEL, platformApi, type CategoryInput, type CategoryRow, type TypeInput, type TypeRow } from '@/lib/platform';
 import { btn, btnMain, Field, inputCls, Modal, Panel, Pill, Toggle } from './ui';
-import { tx } from '@/lib/lang';
+import { isUrdu, tx } from '@/lib/lang';
 
 const num = (v: string | number | null | undefined) => Number(v ?? 0);
 const commissionText = (t: TypeRow) =>
   t.commission_type === 'fixed' ? tx(`Rs ${num(t.commission_fixed)} per job/order`, `ہر کام/آرڈر پر Rs ${num(t.commission_fixed)}`) : `${num(t.city_commission_rate ?? t.default_commission_rate)}%`;
 
 const EMPTY: TypeInput = {
-  name: '', nameUr: '', kind: 'service', tagline: '', description: '', icon: 'store', color: '#6B4E9B', keywords: '', providerLabel: '',
+  name: '', nameUr: '', kind: 'service', tagline: '', taglineUr: '', description: '', icon: 'store', color: '#6B4E9B', keywords: '', providerLabel: '',
   commissionType: 'percent', commissionRate: 10, commissionFixed: 0, visitFee: 0, minOrderAmount: 0, searchRadiusM: 10000, cityId: 1,
   activeInCity: false, categories: [],
 };
@@ -37,7 +37,7 @@ export function BusinessTypes({ city }: { city: number }) {
   const openEdit = (t: TypeRow) => setForm({
     edit: t,
     v: {
-      ...EMPTY, name: t.name, nameUr: t.name_ur ?? '', kind: t.kind === 'service' ? 'service' : 'shop', tagline: t.tagline ?? '', description: t.description ?? '',
+      ...EMPTY, name: t.name, nameUr: t.name_ur ?? '', kind: t.kind === 'service' ? 'service' : 'shop', tagline: t.tagline ?? '', taglineUr: t.tagline_ur ?? '', description: t.description ?? '',
       icon: t.icon, color: t.color ?? '#6B4E9B', keywords: t.keywords ?? '', providerLabel: t.provider_label ?? '', commissionType: t.commission_type,
       commissionRate: num(t.city_commission_rate ?? t.default_commission_rate), commissionFixed: num(t.commission_fixed), visitFee: num(t.visit_fee),
       minOrderAmount: num(t.min_order_amount), searchRadiusM: t.search_radius_m ?? 10000, cityId: city, activeInCity: !!t.city_active,
@@ -79,7 +79,7 @@ export function BusinessTypes({ city }: { city: number }) {
               </div>
               <Toggle on={!!t.city_active} disabled={busy === t.id} label={tx(`${t.name} on/off`, `${t.name} آن/آف`)} onChange={() => setConfirm(t)} />
             </div>
-            {t.tagline && <p className="mt-3 text-[15px] text-black/70">{t.tagline}</p>}
+            {t.tagline && <p className="mt-3 text-[15px] text-black/70">{isUrdu() && t.tagline_ur ? t.tagline_ur : t.tagline}</p>}
             <dl className="mt-3 space-y-1 text-[15px]">
               <div className="flex justify-between"><dt className="text-black/55">{tx('Commission', 'کمیشن')}</dt><dd className="font-semibold">{commissionText(t)}</dd></div>
               {t.kind === 'service' && <div className="flex justify-between"><dt className="text-black/55">{tx('Visit fee', 'وزٹ فیس')}</dt><dd>{tx('Rs', 'روپے')} {num(t.visit_fee)}</dd></div>}
@@ -139,7 +139,7 @@ function TypeForm({ city, edit, initial, onClose, onSaved }: { city: number; edi
         await platformApi.createType({ ...v, cityId: city, categories });
       } else {
         await platformApi.editType(edit.id, {
-          name: v.name, nameUr: v.nameUr, tagline: v.tagline, description: v.description, icon: v.icon, color: v.color, keywords: v.keywords,
+          name: v.name, nameUr: v.nameUr, tagline: v.tagline, taglineUr: v.taglineUr, description: v.description, icon: v.icon, color: v.color, keywords: v.keywords,
           providerLabel: v.providerLabel || null, visitFee: v.visitFee, ...(rx ? {} : { commissionType: v.commissionType, commissionFixed: v.commissionFixed }),
           // The percent is the line's default; the city figure below overrides it for Multan.
           ...(v.commissionType === 'percent' ? { commissionRate: v.commissionRate } : {}),
@@ -168,6 +168,7 @@ function TypeForm({ city, edit, initial, onClose, onSaved }: { city: number; edi
         )}
         <Field label={tx('What the provider is called', 'فراہم کنندہ کو کیا کہتے ہیں')} hint={tx('e.g. Technician, Shop, Tailor', 'جیسے مستری، دکان، درزی')}><input className={inputCls} value={v.providerLabel} onChange={(e) => set('providerLabel', e.target.value)} /></Field>
         <Field label={tx('Short line (in the app)', 'چھوٹی لائن (ایپ میں)')} className="sm:col-span-2"><input className={inputCls} value={v.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder={tx('e.g. Experienced technicians at your home within hours', 'جیسے: تجربہ کار مستری، گھنٹوں میں گھر پر')} /></Field>
+        <Field label={tx('Short line in Urdu', 'چھوٹی لائن اردو میں')} hint={tx('Shown when the app is in Urdu', 'جب ایپ اردو میں ہو تو یہ دکھے گی')} className="sm:col-span-2"><input className={inputCls} dir="rtl" value={v.taglineUr} onChange={(e) => set('taglineUr', e.target.value)} /></Field>
         <Field label={tx('Search words', 'تلاش کے الفاظ')} hint={tx('What customers type to search, e.g. tap water leak tank', 'کسٹمر جو لکھ کر ڈھونڈتے ہیں، جیسے: نلکا پانی لیک ٹینکی')} className="sm:col-span-2">
           <input className={inputCls} value={v.keywords} onChange={(e) => set('keywords', e.target.value)} />
         </Field>

@@ -12,10 +12,11 @@ import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { StaffAuthService } from './staff-auth.service';
+import { t as tt } from '../../common/i18n';
 
 const phone = z.string().trim().max(20);
 const Login = z.object({ phone, password: z.string().min(1).max(200) });
-const Totp = z.object({ ticket: z.string().min(10).max(2000), code: z.string().trim().regex(/^\d{6}$/, '6 hindsay likhein') });
+const Totp = z.object({ ticket: z.string().min(10).max(2000), code: z.string().trim().regex(/^\d{6}$/, tt('Enter 6 digits', '6 ہندسے لکھیں')) });
 const Setup = z.object({ phone, code: z.string().trim().regex(/^\d{6}$/), password: z.string().max(200) });
 const NewPw = z.object({ ticket: z.string().min(10).max(2000), newPassword: z.string().max(200) });
 const ChangePw = z.object({ oldPassword: z.string().max(200), newPassword: z.string().max(200) });
@@ -23,7 +24,7 @@ const ChangePw = z.object({ oldPassword: z.string().max(200), newPassword: z.str
 const AssignableRole = z.enum(ASSIGNABLE_ROLES);
 const NewStaff = z.object({
   phone: z.string().transform((v, ctx) => {
-    try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: 'Mobile number theek nahi (03xx xxxxxxx)' }); return z.NEVER; }
+    try { return normalisePkPhone(v); } catch { ctx.addIssue({ code: 'custom', message: tt('Mobile number is not valid (03xx xxxxxxx)', 'موبائل نمبر درست نہیں (03xx xxxxxxx)') }); return z.NEVER; }
   }),
   fullName: z.string().trim().min(2).max(80),
   role: AssignableRole,
@@ -105,7 +106,7 @@ export class StaffAdminController {
     const out = await this.db.tx(async (c) => {
       const ex = await this.db.one(`SELECT id, role FROM users WHERE phone = $1 FOR UPDATE`, [a.phone], c);
       if (ex && ex.role !== 'customer') {
-        throw new ConflictException(`Yeh number pehle se ${ex.role} account hai. Staff ke liye alag number dein.`);
+        throw new ConflictException(tt(`This number is already a ${ex.role} account. Give a different number for staff.`, `یہ نمبر پہلے سے ${ex.role} اکاؤنٹ ہے۔ اسٹاف کے لیے الگ نمبر دیں۔`));
       }
       const row = ex
         ? await this.db.one(`UPDATE users SET role = $2, full_name = COALESCE(full_name, $3), updated_at = NOW() WHERE id = $1 RETURNING id`, [ex.id, a.role, a.fullName], c)
@@ -114,17 +115,17 @@ export class StaffAdminController {
       return row;
     });
     forgetUser(out.id);
-    return { id: out.id, next: 'Ab "Ek dafa ka password" dabayein aur woh password staff ko khud batayein. Pehli login par woh apna password aur authenticator lagayega.' };
+    return { id: out.id, next: tt('Now press "One-time password" and tell that password to the staff member yourself. At first login they will set their own password and authenticator.', 'اب "ایک دفعہ کا پاس ورڈ" دبائیں اور وہ پاس ورڈ اسٹاف کو خود بتائیں۔ پہلی لاگ ان پر وہ اپنا پاس ورڈ اور authenticator لگائے گا۔') };
   }
 
   @Perm('staff.manage') @Patch(':id')
   async edit(@Param('id', ParseUUIDPipe) id: string, @Body() b: unknown, @CurrentUser() u: AuthUser, @Req() req: Request) {
     const e = EditStaff.parse(b);
-    if (id === u.sub) throw new BadRequestException('Apna hi role ya login yahan nahi badal sakte.');
+    if (id === u.sub) throw new BadRequestException(tt('You cannot change your own role or login here.', 'اپنا ہی رول یا لاگ ان یہاں نہیں بدل سکتے۔'));
     await this.db.tx(async (c) => {
       const before = await this.db.one(`SELECT role, is_active FROM users WHERE id = $1 FOR UPDATE`, [id], c);
       if (!before || !STAFF_ROLE_LIST.includes(before.role)) throw new NotFoundException();
-      if (before.role === 'super_admin') throw new ForbiddenException('Owner (super admin) ko yahan se nahi badla ja sakta.');
+      if (before.role === 'super_admin') throw new ForbiddenException(tt('The owner (super admin) cannot be changed from here.', 'مالک (سپر ایڈمن) کو یہاں سے نہیں بدلا جا سکتا۔'));
       const role = e.remove ? 'customer' : e.role ?? before.role;
       const active = e.isActive ?? before.is_active;
       await this.db.query(`UPDATE users SET role = $2, is_active = $3, updated_at = NOW() WHERE id = $1`, [id, role, active], c);
@@ -142,7 +143,7 @@ export class StaffAdminController {
   /** Forgot password / lost phone: clears password + authenticator; the person does the first-time setup again. */
   @Perm('staff.manage') @Post(':id/reset')
   async reset(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Req() req: Request) {
-    if (id === u.sub) throw new BadRequestException('Apna reset server par scripts/staff-reset.js se karein.');
+    if (id === u.sub) throw new BadRequestException(tt('Reset your own login on the server with scripts/staff-reset.js.', 'اپنا ری سیٹ سرور پر scripts/staff-reset.js سے کریں۔'));
     await this.db.tx(async (c) => {
       const t = await this.db.one(`SELECT role FROM users WHERE id = $1`, [id], c);
       if (!t || !(ASSIGNABLE_ROLES as readonly string[]).includes(t.role)) throw new NotFoundException();
@@ -160,16 +161,16 @@ export class StaffAdminController {
    */
   @Perm('staff.manage') @Post(':id/one-time-password')
   async oneTime(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Req() req: Request) {
-    if (id === u.sub) throw new BadRequestException('Apna password "Mera account" se badlein.');
+    if (id === u.sub) throw new BadRequestException(tt('Change your own password from "My account".', 'اپنا پاس ورڈ "میرا اکاؤنٹ" سے بدلیں۔'));
     const t = await this.db.one(`SELECT role, is_active FROM users WHERE id = $1`, [id]);
     if (!t || !(ASSIGNABLE_ROLES as readonly string[]).includes(t.role)) throw new NotFoundException();
-    if (!t.is_active) throw new BadRequestException('Pehle is staff ka login khol dein.');
+    if (!t.is_active) throw new BadRequestException(tt('First switch this staff member\'s login on.', 'پہلے اس اسٹاف کا لاگ ان کھول دیں۔'));
     const pw = await this.staffAuth.oneTimePassword(id);
     await this.db.query(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND kind = 'staff' AND revoked_at IS NULL`, [id]);
     await this.db.tx((c) => this.audit(c, u.sub, 'staff.one_time_password', id, null, {}, req.ip));
     this.rt.disconnectUser(id);
     forgetUser(id);
-    return { oneTimePassword: pw, note: 'Yeh password sirf ek dafa dikhaya ja raha hai. Staff ko khud batayein (WhatsApp par na bhejein).' };
+    return { oneTimePassword: pw, note: tt('This password is shown only once. Tell it to the staff member yourself (do not send it on WhatsApp).', 'یہ پاس ورڈ صرف ایک دفعہ دکھایا جا رہا ہے۔ اسٹاف کو خود بتائیں (واٹس ایپ پر نہ بھیجیں)۔') };
   }
 
   private audit(c: import('pg').PoolClient, actor: string, action: string, id: string, before: unknown, after: unknown, ip?: string) {

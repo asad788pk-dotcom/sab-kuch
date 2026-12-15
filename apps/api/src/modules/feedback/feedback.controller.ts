@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Perm, Public } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const NewFeedback = z.object({
@@ -35,7 +36,7 @@ export class FeedbackController {
       `INSERT INTO tester_feedback (tester_name, contact, app, severity, device, what_did, what_happened, ip)
        VALUES ($1, NULLIF($2, ''), $3, $4, NULLIF($5, ''), $6, $7, $8::inet) RETURNING id`,
       [f.name, f.contact, f.app, f.severity, f.device, f.whatDid, f.whatHappened, req.ip?.replace(/^::ffff:/, '') ?? null]);
-    return { id: r!.id, message: 'Shukriya! Aap ki baat pohanch gayi.' };
+    return { id: r!.id, message: tt('Thank you! Your message has reached us.', 'شکریہ! آپ کی بات پہنچ گئی۔') };
   }
 
   @Perm('audit.view') @Get('admin/feedback')

@@ -7,6 +7,7 @@ import type { AuthUser, Role } from './auth.types';
 import { DatabaseService } from '../../database/database.service';
 import { securityEvent } from '../security/security-log';
 import { userStatus } from './active-users';
+import { t as tt } from '../i18n';
 
 /** Global guard: JWT bearer auth + @Perm() (staff, 2FA only) or @Roles() check. Use @Public() to opt out. */
 @Injectable()
@@ -28,15 +29,15 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     const st = await userStatus(this.db, req.user.sub);
-    if (!st.active) throw new UnauthorizedException('Yeh account band hai. Support se rabta karein.');
+    if (!st.active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
     // A staff session ends the moment its role is changed (demoted, removed from staff).
-    if (req.user.amr === 'mfa' && st.role !== req.user.role) throw new UnauthorizedException('Aap ka role badal gaya. Dobara login karein.');
+    if (req.user.amr === 'mfa' && st.role !== req.user.role) throw new UnauthorizedException(tt('Your role has changed. Log in again.', 'آپ کا رول بدل گیا۔ دوبارہ لاگ ان کریں۔'));
 
     const perm = this.reflector.getAllAndOverride<Perm>(PERM_KEY, targets);
     if (perm) {
       if (!can(req.user, perm)) {
         securityEvent('auth.no_permission', req.ip, `${req.user.role}/${req.user.amr ?? 'otp'} -> ${perm} ${req.method} ${String(req.route?.path ?? req.path).slice(0, 60)}`);
-        throw new ForbiddenException('Is kaam ki ijazat nahi.');
+        throw new ForbiddenException(tt('No permission for this.', 'اس کام کی اجازت نہیں۔'));
       }
       return true;
     }

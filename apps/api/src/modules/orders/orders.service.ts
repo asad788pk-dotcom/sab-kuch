@@ -9,6 +9,7 @@ import { LedgerService } from '../wallet/ledger.service';
 import { OutboxService } from '../backoffice/outbox.service';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { applyCommission, commissionTerms, quoteDelivery, resolveCommission, riderShare, round2 } from './pricing';
+import { t as tt } from '../../common/i18n';
 
 export interface CheckoutInput {
   storeId: string;
@@ -66,7 +67,7 @@ export class OrdersService {
          JOIN product_variants v ON v.id = ci.variant_id JOIN products p ON p.id = v.product_id
          WHERE ca.customer_id = $1 AND ca.store_id = $2 AND v.is_available AND p.is_available`,
         [customerId, inp.storeId], c);
-      if (!items.rowCount) throw new BadRequestException('Cart khaali hai.');
+      if (!items.rowCount) throw new BadRequestException(tt('The cart is empty.', 'کارٹ خالی ہے۔'));
       if (items.rows.some((i) => i.is_rx_only)) throw new BadRequestException('Cart has prescription-only items');
 
       const lines: LineIn[] = items.rows.map((i) => {
@@ -108,14 +109,14 @@ export class OrdersService {
        WHERE qi.quotation_id = $1 AND qi.is_available`, [quotationId], c);
     const want = new Map((edits ?? []).map((e) => [e.id, e.quantity]));
     const known = new Set(qi.rows.map((i) => i.id as string));
-    if ([...want.keys()].some((id) => !known.has(id))) throw new BadRequestException('Yeh dawai is bill mein nahi.');
+    if ([...want.keys()].some((id) => !known.has(id))) throw new BadRequestException(tt('This medicine is not in this bill.', 'یہ دوا اس بل میں نہیں۔'));
     // The customer may raise or lower a quantity at the pharmacist's price (more strips of the same medicine).
     // The order then reaches the pharmacy marked "updated" with the bill's quantity next to the new one, and the
     // pharmacist checks it before accepting (or sends a changed bill, or refuses). Nothing is packed unchecked.
     const kept = qi.rows
       .map((i) => (want.has(i.id) ? { ...i, quoted: Number(i.quantity), quantity: want.get(i.id)! } : { ...i, quoted: Number(i.quantity) }))
       .filter((i) => i.quantity > 0);
-    if (!kept.length) throw new BadRequestException('Kam az kam aik dawai rakhein.');
+    if (!kept.length) throw new BadRequestException(tt('Keep at least one medicine.', 'کم از کم ایک دوا رکھیں۔'));
     const changed = qi.rows.some((i) => want.has(i.id) && want.get(i.id) !== Number(i.quantity));
     const lines: LineIn[] = kept.map((i) => ({
       variantId: i.variant_id, productName: [i.medicine_name, i.strength].filter(Boolean).join(' '),
@@ -143,7 +144,7 @@ export class OrdersService {
                        source: 'website' | 'widget', externalRef: string | null) {
     const result = await this.db.tx(async (c) => {
       const store = await this.assertStoreCanSell(storeId, c);
-      if (!lines.length) throw new BadRequestException('Order mein kam az kam aik cheez honi chahiye.');
+      if (!lines.length) throw new BadRequestException(tt('The order must have at least one item.', 'آرڈر میں کم از کم ایک چیز ہونی چاہیے۔'));
       return this.insertOrder(c, {
         customerId, store, flow: 'direct_cart', lines, inp, source, externalRef,
         deliveryMode: inp.deliveryMode ?? (store.has_own_riders ? 'store_rider' : 'platform_rider'),
@@ -164,8 +165,8 @@ export class OrdersService {
     const byId = new Map(r.rows.map((x) => [x.id, x]));
     return items.map((i) => {
       const v = byId.get(i.variantId);
-      if (!v) throw new BadRequestException({ message: 'Yeh cheez is dukaan mein nahi mili.', variantId: i.variantId });
-      if (v.is_rx_only) throw new BadRequestException('Nuskhay wali dawai website se nahi mangwa sakte.');
+      if (!v) throw new BadRequestException({ message: tt('This item was not found in this shop.', 'یہ چیز اس دکان میں نہیں ملی۔'), variantId: i.variantId });
+      if (v.is_rx_only) throw new BadRequestException(tt('Prescription medicines cannot be ordered from the website.', 'نسخے والی دوا ویب سائٹ سے نہیں منگوا سکتے۔'));
       return { variantId: v.id, productName: v.name, variantLabel: v.label, unitType: v.unit_type,
                unitValue: Number(v.unit_value), quantity: i.quantity, unitPrice: Number(v.unit_price) };
     });
@@ -185,7 +186,7 @@ export class OrdersService {
          WHERE id = $1 AND (NOT track_stock OR stock_quantity >= $2) RETURNING stock_quantity`,
         [l.variantId, l.quantity], c);
       if (!ok) throw new ConflictException({ code: 'OUT_OF_STOCK', variantId: l.variantId, name: l.productName,
-        message: `${l.productName} itni tadaad mein maujood nahi. Tadaad kam karein.` });
+        message: tt(`${l.productName} is not in stock in this quantity. Lower the quantity.`, `${l.productName} اتنی تعداد میں موجود نہیں۔ تعداد کم کریں۔`) });
     }
 
     // 2. Money
@@ -283,22 +284,22 @@ export class OrdersService {
     await this.db.tx(async (c) => {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (!o) throw new NotFoundException();
-      if (o.status !== 'placed') throw new ConflictException('Yeh order pehle hi aage barh chuka.');
-      if (!o.customer_changed) throw new BadRequestException('Is order mein customer ne tadaad nahi badli.');
-      if (o.payment_status === 'paid') throw new BadRequestException('Online paisay mil chuke: tadaad kam karne ke liye "Bill badlein" istemal karein.');
+      if (o.status !== 'placed') throw new ConflictException(tt('This order has already moved ahead.', 'یہ آرڈر پہلے ہی آگے بڑھ چکا۔'));
+      if (!o.customer_changed) throw new BadRequestException(tt('The customer did not change quantities in this order.', 'اس آرڈر میں کسٹمر نے تعداد نہیں بدلی۔'));
+      if (o.payment_status === 'paid') throw new BadRequestException(tt('Paid online already: use "Change bill" to lower quantities.', 'آن لائن پیسے مل چکے: تعداد کم کرنے کے لیے "بل بدلیں" استعمال کریں۔'));
       const items = (await this.db.query(`SELECT * FROM order_items WHERE order_id = $1 FOR UPDATE`, [orderId], c)).rows;
       const lines: string[] = [];
       const seen = new Set<string>();
       for (const t of trims) {
         const it = items.find((i) => String(i.id) === String(t.itemId));
-        if (!it || seen.has(String(it.id))) throw new BadRequestException('Yeh dawai is order mein nahi.');
+        if (!it || seen.has(String(it.id))) throw new BadRequestException(tt('This medicine is not in this order.', 'یہ دوا اس آرڈر میں نہیں۔'));
         seen.add(String(it.id));
         const now = Number(it.quantity);
         const quoted = it.quoted_quantity == null ? null : Number(it.quoted_quantity);
-        if (quoted == null || now <= quoted) throw new BadRequestException(`${it.product_name}: customer ne is ki tadaad nahi barhayi.`);
+        if (quoted == null || now <= quoted) throw new BadRequestException(tt(`${it.product_name}: the customer did not raise this quantity.`, `${it.product_name}: کسٹمر نے اس کی تعداد نہیں بڑھائی۔`));
         const q = Number(t.quantity);
         if (!Number.isInteger(q) || q < quoted || q >= now) {
-          throw new BadRequestException(`${it.product_name}: ${quoted} se ${now - 1} tak likhein (bill mein ${quoted} thi).`);
+          throw new BadRequestException(tt(`${it.product_name}: enter ${quoted} to ${now - 1} (the bill had ${quoted}).`, `${it.product_name}: ${quoted} سے ${now - 1} تک لکھیں (بل میں ${quoted} تھی)۔`));
         }
         const back = now - q;
         await this.db.query(`UPDATE order_items SET quantity = $2, line_total = $3 WHERE id = $1`,
@@ -310,8 +311,8 @@ export class OrdersService {
         }
         const name = [it.product_name, it.variant_label].filter(Boolean).join(' ');
         lines.push(q === quoted
-          ? `${name}: aap ne ${quoted} se barha kar ${now} ki thi, itni maujood nahi. Pehle wali tadaad ${quoted} hi bheji ja rahi hai.`
-          : `${name}: aap ne ${quoted} se barha kar ${now} ki thi, pharmacy ke paas sirf ${q} hai. ${q} bheji ja rahi hai.`);
+          ? `${name}: you raised it from ${quoted} to ${now}, but that much is not in stock. The earlier quantity ${quoted} is being sent.`
+          : `${name}: you raised it from ${quoted} to ${now}, the pharmacy has only ${q}. ${q} is being sent.`);
       }
       const sub = round2(items.reduce((t, i) => {
         const tr = trims.find((x) => String(x.itemId) === String(i.id));
@@ -321,7 +322,7 @@ export class OrdersService {
       const terms = await commissionTerms(this.db, o.store_id, c);
       const base = round2(sub - Number(o.discount_amount ?? 0));
       const comm = applyCommission(terms, base);
-      note = lines.join('\n') + `\nNaya bill: Rs ${round2(Number(o.total_amount) - cut)}.`;
+      note = lines.join('\n') + `\nNew bill: Rs ${round2(Number(o.total_amount) - cut)}.`;
       await this.db.query(
         `UPDATE orders SET subtotal = $2, total_amount = total_amount - $3, commission_rate = $4, commission_amount = $5,
            commission_base = $6, commission_source = $7, customer_notice = $8, updated_at = NOW()
@@ -361,15 +362,15 @@ export class OrdersService {
   // Delivery confirmation with the customer's 4-digit OTP
   // ------------------------------------------------------------------
   async confirmDelivery(riderUserId: string, orderId: string, otp: string) {
-    if (!/^\d{4}$/.test(otp)) throw new BadRequestException('Code 4 hindson ka hota hai.');
+    if (!/^\d{4}$/.test(otp)) throw new BadRequestException(tt('The code has 4 digits.', 'کوڈ 4 ہندسوں کا ہوتا ہے۔'));
     const out = await this.db.tx(async (c) => {
       const o = await this.db.one(
         `SELECT o.*, r.user_id AS rider_user_id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id
          WHERE o.id = $1 FOR UPDATE OF o`, [orderId], c);
       if (!o) throw new NotFoundException();
-      if (o.rider_user_id !== riderUserId) throw new ForbiddenException('Yeh order aap ka nahi.');
+      if (o.rider_user_id !== riderUserId) throw new ForbiddenException(tt('This order is not yours.', 'یہ آرڈر آپ کا نہیں۔'));
       if (o.status !== 'picked_up') throw new ConflictException(`Order is ${o.status}`);
-      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('Bohat dafa ghalat code. Support se rabta karein.');
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException(tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
       if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
       await this.transition(orderId, 'delivered', riderUserId, undefined, c);
       if (o.payment_method === 'COD') {
@@ -396,8 +397,8 @@ export class OrdersService {
       `UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1 RETURNING delivery_otp_attempts`, [orderId]);
     const left = Math.max(0, 5 - Number(r?.delivery_otp_attempts ?? 5));
     throw new BadRequestException(left > 0
-      ? `Code ghalat hai. Dobara check kar ke likhein (${left} koshish baqi).`
-      : 'Bohat dafa ghalat code. Support se rabta karein.');
+      ? tt(`Wrong code. Check it and enter it again (${left} tries left).`, `کوڈ غلط ہے۔ دوبارہ چیک کر کے لکھیں (${left} کوشش باقی)۔`)
+      : tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
   }
 
   /** For store_rider orders the store confirms with the OTP itself (vendor panel). */
@@ -405,7 +406,7 @@ export class OrdersService {
     const res = await this.db.tx(async (c) => {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (o.delivery_mode === 'platform_rider') throw new ForbiddenException('Platform rider must confirm');
-      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException('Bohat dafa ghalat code. Support se rabta karein.');
+      if (o.delivery_otp_attempts >= 5) throw new ForbiddenException(tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
       if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
       if (o.status === 'ready_for_pickup') await this.transition(orderId, 'picked_up', actorUserId, undefined, c);
       await this.transition(orderId, 'delivered', actorUserId, undefined, c);
@@ -425,8 +426,8 @@ export class OrdersService {
        JOIN verticals v ON v.id = s.vertical_id AND v.is_active
        JOIN city_verticals cv ON cv.city_id = s.city_id AND cv.vertical_id = s.vertical_id AND cv.is_active
        WHERE s.id = $1 AND s.is_verified`, [storeId], c);
-    if (!s) throw new BadRequestException('Yeh service abhi aap ke shehar mein nahi.');
-    if (!s.is_open) throw new BadRequestException('Dukaan abhi band hai.');
+    if (!s) throw new BadRequestException(tt('This service is not in your city yet.', 'یہ سروس ابھی آپ کے شہر میں نہیں۔'));
+    if (!s.is_open) throw new BadRequestException(tt('The shop is closed right now.', 'دکان ابھی بند ہے۔'));
     return s;
   }
 }

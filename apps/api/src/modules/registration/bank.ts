@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { pii, scrubPii } from '../../common/security/pii';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 export type BankOwner = 'customer' | 'store' | 'rider';
 export interface Bank { method: 'bank' | 'jazzcash' | 'easypaisa' | 'raast'; bankName: string | null; title: string; number: string }
@@ -30,27 +31,27 @@ const bad = (message: string, field: string) => new BadRequestException({ messag
 export function readBank(a: BankInput, required: boolean): Bank | null {
   const any = a.bankMethod || a.bankName || a.accountTitle || a.accountNumber;
   if (!any) {
-    if (required) throw bad('Paisay lene ke liye bank ya JazzCash/Easypaisa account likhein', 'accountNumber');
+    if (required) throw bad(tt('Enter a bank or JazzCash/Easypaisa account to receive money', 'پیسے لینے کے لیے بینک یا JazzCash/Easypaisa اکاؤنٹ لکھیں'), 'accountNumber');
     return null;
   }
   const method = a.bankMethod ?? 'bank';
-  if (!a.accountTitle || a.accountTitle.length < 3) throw bad('Account kis naam par hai (account title) likhein', 'accountTitle');
+  if (!a.accountTitle || a.accountTitle.length < 3) throw bad(tt('Enter the name on the account (account title)', 'اکاؤنٹ کس نام پر ہے (اکاؤنٹ ٹائٹل) لکھیں'), 'accountTitle');
   const raw = (a.accountNumber ?? '').replace(/[\s-]/g, '').toUpperCase();
-  if (!raw) throw bad('Account number likhein', 'accountNumber');
+  if (!raw) throw bad(tt('Enter the account number', 'اکاؤنٹ نمبر لکھیں'), 'accountNumber');
   let number: string;
   const mobile = /^(?:\+?92|0)?(3\d{9})$/.exec(raw);
   const iban = /^PK\d{2}[A-Z]{4}[0-9A-Z]{16}$/.test(raw);
   if (method === 'jazzcash' || method === 'easypaisa') {
-    if (!mobile) throw bad('JazzCash / Easypaisa ke liye account wala mobile number likhein (03xx xxxxxxx)', 'accountNumber');
+    if (!mobile) throw bad(tt('For JazzCash / Easypaisa enter the account\'s mobile number (03xx xxxxxxx)', 'JazzCash / Easypaisa کے لیے اکاؤنٹ والا موبائل نمبر لکھیں (03xx xxxxxxx)'), 'accountNumber');
     number = '0' + mobile[1];
   } else if (method === 'raast') {
     if (mobile) number = '0' + mobile[1];
     else if (iban) number = raw;
-    else throw bad('Raast ID (mobile number) ya IBAN likhein', 'accountNumber');
+    else throw bad(tt('Enter a Raast ID (mobile number) or IBAN', 'راست آئی ڈی (موبائل نمبر) یا IBAN لکھیں'), 'accountNumber');
   } else {
-    if (!a.bankName || a.bankName.length < 2) throw bad('Bank ka naam likhein (jaise Meezan Bank, HBL)', 'bankName');
-    if (raw.startsWith('PK') && !iban) throw bad('IBAN 24 harf ka hota hai: PK, 2 hindsay, 4 harf bank code, 16 hindsay', 'accountNumber');
-    if (!iban && !/^\d{6,20}$/.test(raw)) throw bad('Account number sirf hindsay (6 se 20) ya poora IBAN (PK...) likhein', 'accountNumber');
+    if (!a.bankName || a.bankName.length < 2) throw bad(tt('Enter the bank name (e.g. Meezan Bank, HBL)', 'بینک کا نام لکھیں (جیسے Meezan Bank، HBL)'), 'bankName');
+    if (raw.startsWith('PK') && !iban) throw bad(tt('An IBAN has 24 characters: PK, 2 digits, 4-letter bank code, 16 digits', 'IBAN کے 24 حروف ہوتے ہیں: PK، 2 ہندسے، 4 حروف بینک کوڈ، 16 ہندسے'), 'accountNumber');
+    if (!iban && !/^\d{6,20}$/.test(raw)) throw bad(tt('Enter the account number as digits only (6 to 20) or the full IBAN (PK...)', 'اکاؤنٹ نمبر صرف ہندسے (6 سے 20) یا پورا IBAN (PK...) لکھیں'), 'accountNumber');
     number = raw;
   }
   return { method, bankName: method === 'bank' ? a.bankName! : a.bankName ?? null, title: a.accountTitle, number };
@@ -104,7 +105,7 @@ export class BankService {
     const r = await this.db.one(
       `SELECT method, bank_name, account_title, number_sealed, checked_at FROM bank_accounts WHERE owner_kind = $1 AND owner_id = $2`,
       [kind, ownerId]);
-    if (!r) throw new NotFoundException('Is ka bank account abhi nahi diya gaya.');
+    if (!r) throw new NotFoundException(tt('No bank account has been given for this yet.', 'اس کا بینک اکاؤنٹ ابھی نہیں دیا گیا۔'));
     await this.db.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id) VALUES ($1,'bank.reveal',$2,$3)`,
       [actorId, kind === 'customer' ? 'user' : kind, ownerId]);
@@ -115,7 +116,7 @@ export class BankService {
   async markChecked(kind: BankOwner, ownerId: string, actorId: string) {
     const r = await this.db.one(
       `UPDATE bank_accounts SET checked_at = NOW(), checked_by = $3 WHERE owner_kind = $1 AND owner_id = $2 RETURNING id`, [kind, ownerId, actorId]);
-    if (!r) throw new NotFoundException('Is ka bank account abhi nahi diya gaya.');
+    if (!r) throw new NotFoundException(tt('No bank account has been given for this yet.', 'اس کا بینک اکاؤنٹ ابھی نہیں دیا گیا۔'));
     await this.db.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id) VALUES ($1,'bank.checked',$2,$3)`,
       [actorId, kind === 'customer' ? 'user' : kind, ownerId]);

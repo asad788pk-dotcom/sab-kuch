@@ -21,7 +21,7 @@ export class VerticalsController {
   async forCity(@Param('cityId', ParseIntPipe) cityId: number) {
     const r = await this.db.query(
       `SELECT v.id, v.name, v.slug, v.default_flow, v.requires_prescription, v.icon_url, cv.min_order_amount,
-              v.kind, v.name_ur, v.icon, v.color, v.tagline, v.provider_label, v.visit_fee
+              v.kind, v.name_ur, v.icon, v.color, v.tagline, v.tagline_ur, v.provider_label, v.visit_fee
        FROM city_verticals cv JOIN verticals v ON v.id = cv.vertical_id
        WHERE cv.city_id = $1 AND cv.is_active AND v.is_active ORDER BY v.display_order`, [cityId]);
     return r.rows;

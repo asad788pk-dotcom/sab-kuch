@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
+import { t as tt } from '../../common/i18n';
 
 const SetItem = z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(0).max(99) });
 
@@ -33,8 +34,8 @@ export class CartController {
       const v = await this.db.one(
         `SELECT p.store_id, p.is_rx_only FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE v.id = $1 AND v.is_available AND p.is_available`, [b.variantId], c);
-      if (!v || v.store_id !== storeId) throw new BadRequestException('Yeh cheez is dukaan par nahi milti.');
-      if (v.is_rx_only) throw new BadRequestException('Yeh dawai sirf nuskhay par milti hai. Nuskha upload karein.');
+      if (!v || v.store_id !== storeId) throw new BadRequestException(tt('This item is not sold at this shop.', 'یہ چیز اس دکان پر نہیں ملتی۔'));
+      if (v.is_rx_only) throw new BadRequestException(tt('This medicine needs a prescription. Upload the prescription.', 'یہ دوا صرف نسخے پر ملتی ہے۔ نسخہ اپ لوڈ کریں۔'));
       const cart = await this.db.one(
         `INSERT INTO carts (customer_id, store_id) VALUES ($1, $2)
          ON CONFLICT (customer_id, store_id) DO UPDATE SET updated_at = NOW() RETURNING id`, [u.sub, storeId], c);

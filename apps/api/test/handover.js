@@ -77,7 +77,7 @@ const sendList = (token) => { const fd = new FormData();
   ok('customer: still placed', c1.status === 'placed', c1.status);
   ok('customer: same pharmacy code name as the bill they accepted', c1.store_name === c0.store_name && c1.store_name !== A.name && /#[0-9A-F]{4}$/.test(c1.store_name), c1.store_name);
   ok('customer: same total', c1.total_amount === before.total_amount, c1.total_amount);
-  ok('customer: label "Order process mein hai"', c1.timer_label === 'Order process mein hai', c1.timer_label);
+  ok('customer: label "Order is in process"', c1.timer_label === 'Order is in process', c1.timer_label);
   ok('customer: no handover details leak', c1.handover_count === undefined && c1.original_store_id === undefined);
   const mins = (new Date(c1.timer_due_at) - new Date(c1.timer_started_at)) / 60000;
   ok('B gets the longer timer (8 min)', mins === 8, `${mins} min`);

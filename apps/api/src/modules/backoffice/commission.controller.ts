@@ -7,6 +7,7 @@ import { CurrentUser, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { applyCommission, commissionTerms } from '../orders/pricing';
 import { audit, dayRange, pkDateBetween, r2, sendCsv } from './util';
+import { t as tt } from '../../common/i18n';
 
 const money = z.coerce.number().min(0).max(10_000_000);
 const NewPlan = z.object({
@@ -23,10 +24,10 @@ const NewPlan = z.object({
   validTo: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
   note: z.string().trim().max(300).optional(),
 }).superRefine((p, ctx) => {
-  if (p.scope === 'type' && !p.verticalId) ctx.addIssue({ code: 'custom', message: 'Karobar ki qisam chunein.' });
-  if (p.scope === 'store' && !p.storeId) ctx.addIssue({ code: 'custom', message: 'Karobar chunein.' });
-  if (p.minAmount != null && p.maxAmount != null && p.minAmount > p.maxAmount) ctx.addIssue({ code: 'custom', message: 'Kam se kam, zyada se zyada se bara nahi ho sakta.' });
-  if (p.commissionType === 'percent' && !(p.rate >= 0)) ctx.addIssue({ code: 'custom', message: 'Percent likhein.' });
+  if (p.scope === 'type' && !p.verticalId) ctx.addIssue({ code: 'custom', message: tt('Choose the business type.', 'کاروبار کی قسم چنیں۔') });
+  if (p.scope === 'store' && !p.storeId) ctx.addIssue({ code: 'custom', message: tt('Choose a business.', 'کاروبار چنیں۔') });
+  if (p.minAmount != null && p.maxAmount != null && p.minAmount > p.maxAmount) ctx.addIssue({ code: 'custom', message: tt('Minimum cannot be larger than maximum.', 'کم سے کم، زیادہ سے زیادہ سے بڑا نہیں ہو سکتا۔') });
+  if (p.commissionType === 'percent' && !(p.rate >= 0)) ctx.addIssue({ code: 'custom', message: tt('Enter the percent.', 'فیصد لکھیں۔') });
 });
 
 /** A plain date is the start of that day in Pakistan. */
@@ -54,10 +55,10 @@ export class CommissionController {
               p.fixed_amount::float AS fixed_amount, p.min_amount::float AS min_amount, p.max_amount::float AS max_amount,
               p.valid_from, p.valid_to, p.note, p.is_active, p.created_at, p.ended_at,
               v.name AS type_name, s.store_name, cu.full_name AS created_by_name, eu.full_name AS ended_by_name,
-              CASE WHEN NOT p.is_active THEN 'band'
-                   WHEN p.valid_from > NOW() THEN 'aane wala'
-                   WHEN p.valid_to IS NOT NULL AND p.valid_to <= NOW() THEN 'khatam'
-                   ELSE 'chal raha' END AS state
+              CASE WHEN NOT p.is_active THEN 'off'
+                   WHEN p.valid_from > NOW() THEN 'upcoming'
+                   WHEN p.valid_to IS NOT NULL AND p.valid_to <= NOW() THEN 'ended'
+                   ELSE 'active' END AS state
        FROM commission_plans p LEFT JOIN verticals v ON v.id = COALESCE(p.vertical_id, (SELECT vertical_id FROM stores WHERE id = p.store_id))
        LEFT JOIN stores s ON s.id = p.store_id
        LEFT JOIN users cu ON cu.id = p.created_by LEFT JOIN users eu ON eu.id = p.ended_by
@@ -69,7 +70,7 @@ export class CommissionController {
   /** What a business pays right now, and on a sample bill (the form's "check karein" button). */
   @Perm('finance.view') @Get('preview')
   async preview(@Query('storeId') storeId: string, @Query('amount') amount = '1000') {
-    if (!/^[0-9a-f-]{36}$/i.test(String(storeId ?? ''))) throw new BadRequestException('Karobar chunein.');
+    if (!/^[0-9a-f-]{36}$/i.test(String(storeId ?? ''))) throw new BadRequestException(tt('Choose a business.', 'کاروبار چنیں۔'));
     const s = await this.db.one(`SELECT id, store_name FROM stores WHERE id = $1`, [storeId]);
     if (!s) throw new NotFoundException();
     const bill = Math.max(0, Math.min(10_000_000, Number(amount) || 0));
@@ -83,14 +84,14 @@ export class CommissionController {
     const p = NewPlan.parse(raw);
     const from = asTime(p.validFrom) ?? new Date().toISOString();
     const to = asTime(p.validTo ?? null);
-    if (to && Date.parse(to) <= Date.parse(from)) throw new BadRequestException('Khatam hone ki tareekh shuru se baad ki ho.');
+    if (to && Date.parse(to) <= Date.parse(from)) throw new BadRequestException(tt('The end date must be after the start date.', 'ختم ہونے کی تاریخ شروع سے بعد کی ہو۔'));
     return this.db.tx(async (c) => {
       if (p.scope === 'store') {
         const s = await this.db.one(`SELECT id FROM stores WHERE id = $1`, [p.storeId], c);
-        if (!s) throw new NotFoundException('Karobar nahi mila.');
+        if (!s) throw new NotFoundException(tt('Business not found.', 'کاروبار نہیں ملا۔'));
       } else {
         const v = await this.db.one(`SELECT id FROM verticals WHERE id = $1`, [p.verticalId], c);
-        if (!v) throw new NotFoundException('Karobar ki qisam nahi mili.');
+        if (!v) throw new NotFoundException(tt('Business type not found.', 'کاروبار کی قسم نہیں ملی۔'));
       }
       const row = await this.db.one(
         `INSERT INTO commission_plans (scope, vertical_id, store_id, city_id, commission_type, rate, fixed_amount, min_amount, max_amount,
@@ -152,7 +153,7 @@ export class CommissionController {
       byType.set(x.business_type, a);
     }
     if (format === 'csv') {
-      if (!can(u, 'export.run')) throw new BadRequestException('Sheet nikalne ki ijazat nahi.');
+      if (!can(u, 'export.run')) throw new BadRequestException(tt('No permission to download sheets.', 'شیٹ نکالنے کی اجازت نہیں۔'));
       await audit(this.db, null, u.sub, 'export.commission', 'export', `${from}..${to}`, null, { rows: r.rowCount });
       sendCsv(res, `commission_${from}_${to}`, r.rows, ['business_type', 'store_name', 'orders', 'service_jobs', 'bills', 'commission']);
       return;

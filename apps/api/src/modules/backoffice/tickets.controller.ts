@@ -7,6 +7,7 @@ import { CurrentUser, Perm, Public, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { OutboxService } from './outbox.service';
 import { audit } from './util';
+import { t as tt, tSql } from '../../common/i18n';
 
 const CATEGORIES = ['late', 'wrong_item', 'missing_item', 'damaged', 'payment', 'refund', 'rider',
   'business', 'app_problem', 'account', 'suggestion', 'other'] as const;
@@ -79,7 +80,7 @@ export class TicketsController {
     }).parse(raw);
     return this.db.tx(async (c) => {
       const link = b.orderNumber ? await this.findByNumber(b.orderNumber, c) : null;
-      if (b.orderNumber && !link) throw new BadRequestException('Yeh order / booking number nahi mila.');
+      if (b.orderNumber && !link) throw new BadRequestException(tt('This order / booking number was not found.', 'یہ آرڈر / بکنگ نمبر نہیں ملا۔'));
       let userId: string | null = null;
       if (link) {
         userId = b.party === 'customer' ? link.customer_id
@@ -133,7 +134,7 @@ export class TicketsController {
       const ev: { kind: string; body: string }[] = [];
       if (b.status && b.status !== t.status) {
         if ((b.status === 'resolved' || b.status === 'closed') && !(b.resolution || t.resolution)) {
-          throw new BadRequestException('Hal karne se pehle likhein ke masla kaise hal hua.');
+          throw new BadRequestException(tt('Before closing, write how the problem was solved.', 'حل کرنے سے پہلے لکھیں کہ مسئلہ کیسے حل ہوا۔'));
         }
         p.push(b.status); sets.push(`status = $${p.length}`);
         if (b.status === 'resolved' || b.status === 'closed') sets.push(`resolved_at = COALESCE(resolved_at, NOW())`);
@@ -148,11 +149,11 @@ export class TicketsController {
       }
       if (b.category) { p.push(b.category); sets.push(`category = $${p.length}`); }
       if (b.assignedTo !== undefined && b.assignedTo !== t.assigned_to) {
-        let name = 'koi nahi';
+        let name = tt('nobody', 'کوئی نہیں');
         if (b.assignedTo) {
           const s = await this.db.one(`SELECT full_name FROM users WHERE id = $1 AND role = ANY($2::user_role[]) AND is_active`,
             [b.assignedTo, STAFF_ROLE_LIST], c);
-          if (!s) throw new BadRequestException('Yeh staff member nahi mila.');
+          if (!s) throw new BadRequestException(tt('This staff member was not found.', 'یہ اسٹاف ممبر نہیں ملا۔'));
           name = s.full_name ?? 'staff';
         }
         p.push(b.assignedTo); sets.push(`assigned_to = $${p.length}`);
@@ -210,7 +211,7 @@ export class TicketsController {
        WHERE t.id = $1`, [id]);
     if (!t) throw new NotFoundException();
     const n: string | null = b.who === 'person' ? (t.person ?? t.caller_phone) : t[b.who];
-    if (!n) throw new BadRequestException('Is ke liye number mojood nahi.');
+    if (!n) throw new BadRequestException(tt('No number is available for this.', 'اس کے لیے نمبر موجود نہیں۔'));
     await audit(this.db, null, u.sub, 'ticket.dial', 'ticket', id, null, { who: b.who, ticket: t.ticket_number }, req.ip);
     // "dial" (not "phone") so the call-center mask lets this one number through.
     return { dial: n };
@@ -237,7 +238,7 @@ export class TicketsController {
                 count(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 day')::int AS today
          FROM support_tickets WHERE created_by = $1`, [u.sub], c);
       if (lim.open >= 5 || lim.today >= 10) {
-        throw new HttpException('Aap ki pehli shikayaat abhi khuli hain. Thora intezar karein ya helpline par call karein.', 429);
+        throw new HttpException(tt('Your earlier complaints are still open. Wait a little or call the helpline.', 'آپ کی پہلی شکایات ابھی کھلی ہیں۔ تھوڑا انتظار کریں یا ہیلپ لائن پر کال کریں۔'), 429);
       }
       const link = b.orderNumber ? await this.findByNumber(b.orderNumber, c) : null;
       if (b.orderNumber) {
@@ -246,7 +247,7 @@ export class TicketsController {
           (u.role === 'customer' && link.customer_id === u.sub) ||
           (u.role === 'rider' && link.rider_id && link.rider_id === u.riderId) ||
           (u.role === 'vendor' && link.store_id && (u.storeIds ?? []).includes(link.store_id)));
-        if (!mine) throw new BadRequestException('Yeh order number aap ke account mein nahi mila.');
+        if (!mine) throw new BadRequestException(tt('This order number was not found in your account.', 'یہ آرڈر نمبر آپ کے اکاؤنٹ میں نہیں ملا۔'));
       }
       const party = u.role === 'customer' ? 'customer' : u.role === 'rider' ? 'rider' : 'business';
       const urgent = ['payment', 'damaged', 'wrong_item', 'missing_item'].includes(b.category);
@@ -281,7 +282,7 @@ export class TicketsController {
     if (!t) throw new NotFoundException();
     // Staff names and internal notes stay inside the company.
     const ev = await this.db.query(
-      `SELECT e.kind, e.body, e.created_at, CASE WHEN e.actor_user_id = $2 THEN 'aap' ELSE 'SAB KUCH' END AS by
+      `SELECT e.kind, e.body, e.created_at, CASE WHEN e.actor_user_id = $2 THEN ${tSql('you', 'آپ')} ELSE 'SAB KUCH' END AS by
        FROM ticket_events e WHERE e.ticket_id = $1 AND NOT e.internal AND e.kind IN ('created','reply') ORDER BY e.id`, [id, u.sub]);
     return { ...t, messages: ev.rows };
   }
@@ -292,9 +293,9 @@ export class TicketsController {
     return this.db.tx(async (c) => {
       const t = await this.db.one(`SELECT id, status FROM support_tickets WHERE id = $1 AND created_by = $2 FOR UPDATE`, [id, u.sub], c);
       if (!t) throw new NotFoundException();
-      if (t.status === 'closed') throw new ForbiddenException('Yeh shikayat band ho chuki hai. Nayi shikayat likhein.');
+      if (t.status === 'closed') throw new ForbiddenException(tt('This complaint is closed. Write a new complaint.', 'یہ شکایت بند ہو چکی ہے۔ نئی شکایت لکھیں۔'));
       const n = await this.db.one(`SELECT count(*)::int AS n FROM ticket_events WHERE ticket_id = $1 AND actor_user_id = $2`, [id, u.sub], c);
-      if (n.n > 40) throw new HttpException('Bohat zyada paigham. Helpline par call karein.', 429);
+      if (n.n > 40) throw new HttpException(tt('Too many messages. Call the helpline.', 'بہت زیادہ پیغام۔ ہیلپ لائن پر کال کریں۔'), 429);
       await this.db.query(`INSERT INTO ticket_events (ticket_id, actor_user_id, kind, body, internal) VALUES ($1,$2,'reply',$3,FALSE)`,
         [id, u.sub, b.body], c);
       await this.db.query(

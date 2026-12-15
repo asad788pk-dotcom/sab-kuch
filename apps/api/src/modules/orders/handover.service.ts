@@ -6,6 +6,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from './orders.service';
 import { applyCommission, commissionTerms, quoteDelivery, riderShare, round2 } from './pricing';
 import { supplyLabel } from '../prescriptions/supply';
+import { t as tt } from '../../common/i18n';
 
 const SWEEP_EVERY_MS = 20_000;
 
@@ -67,7 +68,7 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
 
       if (!next) {
         await this.orders.transition(orderId, 'rejected', actorUserId,
-          'Maazrat, is waqt koi pharmacy yeh dawaiyan nahi de saki. Dobara koshish karein.', c);
+          'Sorry, no pharmacy could supply these medicines right now. Try again.', c);
         return { from: o.store_id, to: null as string | null, o };
       }
 
@@ -123,13 +124,13 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       .map((l) => ({ name: String(l.name ?? '').trim().slice(0, 200), label: String(l.label ?? '').trim().slice(0, 60),
         quantity: Math.floor(Number(l.quantity)), unitPrice: round2(Number(l.unitPrice)), note: String(l.note ?? '').trim().slice(0, 300) }))
       .filter((l) => l.name && l.quantity > 0);
-    if (!clean.length) throw new BadRequestException('Kam az kam aik dawai rakhein.');
-    if (clean.some((l) => !(l.unitPrice >= 0) || l.unitPrice > 100000 || l.quantity > 500)) throw new BadRequestException('Qeemat ya tadaad sahi nahi.');
+    if (!clean.length) throw new BadRequestException(tt('Keep at least one medicine.', 'کم از کم ایک دوا رکھیں۔'));
+    if (clean.some((l) => !(l.unitPrice >= 0) || l.unitPrice > 100000 || l.quantity > 500)) throw new BadRequestException(tt('Price or quantity is not valid.', 'قیمت یا تعداد درست نہیں۔'));
     const out = await this.db.tx(async (c) => {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (!o) throw new NotFoundException();
-      if (o.status !== 'placed') throw new ConflictException('Yeh order ab badla nahi ja sakta.');
-      if (o.change_status === 'pending') throw new ConflictException('Pichli tabdeeli par customer ka jawab abhi baqi hai.');
+      if (o.status !== 'placed') throw new ConflictException(tt('This order can no longer be changed.', 'یہ آرڈر اب بدلا نہیں جا سکتا۔'));
+      if (o.change_status === 'pending') throw new ConflictException(tt('The customer has not answered the previous change yet.', 'پچھلی تبدیلی پر کسٹمر کا جواب ابھی باقی ہے۔'));
       const old = await this.db.query(
         `SELECT product_name, variant_label, quantity, unit_price FROM order_items WHERE order_id = $1 ORDER BY id`, [orderId], c);
       // "Kitne din ki dawai": on a limited-days prescription the new bill may not give more of a medicine
@@ -143,8 +144,8 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
         for (const x of old.rows) was.set(key(x.product_name), (was.get(key(x.product_name)) ?? 0) + Number(x.quantity));
         const over = clean.filter((l) => was.has(key(l.name)) && l.quantity > was.get(key(l.name))!);
         if (over.length) {
-          throw new BadRequestException(`Customer ne sirf ${supplyLabel(days)} mangi hai: pehle bill se zyada tadaad nahi bhej sakte `
-            + `(${over.map((l) => `${l.name}: ${was.get(key(l.name))} se zyada`).join(', ')}).`);
+          throw new BadRequestException(tt(`The customer asked for only ${supplyLabel(days)}: you cannot send more than the first bill `, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے: پہلے بل سے زیادہ تعداد نہیں بھیج سکتے `)
+            + `(${over.map((l) => tt(`${l.name}: more than ${was.get(key(l.name))}`, `${l.name}: ${was.get(key(l.name))} سے زیادہ`)).join(', ')}).`);
         }
       }
       const subtotal = round2(clean.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
@@ -169,7 +170,7 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (!o || o.customer_id !== customerId) throw new ForbiddenException();
       const cr = await this.db.one(`SELECT * FROM order_change_requests WHERE id = $1 AND order_id = $2 FOR UPDATE`, [changeId, orderId], c);
-      if (!cr || cr.status !== 'pending' || o.status !== 'placed') throw new ConflictException('Is tabdeeli ka faisla ho chuka.');
+      if (!cr || cr.status !== 'pending' || o.status !== 'placed') throw new ConflictException(tt('This change has already been decided.', 'اس تبدیلی کا فیصلہ ہو چکا۔'));
       await this.db.query(`UPDATE order_change_requests SET status = $2, decided_at = NOW() WHERE id = $1`, [changeId, approve ? 'approved' : 'declined'], c);
       await this.db.query(`UPDATE orders SET change_status = NULL, change_requested_at = NULL WHERE id = $1`, [orderId], c);
       if (approve) {
@@ -191,7 +192,7 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
            WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total, comm.rate, comm.amount, base, terms.source], c);
         await this.orders.transition(orderId, 'accepted', cr.requested_by, 'Customer ne naya bill maan liya', c);
       } else {
-        await this.orders.transition(orderId, 'cancelled', customerId, 'Customer ne bill ki tabdeeli nahi maani', c);
+        await this.orders.transition(orderId, 'cancelled', customerId, 'Customer did not accept the bill change', c);
       }
       await this.audit(c, customerId, approve ? 'order.change_approved' : 'order.change_declined', orderId, null, { change_id: changeId });
       return { storeId: o.store_id as string };

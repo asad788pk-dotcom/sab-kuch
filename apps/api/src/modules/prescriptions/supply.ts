@@ -1,3 +1,4 @@
+import { t as tt } from '../../common/i18n';
 /**
  * "Kitne din ki dawai": the customer picks how many days of medicine they want when sending a prescription
  * (1, 3, 7, 30, 60 days, any number of days, or the full course = null). For a limited number of days
@@ -7,9 +8,9 @@ export const SUPPLY_MAX_DAYS = 365;
 
 /** "3 din ki dawai" / "1 mahine ki dawai" / "Nuskhay ke mutabiq poori dawai". */
 export function supplyLabel(days: number | null | undefined): string {
-  if (!days) return 'Nuskhay ke mutabiq poori dawai';
-  if (days % 30 === 0) return days === 30 ? '1 mahine ki dawai' : `${days / 30} mahine ki dawai`;
-  return `${days} din ki dawai`;
+  if (!days) return tt('Full course as per prescription', 'نسخے کے مطابق پوری دوا');
+  if (days % 30 === 0) return days === 30 ? tt('Medicine for 1 month', '1 مہینے کی دوا') : tt(`Medicine for ${days / 30} months`, `${days / 30} مہینے کی دوا`);
+  return tt(`Medicine for ${days} days`, `${days} دن کی دوا`);
 }
 
 /** Most units of one medicine for `days` days: e.g. 2 goli a day, strip of 10, 7 days -> 2 strips. */
@@ -48,9 +49,9 @@ export function supplyProblems(days: number, lines: SupplyLine[]): SupplyProblem
 /** One clear sentence for the pharmacist naming every line that is wrong. */
 export function supplyMessage(days: number, problems: SupplyProblem[]): string {
   const missing = problems.filter((p) => p.reason === 'dose_missing').map((p) => p.medicine_name);
-  const over = problems.filter((p) => p.reason === 'over_supply').map((p) => `${p.medicine_name} (${p.quantity}, hadd ${p.max})`);
+  const over = problems.filter((p) => p.reason === 'over_supply').map((p) => `${p.medicine_name} (${p.quantity}, ${tt('limit', 'حد')} ${p.max})`);
   const parts = [];
-  if (missing.length) parts.push(`In dawaiyon ka "rozana kitni" aur "aik unit mein kitni" likhein: ${missing.join(', ')}.`);
-  if (over.length) parts.push(`Customer ne sirf ${supplyLabel(days)} mangi hai, is se zyada nahi bhej sakte: ${over.join(', ')}.`);
+  if (missing.length) parts.push(tt(`Enter "per day" and "per unit" for these medicines: ${missing.join(', ')}.`, `ان دواؤں کا "روزانہ کتنی" اور "ایک یونٹ میں کتنی" لکھیں: ${missing.join('، ')}۔`));
+  if (over.length) parts.push(tt(`The customer asked for only ${supplyLabel(days)}; you cannot send more than that: ${over.join(', ')}.`, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے، اس سے زیادہ نہیں بھیج سکتے: ${over.join('، ')}۔`));
   return parts.join(' ');
 }
