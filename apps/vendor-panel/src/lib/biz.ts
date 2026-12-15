@@ -9,7 +9,7 @@ export interface Booking {
   suggested_visit_fee?: string | number | null; customer_name?: string | null; customer_phone?: string | null; distance_m?: number | null; asked_for_you?: boolean; created_at: string; expires_at: string | null;
 }
 export interface Variant { id: string; label: string; unitType: string; unitValue: number; price: string | number; discountPrice: string | number | null; stock: number; isAvailable: boolean }
-export interface Product { id: string; name: string; description: string | null; category_id: number | null; category_name: string | null; is_available: boolean; variants: Variant[] }
+export interface Product { id: string; name: string; description: string | null; category_id: number | null; category_name: string | null; is_available: boolean; variants: Variant[]; image_urls?: string[] | null }
 export interface Category { id: number; name: string; name_ur: string | null }
 export interface ApiKey { id: string; label: string; key_prefix: string; webhook_url: string | null; created_at: string; last_used_at: string | null; revoked_at: string | null }
 export interface Connection {
@@ -37,9 +37,15 @@ export const bookingsApi = {
 
 export const catalogApi = {
   list: (store: string, q?: string) => api<{ products: Product[]; categories: Category[] }>(`/my/businesses/${store}/products${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  add: (store: string, b: { name: string; categoryId?: number; description?: string; variants: { label: string; unitType: string; unitValue: number; price: number; stockQuantity: number }[] }) =>
+  add: (store: string, b: { name: string; categoryId?: number; description?: string; imageUrls?: string[]; variants: { label: string; unitType: string; unitValue: number; price: number; stockQuantity: number }[] }) =>
     post(`/stores/${store}/products`, b),
-  product: (id: string, b: { name?: string; categoryId?: number | null; isAvailable?: boolean }) => patch(`/my/products/${id}`, b),
+  product: (id: string, b: { name?: string; categoryId?: number | null; isAvailable?: boolean; imageUrls?: string[] }) => patch(`/my/products/${id}`, b),
+  /** Uploads one product photo (camera, gallery or a picture saved from the internet); returns its address. */
+  uploadPhoto: (store: string, photo: File) => {
+    const f = new FormData();
+    f.append('photo', photo);
+    return api<{ url: string }>(`/my/businesses/${store}/product-photos`, { method: 'POST', body: f });
+  },
   variant: (id: string, b: { price?: number; stockDelta?: number; isAvailable?: boolean }) => patch(`/variants/${id}`, b),
 };
 

@@ -18,6 +18,8 @@ export function RxChat({ storeId, requestId, token }: { storeId: string; request
   const [rec, setRec] = useState<{ r: MediaRecorder; started: number } | null>(null);
   const [secs, setSecs] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [big, setBig] = useState<string | null>(null);
 
   const load = useCallback(() => rxApi.chat(storeId, requestId).then(setMsgs).catch((e) => setErr((e as Error).message)), [storeId, requestId]);
   useEffect(() => {
@@ -38,7 +40,15 @@ export function RxChat({ storeId, requestId, token }: { storeId: string; request
     return () => clearInterval(t);
   }, [rec]);
 
-  const send = async (m: { body?: string; audio?: Blob; audioSec?: number }) => {
+  const sendPhotos = async (fs: FileList | null) => {
+    for (const f of Array.from(fs ?? []).slice(0, 4)) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { setErr('Sirf tasveer (JPG, PNG ya WEBP) lag sakti hai.'); continue; }
+      await send({ photo: f });
+    }
+    if (file.current) file.current.value = '';
+  };
+
+  const send = async (m: { body?: string; audio?: Blob; audioSec?: number; photo?: File }) => {
     setBusy(true); setErr(null);
     try {
       const out = await rxApi.say(storeId, requestId, m);
@@ -84,6 +94,12 @@ export function RxChat({ storeId, requestId, token }: { storeId: string; request
             {msgs.map((m) => (
               <div key={m.id} className={`flex ${m.sender === 'store' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[15px] ${m.sender === 'store' ? 'bg-plum text-white' : 'bg-screen'}`}>
+                  {m.image_url && (
+                    <button type="button" onClick={() => setBig(fileUrl(m.image_url!))} className="block" aria-label="Tasveer bari karein">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={fileUrl(m.image_url)} alt="Chat ki tasveer" className="max-h-52 max-w-full rounded-xl object-cover" />
+                    </button>
+                  )}
                   {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
                   {m.audio_url && <audio controls preload="none" src={fileUrl(m.audio_url)} className="mt-1 h-9 max-w-full" aria-label={`Awaaz ka paigham ${m.audio_sec ?? ''} second`} />}
                   <div className={`mt-0.5 text-[11px] ${m.sender === 'store' ? 'text-white/60' : 'text-black/45'}`}>
@@ -97,12 +113,21 @@ export function RxChat({ storeId, requestId, token }: { storeId: string; request
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ body: text.trim() }); }}>
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Paigham likhein…" aria-label="Customer ke liye paigham"
               className="h-11 min-w-0 flex-1 rounded-xl border border-line px-3" disabled={!!rec} />
+            <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => sendPhotos(e.target.files)} />
+            <button type="button" onClick={() => file.current?.click()} disabled={busy || !!rec} aria-label="Tasveer bhejein"
+              className="h-11 shrink-0 rounded-xl border border-line bg-white px-3 font-semibold">📷</button>
             <button type="button" onClick={mic} disabled={busy} aria-label={rec ? 'Awaaz bhejein' : 'Awaaz record karein'}
               className={`h-11 shrink-0 rounded-xl px-3 font-semibold ${rec ? 'bg-brand text-white' : 'border border-line bg-white'}`}>
               {rec ? `■ Bhejein ${secs}s` : '🎤 Awaaz'}
             </button>
             <button disabled={busy || !text.trim()} className="h-11 shrink-0 rounded-xl bg-plum px-4 font-semibold text-white disabled:opacity-40">Bhejein</button>
           </form>
+        </div>
+      )}
+      {big && (
+        <div role="dialog" aria-label="Tasveer" onClick={() => setBig(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={big} alt="Bari tasveer" className="max-h-full max-w-full rounded-xl" />
         </div>
       )}
     </section>

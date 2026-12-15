@@ -5,7 +5,7 @@ import { OpenSwitch } from './OpenSwitch';
 
 import { storeKind } from '@/lib/me';
 
-type Page = 'rx' | 'orders' | 'wallet' | 'catalog' | 'bookings' | 'website';
+type Page = 'rx' | 'orders' | 'wallet' | 'catalog' | 'bookings' | 'website' | 'messages';
 type Nav = { label: string; page?: Page; href?: string; soon?: boolean };
 const NAV: Nav[] = [
   { label: 'Nuskhay (Rx)', page: 'rx', href: '/' },
@@ -19,11 +19,13 @@ const NAV: Nav[] = [
 const SHOP_NAV: Nav[] = [
   { label: 'Orders', page: 'orders', href: '/orders/' },
   { label: 'Catalog (saman)', page: 'catalog', href: '/catalog/' },
+  { label: 'Paigham / tasveer', page: 'messages', href: '/messages/' },
   { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
   { label: 'Website se jorein', page: 'website', href: '/website/' },
 ];
 const SERVICE_NAV: Nav[] = [
   { label: 'Kaam (bookings)', page: 'bookings', href: '/bookings/' },
+  { label: 'Paigham / tasveer', page: 'messages', href: '/messages/' },
   { label: 'Hisaab', page: 'wallet', href: '/wallet/' },
   { label: 'Website se jorein', page: 'website', href: '/website/' },
 ];
@@ -35,9 +37,16 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
   return (
     <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="bg-plum text-white md:min-h-screen">
-        <div className="px-5 py-4 md:py-6">
-          <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
-          <div className="text-sm text-white/70">{SUB[kind]}</div>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 md:block md:py-6">
+          <div className="min-w-0">
+            <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
+            <div className="text-sm text-white/70">{SUB[kind]}</div>
+          </div>
+          {/* Phone: store name and Logout stay on top (the desktop shows them under the menu). */}
+          <div className="min-w-0 text-right text-sm text-white/75 md:hidden">
+            <div className="truncate font-semibold text-white">{storeName}</div>
+            {!DEMO && onLogout && <button className="mt-1 min-h-9 underline" onClick={onLogout}>Logout</button>}
+          </div>
         </div>
         <OpenSwitch />
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-6">

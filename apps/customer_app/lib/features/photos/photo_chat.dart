@@ -119,7 +119,7 @@ Future<List<PickedPhoto>> pickPhotos(BuildContext context, {int max = 4}) async 
       ? [if (await picker.pickImage(source: src, imageQuality: 85, maxWidth: 2000) case final f?) f]
       : max <= 1
           ? [if (await picker.pickImage(source: src, imageQuality: 85, maxWidth: 2000) case final f?) f]
-          : await picker.pickMultiImage(imageQuality: 85, maxWidth: 2000, limit: max);
+          : await picker.pickMultiImage(imageQuality: 85, maxWidth: 2000);
   return [for (final f in files.take(max)) PickedPhoto(f.name, await f.readAsBytes(), _photoMime(f))];
 }
 
