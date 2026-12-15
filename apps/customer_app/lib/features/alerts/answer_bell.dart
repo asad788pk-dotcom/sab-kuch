@@ -236,14 +236,14 @@ class AnswerBell extends StateNotifier<AnswerBellState> {
   }
 
   static String _title(List<WaitingAnswer> items) {
-    if (items.length > 1) return '${items.length} bill aap ke jawab ka intezar kar rahe hain';
-    return items.first.isChange ? 'Pharmacy ne bill badla hai' : 'Pharmacy ne bill bheja hai';
+    if (items.length > 1) return tx('${items.length} bills are waiting for your answer', '${items.length} بل آپ کے جواب کا انتظار کر رہے ہیں');
+    return items.first.isChange ? tx('The pharmacy changed the bill', 'فارمیسی نے بل بدلا ہے') : tx('The pharmacy sent a bill', 'فارمیسی نے بل بھیجا ہے');
   }
 
   static String _body(List<WaitingAnswer> items) {
     if (items.length == 1) {
       final a = items.first;
-      return '${a.storeName}: ${rupees(a.total)}. Khol kar qubool ya rad karein.';
+      return tx('${a.storeName}: ${rupees(a.total)}. Open it to accept or reject.', '${a.storeName}: ${rupees(a.total)}۔ کھول کر قبول یا رد کریں۔');
     }
     return items.map((a) => '${a.storeName} ${rupees(a.total)}').join(' · ');
   }

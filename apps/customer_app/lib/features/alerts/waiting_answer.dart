@@ -1,3 +1,4 @@
+import 'package:flutter_core/flutter_core.dart';
 /// Something a pharmacy sent the customer that waits for a yes or no. While any is open the app rings.
 ///   quote:  a priced bill for a prescription / medicine list ("Order lagayein" or "Rad karein")
 ///   change: a changed bill on an order already placed ("Maan lein" or "Na manein")
@@ -55,7 +56,7 @@ class WaitingAnswers {
           WaitingAnswer.quote(
             id: '${x['quotation_id']}',
             requestId: '${x['request_id']}',
-            storeName: x['store_name'] as String? ?? 'Pharmacy',
+            storeName: x['store_name'] as String? ?? tx('Pharmacy', 'فارمیسی'),
             total: n(x['total']),
             validUntil: DateTime.tryParse('${x['valid_until']}')?.toLocal(),
           ),
@@ -65,7 +66,7 @@ class WaitingAnswers {
             id: '${x['change_id']}',
             orderId: '${x['order_id']}',
             orderNumber: x['order_number'] as String?,
-            storeName: x['store_name'] as String? ?? 'Pharmacy',
+            storeName: x['store_name'] as String? ?? tx('Pharmacy', 'فارمیسی'),
             total: n(x['total']),
           ),
     ], open: (j['open'] as num?)?.toInt() ?? 0);

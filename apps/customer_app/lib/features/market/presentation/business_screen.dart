@@ -137,7 +137,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
     if (b == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: _loading ? const Center(child: CircularProgressIndicator()) : ErrorNote(_error ?? 'Nahi mila', onRetry: _load),
+        body: _loading ? const Center(child: CircularProgressIndicator()) : ErrorNote(_error ?? tx('Not found', 'نہیں ملا'), onRetry: _load),
       );
     }
     if (b.kind == BizKind.service) return _service(b);
@@ -159,7 +159,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
             if (b.typeName != null) Text(b.typeName!, style: TextStyle(color: c, fontWeight: FontWeight.w700)),
             if (b.address != null) Text(b.address!, style: const TextStyle(color: Colors.black54, fontSize: 13)),
             if (b.description != null && b.description!.isNotEmpty) ...[const SizedBox(height: 6), Text(b.description!)],
-            if (!b.isOpen) const Text('Abhi band hai', style: TextStyle(color: SkColors.warn, fontWeight: FontWeight.w700)),
+            if (!b.isOpen) Text(tx('Closed now', 'ابھی بند ہے'), style: TextStyle(color: SkColors.warn, fontWeight: FontWeight.w700)),
           ]),
         ),
       ]),
@@ -171,12 +171,12 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
         body: ListView(padding: pageInsets(context.screenWidth, maxWidth: Breaks.form, top: 16, bottom: 16), children: [
           _top(b),
           const SizedBox(height: 16),
-          const Text('Dawai nuskhay ke zariye milti hai. Pharmacist har dawai khud check karta hai.'),
+          Text(tx('Medicine is ordered by prescription. A pharmacist checks every medicine personally.', 'دوائی نسخے کے ذریعے ملتی ہے۔ فارماسسٹ ہر دوائی خود چیک کرتا ہے۔')),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: () => context.push('/rx/new?kind=prescription'),
             icon: const Icon(Icons.photo_camera_outlined),
-            label: const Text('Nuskha bhejein'),
+            label: Text(tx('Send prescription', 'نسخہ بھیجیں')),
           ),
         ]),
       );
@@ -189,18 +189,18 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
         _top(b),
         const SizedBox(height: 14),
         if (b.categoryNames.isNotEmpty) ...[
-          const Text('Yeh kaam karte hain', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text(tx('Services offered', 'یہ کام کرتے ہیں'), style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final n in b.categoryNames) Chip(label: Text(n))]),
           const SizedBox(height: 14),
         ],
-        if ((b.visitFee ?? 0) > 0) Text('Visit fee ${rs(b.visitFee!)}. Kaam ki qeemat mauqay par tay hogi, aap ki manzoori se.'),
+        if ((b.visitFee ?? 0) > 0) Text(tx('Visit fee ${rs(b.visitFee!)}. The job price will be agreed on the spot, with your approval.', 'وزٹ فیس ${rs(b.visitFee!)}۔ کام کی قیمت موقع پر طے ہوگی، آپ کی منظوری سے۔')),
         const SizedBox(height: 8),
-        const Text('Payment kaam mukammal hone par cash mein.', style: TextStyle(color: Colors.black54)),
+        Text(tx('Payment in cash when the job is done.', 'ادائیگی کام مکمل ہونے پر کیش میں۔'), style: TextStyle(color: Colors.black54)),
         const SizedBox(height: 16),
-        const Text('Pehle poochna hai? Masle ki tasveer bhej kar poochein.', style: TextStyle(color: Colors.black54)),
+        Text(tx('Want to ask first? Send a photo of the problem and ask.', 'پہلے پوچھنا ہے؟ مسئلے کی تصویر بھیج کر پوچھیں۔'), style: TextStyle(color: Colors.black54)),
         const SizedBox(height: 6),
-        Align(alignment: AlignmentDirectional.centerStart, child: PhotoChatButton(topic: 'shop', id: b.id, label: 'Tasveer bhej kar poochein')),
+        Align(alignment: AlignmentDirectional.centerStart, child: PhotoChatButton(topic: 'shop', id: b.id, label: tx('Ask with a photo', 'تصویر بھیج کر پوچھیں'))),
       ]),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -211,7 +211,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: c),
               icon: const Icon(Icons.event_available),
-              label: const Text('Booking karein'),
+              label: Text(tx('Book now', 'بکنگ کریں')),
               onPressed: b.typeSlug == null ? null : () => context.push('/book/${b.typeSlug}?store=${b.id}'),
             ),
           ),
@@ -249,14 +249,14 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
               child: TextField(
                 controller: _filter,
                 onChanged: _onSearch,
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Is dukaan mein dhoondein', isDense: true),
+                decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: tx('Search in this shop', 'اس دکان میں ڈھونڈیں'), isDense: true),
               ),
             ),
           ),
           if (b.productCategories.length > 1) ...[
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              ChoiceChip(label: const Text('Sab'), selected: _cat == null, onSelected: (_) => setState(() => _cat = null)),
+              ChoiceChip(label: Text(tx('All', 'سب')), selected: _cat == null, onSelected: (_) => setState(() => _cat = null)),
               for (final pc in b.productCategories)
                 ChoiceChip(
                   avatar: Icon(bizIcon(pc.icon ?? b.icon), size: 16, color: c),
@@ -268,12 +268,12 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
           ],
           const SizedBox(height: 10),
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-            const Text('Jo cheez chahiye woh nahi dikh rahi?', style: TextStyle(color: Colors.black54)),
-            PhotoChatButton(topic: 'shop', id: b.id, label: 'Tasveer bhej kar poochein'),
+            Text(tx("Can't see what you need?", 'جو چیز چاہیے وہ نہیں دکھ رہی؟'), style: TextStyle(color: Colors.black54)),
+            PhotoChatButton(topic: 'shop', id: b.id, label: tx('Ask with a photo', 'تصویر بھیج کر پوچھیں')),
           ]),
           const SizedBox(height: 10),
           if (shown.isEmpty)
-            EmptyNote(_products.isEmpty ? 'Is dukaan ne abhi saman nahi dala.' : 'Yeh cheez is dukaan mein nahi mili.')
+            EmptyNote(_products.isEmpty ? tx('This shop has not added items yet.', 'اس دکان نے ابھی سامان نہیں ڈالا۔') : tx('This item was not found in this shop.', 'یہ چیز اس دکان میں نہیں ملی۔'))
           else if (cols == 1)
             for (final p in shown) _productCard(p, c, b.isOpen)
           else
@@ -289,7 +289,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                   icon: _moreBusy
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.expand_more),
-                  label: const Text('Aur saman dekhein'),
+                  label: Text(tx('See more items', 'اور سامان دیکھیں')),
                 ),
               ),
             ),
@@ -307,9 +307,9 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: c),
                     onPressed: () => context.push('/cart').then((_) => _reloadCart()),
                     child: Row(children: [
-                      Text('${_cart.count} cheezein', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(tx('${_cart.count} items', '${_cart.count} چیزیں'), style: const TextStyle(fontWeight: FontWeight.w700)),
                       const Spacer(),
-                      Text('${rs(_cart.subtotal)}  ·  Cart dekhein', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(tx('${rs(_cart.subtotal)}  ·  View cart', '${rs(_cart.subtotal)}  ·  کارٹ دیکھیں'), style: const TextStyle(fontWeight: FontWeight.w800)),
                     ]),
                   ),
                 ),
@@ -341,8 +341,8 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 6, right: 6),
                 child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  const Text('Rate dukaan se poochein', style: TextStyle(color: Colors.black54)),
-                  PhotoChatButton(topic: 'shop', id: widget.id, label: 'Qeemat poochein', draft: '${p.name}: is ki qeemat kya hai? Mojood hai?'),
+                  Text(tx('Ask the shop for the rate', 'ریٹ دکان سے پوچھیں'), style: TextStyle(color: Colors.black54)),
+                  PhotoChatButton(topic: 'shop', id: widget.id, label: tx('Ask price', 'قیمت پوچھیں'), draft: tx('${p.name}: what is the price? Is it available?', '${p.name}: اس کی قیمت کیا ہے؟ موجود ہے؟')),
                 ]),
               ),
             for (final v in p.variants)
@@ -354,7 +354,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                   ])),
                 ),
                 if (!v.inStock)
-                  const Padding(padding: EdgeInsets.all(12), child: Text('Khatam', style: TextStyle(color: Colors.black45)))
+                  Padding(padding: EdgeInsets.all(12), child: Text(tx('Out of stock', 'ختم'), style: TextStyle(color: Colors.black45)))
                 else
                   _Stepper(
                     qty: _cart.qtyOf(v.id),
@@ -382,19 +382,19 @@ class _Stepper extends StatelessWidget {
       return TextButton.icon(
         onPressed: enabled && !busy ? () => onChange(1) : null,
         icon: const Icon(Icons.add, size: 18),
-        label: const Text('Daalein'),
+        label: Text(tx('Add', 'ڈالیں')),
         style: TextButton.styleFrom(foregroundColor: color),
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
-          tooltip: 'Kam karein',
+          tooltip: tx('Decrease', 'کم کریں'),
           onPressed: busy ? null : () => onChange(qty - 1),
           icon: const Icon(Icons.remove_circle_outline),
           color: color),
       SizedBox(width: 22, child: Text('$qty', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800))),
       IconButton(
-          tooltip: 'Barhaein',
+          tooltip: tx('Increase', 'بڑھائیں'),
           onPressed: busy || qty >= 99 ? null : () => onChange(qty + 1),
           icon: const Icon(Icons.add_circle),
           color: color),

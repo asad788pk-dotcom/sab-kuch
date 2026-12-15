@@ -3,16 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../i18n/lang.dart';
 
 /// A card with a label, a ticking "m:ss" and a bar that fills as the time runs out.
 /// The server sends the start and the deadline; every screen counts down from the same numbers.
 class LiveCountdown extends StatefulWidget {
-  const LiveCountdown({super.key, required this.label, required this.due, this.start, this.lateText = 'Thori der aur'});
+  const LiveCountdown({super.key, required this.label, required this.due, this.start, this.lateText});
   final String label;
   final DateTime due;
   final DateTime? start;
   /// Shown once the time is up (the step is late but still going).
-  final String lateText;
+  final String? lateText;
 
   @override
   State<LiveCountdown> createState() => _LiveCountdownState();
@@ -39,7 +40,7 @@ class _LiveCountdownState extends State<LiveCountdown> {
     final left = widget.due.difference(now);
     final late = left.inSeconds <= 0;
     final s = left.inSeconds.clamp(0, 1 << 30);
-    final text = late ? widget.lateText : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+    final text = late ? (widget.lateText ?? tx('A little longer', 'تھوڑی دیر اور')) : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
     double? used;
     if (widget.start != null) {
       final total = widget.due.difference(widget.start!).inMilliseconds;

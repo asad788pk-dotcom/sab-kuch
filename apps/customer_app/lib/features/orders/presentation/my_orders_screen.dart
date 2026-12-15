@@ -35,9 +35,9 @@ class MyOrdersScreen extends ConsumerWidget {
         ref.watch(myOpenRxProvider).valueOrNull ?? const <RxSummary>[];
     final rxCards = [
       if (openRx.isNotEmpty)
-        const Padding(
+        Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
-            child: Text('Mere nuskhay',
+            child: Text(tx('My prescriptions', 'میرے نسخے'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
       for (final r in openRx)
         Card(
@@ -56,17 +56,17 @@ class MyOrdersScreen extends ConsumerWidget {
           ),
         ),
       if (openRx.isNotEmpty)
-        const Padding(
+        Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
-            child: Text('Orders',
+            child: Text(tx('Orders', 'آرڈر'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
     ];
     final bookings = ref.watch(myBookingsProvider).valueOrNull ?? const [];
     final bookingCards = [
       if (bookings.isNotEmpty)
-        const Padding(
+        Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
-            child: Text('Service bookings',
+            child: Text(tx('Service bookings', 'سروس بکنگز'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
       for (final b in bookings.take(10))
         Card(
@@ -85,13 +85,13 @@ class MyOrdersScreen extends ConsumerWidget {
           ),
         ),
       if (bookings.isNotEmpty && openRx.isEmpty)
-        const Padding(
+        Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
-            child: Text('Orders',
+            child: Text(tx('Orders', 'آرڈر'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Mere orders')),
+      appBar: AppBar(title: Text(tx('My orders', 'میرے آرڈر'))),
       body: RefreshIndicator(
         onRefresh: () {
           ref.invalidate(myOpenRxProvider);
@@ -111,9 +111,9 @@ class MyOrdersScreen extends ConsumerWidget {
                   children: [
                       ...bookingCards,
                       ...rxCards,
-                      const Padding(
+                      Padding(
                           padding: EdgeInsets.all(8),
-                          child: Text('Abhi tak koi order nahi.'))
+                          child: Text(tx('No orders yet.', 'ابھی تک کوئی آرڈر نہیں۔')))
                     ])
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -133,10 +133,10 @@ class MyOrdersScreen extends ConsumerWidget {
                                 subtitle: Text(
                                     [
                                       o.changePending
-                                          ? 'Bill mein tabdeeli: manzoori chahiye'
+                                          ? tx('Bill changed: your approval is needed', 'بل میں تبدیلی: منظوری چاہیے')
                                           : o.status.label,
                                       if (o.groupNumber != null && o.groupShops > 1)
-                                        'Order ${o.groupNumber} (${o.groupShops} dukanein)',
+                                        tx('Order ${o.groupNumber} (${o.groupShops} shops)', 'آرڈر ${o.groupNumber} (${o.groupShops} دکانیں)'),
                                     ].join('\n'),
                                     style: TextStyle(
                                         color: o.status.isClosed

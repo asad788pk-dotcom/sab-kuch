@@ -90,19 +90,19 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${switch (rx?.kind) {
-            RxKind.medicineList => 'Dawai list',
-            RxKind.medicinePhoto => 'Dawai ki photo',
-            _ => 'Nuskha',
+            RxKind.medicineList => tx('Medicine list', 'دوائی کی فہرست'),
+            RxKind.medicinePhoto => tx('Medicine photo', 'دوائی کی تصویر'),
+            _ => tx('Prescription', 'نسخہ'),
           }} #${widget.requestId.substring(0, 6).toUpperCase()}'),
           if (rx != null)
             Text(
                 [
                   switch (rx.status) {
-                    RxStatus.quoted => 'Qeematein aa gayi hain',
-                    RxStatus.accepted => 'Order ban gaya',
-                    RxStatus.expired => 'Waqt khatam',
-                    RxStatus.cancelled => 'Band',
-                    _ => 'Pharmacies ko bhej diya gaya',
+                    RxStatus.quoted => tx('Prices have arrived', 'قیمتیں آ گئی ہیں'),
+                    RxStatus.accepted => tx('Order placed', 'آرڈر بن گیا'),
+                    RxStatus.expired => tx('Time is up', 'وقت ختم'),
+                    RxStatus.cancelled => tx('Closed', 'بند'),
+                    _ => tx('Sent to pharmacies', 'فارمیسیوں کو بھیج دیا گیا'),
                   },
                   if (rx.supplyDays != null) SupplyChoice.describe(rx.supplyDays),
                 ].join(' · '),
@@ -124,7 +124,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                           label: rx.timer!.label,
                           due: rx.timer!.due,
                           start: rx.timer!.start,
-                          lateText: 'Bas thori der'),
+                          lateText: tx('Just a little longer', 'بس تھوڑی دیر')),
                     if (rx.pharmacies.isNotEmpty && !rx.status.isFinal)
                       _Pharmacies(list: rx.pharmacies, requestId: rx.id),
                     _Timeline(
@@ -134,39 +134,39 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                         aiFailed: rx.aiError != null && rx.extraction == null,
                         aiReading: rx.aiReading),
                     if (!rx.status.isFinal && rx.quotations.isEmpty)
-                      const _Banner(
+                      _Banner(
                           color: SkColors.warn,
                           text:
-                              'Koi pharmacy waqt par jawab na de to hum khud aur qareeb ki pharmacies ko bhej dete hain.'),
+                              tx('If no pharmacy answers in time, we send it to more nearby pharmacies ourselves.', 'کوئی فارمیسی وقت پر جواب نہ دے تو ہم خود اور قریب کی فارمیسیوں کو بھیج دیتے ہیں۔')),
                     if (rx.notAPrescription && rx.status != RxStatus.expired)
-                      const _Banner(
+                      _Banner(
                         color: SkColors.warn,
                         text:
-                            'AI ko yeh photo nuskha nahi lagi. Pharmacist phir bhi dekhega; behtar hai saaf photo dobara lagayein.',
+                            tx('The AI does not think this photo is a prescription. A pharmacist will still look at it; it is better to add a clear photo again.', 'AI کو یہ تصویر نسخہ نہیں لگی۔ فارماسسٹ پھر بھی دیکھے گا؛ بہتر ہے صاف تصویر دوبارہ لگائیں۔'),
                       )
                     else if (!rx.status.isFinal &&
                         rx.quotations.isEmpty &&
                         (rx.status == RxStatus.ocrFailed ||
                             (rx.aiError != null && rx.extraction == null)))
-                      const _Banner(
+                      _Banner(
                         color: SkColors.warn,
                         text:
-                            'AI photo saaf nahi parh saka. Pharmacist khud photo dekh kar qeemat bhejega, ya nayi saaf photo lagayein.',
+                            tx('The AI could not read the photo clearly. A pharmacist will look at the photo and send a price, or add a new clear photo.', 'AI تصویر صاف نہیں پڑھ سکا۔ فارماسسٹ خود تصویر دیکھ کر قیمت بھیجے گا، یا نئی صاف تصویر لگائیں۔'),
                       ),
                     if (rx.status == RxStatus.expired &&
                         rx.sentToPharmacies == 0)
-                      const _Banner(
+                      _Banner(
                           color: Colors.black54,
                           text:
-                              'Aap ke pate ke qareeb (5 km) abhi koi khuli pharmacy nahi mili. Pata check karein ya thori der baad dobara bhejein.')
+                              tx('No open pharmacy was found near your address (5 km) right now. Check the address or send again a little later.', 'آپ کے پتے کے قریب (5 km) ابھی کوئی کھلی فارمیسی نہیں ملی۔ پتہ چیک کریں یا تھوڑی دیر بعد دوبارہ بھیجیں۔'))
                     else if (rx.status == RxStatus.expired)
-                      const _Banner(
+                      _Banner(
                           color: Colors.black54,
                           text:
-                              'Waqt khatam ho gaya, kisi pharmacy ne jawab nahi diya. Dobara bhejein.'),
+                              tx('Time is up and no pharmacy answered. Send again.', 'وقت ختم ہو گیا، کسی فارمیسی نے جواب نہیں دیا۔ دوبارہ بھیجیں۔')),
                     if (rx.quotations.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      Text('Pharmacies ki qeematein (${rx.quotations.length})',
+                      Text(tx('Pharmacy prices (${rx.quotations.length})', 'فارمیسیوں کی قیمتیں (${rx.quotations.length})'),
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium!
@@ -185,8 +185,8 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                       const SizedBox(height: 16),
                       Text(
                           rx.kind == RxKind.medicineList
-                              ? 'Aap ki list'
-                              : 'AI ne yeh dawaiyan parhi',
+                              ? tx('Your list', 'آپ کی فہرست')
+                              : tx('The AI read these medicines', 'AI نے یہ دوائیاں پڑھیں'),
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium!
@@ -196,10 +196,10 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                             style: const TextStyle(color: Colors.black54)),
                       for (final m in rx.extraction!.medicines)
                         _MedicineTile(m: m),
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 8),
                         child: Text(
-                            'Pharmacist har dawai khud check kar ke tasdeeq karega.',
+                            tx('A pharmacist will check and verify every medicine personally.', 'فارماسسٹ ہر دوائی خود چیک کر کے تصدیق کرے گا۔'),
                             style: TextStyle(color: Colors.black54)),
                       ),
                     ],
@@ -232,18 +232,20 @@ class _Timeline extends StatelessWidget {
       RxStatus.broadcasted => 3,
       _ => 4,
     };
-    final what = kind == RxKind.medicinePhoto ? 'dawai ka naam' : 'nuskha';
+    final what = kind == RxKind.medicinePhoto
+        ? tx('the medicine name', 'دوائی کا نام')
+        : tx('the prescription', 'نسخہ');
     final labels = [
-      kind == RxKind.medicineList ? 'List mil gayi' : 'Photo mil gayi',
+      kind == RxKind.medicineList ? tx('List received', 'فہرست مل گئی') : tx('Photo received', 'تصویر مل گئی'),
       kind == RxKind.medicineList
-          ? 'Aap ne khud likha, AI ki zaroorat nahi'
+          ? tx('You typed it, no AI needed', 'آپ نے خود لکھا، AI کی ضرورت نہیں')
           : stage <= 1 || aiReading
-              ? 'AI $what parh raha hai'
+              ? tx('AI is reading $what', 'AI $what پڑھ رہا ہے')
               : (aiFailed
-                  ? 'AI parh nahi saka, pharmacist khud parhega'
-                  : 'AI ne $what parh liya'),
-      'Qareeb ki pharmacies ko bheja',
-      'Qeematein aa gayin',
+                  ? tx('AI could not read it, a pharmacist will read it', 'AI پڑھ نہیں سکا، فارماسسٹ خود پڑھے گا')
+                  : tx('AI has read $what', 'AI نے $what پڑھ لیا')),
+      tx('Sent to nearby pharmacies', 'قریب کی فارمیسیوں کو بھیجا'),
+      tx('Prices arrived', 'قیمتیں آ گئیں'),
     ];
     return Card(
       child: Padding(
@@ -277,7 +279,7 @@ class _Timeline extends StatelessWidget {
                 Expanded(
                     child: Text(
                         i == 3 && quotes > 0
-                            ? '$quotes pharmacy ne qeemat bheji'
+                            ? tx('$quotes pharmacies sent a price', '$quotes فارمیسیوں نے قیمت بھیجی')
                             : labels[i],
                         style: TextStyle(
                             color:
@@ -308,7 +310,7 @@ class _Pharmacies extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(looking > 0 ? '$looking qareeb ki pharmacies dekh rahi hain' : '${list.length} qareeb ki pharmacy ko bheja',
+          Text(looking > 0 ? tx('$looking nearby pharmacies are looking', '$looking قریب کی فارمیسیاں دیکھ رہی ہیں') : tx('Sent to ${list.length} nearby pharmacies', '${list.length} قریب کی فارمیسیوں کو بھیجا'),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 8),
           for (final p in list.take(6))
@@ -327,14 +329,14 @@ class _Pharmacies extends StatelessWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('${(p.distanceM / 1000).toStringAsFixed(1)} km · Verified',
+                    Text('${(p.distanceM / 1000).toStringAsFixed(1)} km · ${tx('Verified', 'تصدیق شدہ')}',
                         style: const TextStyle(color: Colors.black54, fontSize: 12)),
                   ]),
                 ),
                 _StateChip(state: p.state, label: p.stateLabel),
                 if (p.canChat)
                   IconButton(
-                    tooltip: '${p.name} se baat karein',
+                    tooltip: tx('Talk to ${p.name}', '${p.name} سے بات کریں'),
                     onPressed: () => context.push('/rx/$requestId/chat/${p.storeId}', extra: p.name),
                     icon: Badge(
                         isLabelVisible: p.unread > 0,
@@ -402,9 +404,9 @@ class _MedicineTile extends StatelessWidget {
               ),
             ),
           if (low)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 4),
-              child: Text('Thora dhundla hai, pharmacist khaas tor par dekhega',
+              child: Text(tx('A little blurry, a pharmacist will check it closely', 'تھوڑا دھندلا ہے، فارماسسٹ خاص طور پر دیکھے گا'),
                   style: TextStyle(color: SkColors.warn, fontSize: 13)),
             ),
         ]),
@@ -485,9 +487,9 @@ class _QuoteCard extends StatelessWidget {
                       fontWeight: FontWeight.w800, fontSize: 18)),
             ]),
             if (enabled)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 2),
-                child: Text('Dabayein: bill dekhein aur order lagayein ›',
+                child: Text(tx('Tap: view the bill and place the order ›', 'دبائیں: بل دیکھیں اور آرڈر لگائیں ›'),
                     style: TextStyle(
                         color: SkColors.brand, fontWeight: FontWeight.w700)),
               ),
@@ -499,17 +501,17 @@ class _QuoteCard extends StatelessWidget {
                   if (q.rating != null)
                     q.rating! > 0
                         ? '★ ${q.rating!.toStringAsFixed(1)}'
-                        : 'Nayi pharmacy',
+                        : tx('New pharmacy', 'نئی فارمیسی'),
                 ].join(' · '),
                 style: const TextStyle(color: Colors.black54)),
             const SizedBox(height: 6),
             Wrap(spacing: 6, children: [
               if (cheapest)
-                const Chip(
-                    label: Text('Sab se sasta'),
+                Chip(
+                    label: Text(tx('Cheapest', 'سب سے سستا')),
                     backgroundColor: SkColors.okBg),
-              if (q.hasSubstitute) const Chip(label: Text('Mutabadil dawai')),
-              if (q.missing > 0) Chip(label: Text('${q.missing} dawai nahi')),
+              if (q.hasSubstitute) Chip(label: Text(tx('Substitute medicine', 'متبادل دوائی'))),
+              if (q.missing > 0) Chip(label: Text(tx('${q.missing} medicines missing', '${q.missing} دوائیاں نہیں'))),
             ]),
           ]),
         ),

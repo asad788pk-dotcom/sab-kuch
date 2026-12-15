@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import 'package:flutter_core/flutter_core.dart';
 
 double _num(Object? v) =>
     v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
@@ -7,19 +8,20 @@ LatLng? _pt(Object? lat, Object? lng) =>
 
 /// Server order statuses, in the order a delivery normally moves through them.
 enum OrderStatus {
-  pendingPayment('pending_payment', 'Payment ka intezar'),
-  placed('placed', 'Order process mein hai'),
-  accepted('accepted', 'Dukaan pack kar rahi hai'),
-  readyForPickup('ready_for_pickup', 'Pack ho gaya, rider dhoonda ja raha hai'),
-  riderAssigned('rider_assigned', 'Rider dukaan ja raha hai'),
-  pickedUp('picked_up', 'Rider raastay mein hai'),
-  delivered('delivered', 'Pohanch gaya'),
-  cancelled('cancelled', 'Cancel ho gaya'),
-  rejected('rejected', 'Maazrat, saman nahi mil saka'),
-  returned('returned', 'Wapas chala gaya');
+  pendingPayment('pending_payment', 'Waiting for payment', 'ادائیگی کا انتظار'),
+  placed('placed', 'Order is being processed', 'آرڈر پروسیس میں ہے'),
+  accepted('accepted', 'The shop is packing', 'دکان پیک کر رہی ہے'),
+  readyForPickup('ready_for_pickup', 'Packed, finding a rider', 'پیک ہو گیا، رائیڈر ڈھونڈا جا رہا ہے'),
+  riderAssigned('rider_assigned', 'Rider is going to the shop', 'رائیڈر دکان جا رہا ہے'),
+  pickedUp('picked_up', 'Rider is on the way', 'رائیڈر راستے میں ہے'),
+  delivered('delivered', 'Delivered', 'پہنچ گیا'),
+  cancelled('cancelled', 'Cancelled', 'کینسل ہو گیا'),
+  rejected('rejected', 'Sorry, the items could not be found', 'معذرت، سامان نہیں مل سکا'),
+  returned('returned', 'Returned', 'واپس چلا گیا');
 
-  const OrderStatus(this.api, this.label);
-  final String api, label;
+  const OrderStatus(this.api, this._en, this._ur);
+  final String api, _en, _ur;
+  String get label => tx(_en, _ur);
 
   static OrderStatus parse(String s) =>
       values.firstWhere((v) => v.api == s, orElse: () => placed);
@@ -60,7 +62,7 @@ class OrderDetail {
         deliveryFee = _num(j['delivery_fee']),
         paymentMethod = '${j['payment_method']}',
         otp = j['delivery_otp'] as String?,
-        storeName = j['store_name'] as String? ?? 'Dukaan',
+        storeName = j['store_name'] as String? ?? tx('Shop', 'دکان'),
         isMedicine = j['type_slug'] == 'pharmacy' ||
             j['order_flow'] == 'prescription_quote' ||
             j['prescription_id'] != null,

@@ -34,11 +34,11 @@ class GroupOrderScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Yeh order cancel karein?'),
-        content: const Text('Jin dukanon ne abhi kaam shuru nahi kiya, un ka hissa cancel ho jayega.'),
+        title: Text(tx('Cancel this order?', 'یہ آرڈر کینسل کریں؟')),
+        content: Text(tx('The part from shops that have not started yet will be cancelled.', 'جن دکانوں نے ابھی کام شروع نہیں کیا، ان کا حصہ کینسل ہو جائے گا۔')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Wapas')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Haan, cancel karein')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Back', 'واپس'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Yes, cancel', 'ہاں، کینسل کریں'))),
         ],
       ),
     );
@@ -46,7 +46,7 @@ class GroupOrderScreen extends ConsumerWidget {
     try {
       final msg = await ref.read(marketRepositoryProvider).cancelGroup(id);
       ref.invalidate(_groupProvider(id));
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'Order cancel ho gaya.')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? tx('Order cancelled.', 'آرڈر کینسل ہو گیا۔'))));
     } catch (e) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
@@ -56,7 +56,7 @@ class GroupOrderScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = ref.watch(_groupProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Mera order')),
+      appBar: AppBar(title: Text(tx('My order', 'میرا آرڈر'))),
       body: g.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorNote(e, onRetry: () => ref.invalidate(_groupProvider(id))),
@@ -64,11 +64,11 @@ class GroupOrderScreen extends ConsumerWidget {
           onRefresh: () async => ref.invalidate(_groupProvider(id)),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
             if (justPlaced)
-              const Card(
+              Card(
                 color: SkColors.okBg,
                 child: Padding(
                   padding: EdgeInsets.all(14),
-                  child: Text('Order chala gaya. Har dukaan apna hissa tayyar karegi.',
+                  child: Text(tx('Order sent. Each shop will prepare its part.', 'آرڈر چلا گیا۔ ہر دکان اپنا حصہ تیار کرے گی۔'),
                       style: TextStyle(color: SkColors.ok, fontWeight: FontWeight.w700)),
                 ),
               ),
@@ -76,27 +76,27 @@ class GroupOrderScreen extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Order ${o.number}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                  Text('${o.bills.length} dukanein · ${statusWords(o.status)}', style: const TextStyle(color: Colors.black54)),
+                  Text(tx('Order ${o.number}', 'آرڈر ${o.number}'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                  Text(tx('${o.bills.length} shops · ${statusWords(o.status)}', '${o.bills.length} دکانیں · ${statusWords(o.status)}'), style: const TextStyle(color: Colors.black54)),
                   const SizedBox(height: 8),
                   Text(o.address, style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
                   const Divider(),
-                  _row('Saman', rs(o.subtotal)),
-                  _row('Delivery', rs(o.deliveryFee)),
-                  if (o.deliverySaving > 0) _row('Delivery mein bachat', rs(o.deliverySaving)),
-                  _row('Rider ko cash dena hai', rs(o.amountDue), bold: true),
+                  _row(tx('Items', 'سامان'), rs(o.subtotal)),
+                  _row(tx('Delivery', 'ڈیلیوری'), rs(o.deliveryFee)),
+                  if (o.deliverySaving > 0) _row(tx('Delivery saving', 'ڈیلیوری میں بچت'), rs(o.deliverySaving)),
+                  _row(tx('Cash to pay the rider', 'رائیڈر کو کیش دینا ہے'), rs(o.amountDue), bold: true),
                   const SizedBox(height: 8),
-                  PrintBillButton(kind: 'group', id: id, label: 'Poora bill print / PDF'),
+                  PrintBillButton(kind: 'group', id: id, label: tx('Print full bill / PDF', 'پورا بل پرنٹ / PDF')),
                 ]),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(4, 10, 4, 4),
-              child: Text('Har dukaan ka alag bill', style: TextStyle(fontWeight: FontWeight.w800)),
+              child: Text(tx('Separate bill for each shop', 'ہر دکان کا الگ بل'), style: TextStyle(fontWeight: FontWeight.w800)),
             ),
             for (final b in o.bills) _bill(context, b),
             if (o.bills.any((b) => b.status == 'placed' || b.status == 'pending_payment'))
-              TextButton(onPressed: () => _cancel(context, ref), child: const Text('Order cancel karein')),
+              TextButton(onPressed: () => _cancel(context, ref), child: Text(tx('Cancel order', 'آرڈر کینسل کریں'))),
           ]),
         ),
       ),
@@ -115,7 +115,7 @@ class GroupOrderScreen extends ConsumerWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(b.storeName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text('Bill ${b.orderNumber} · ${statusWords(b.status)}', style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
+                Text(tx('Bill ${b.orderNumber} · ${statusWords(b.status)}', 'بل ${b.orderNumber} · ${statusWords(b.status)}'), style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
               ]),
             ),
           ]),
@@ -126,15 +126,15 @@ class GroupOrderScreen extends ConsumerWidget {
               Text(rs(i.lineTotal)),
             ]),
           const Divider(height: 14),
-          _row('Delivery', rs(b.deliveryFee)),
-          _row('Is dukaan ka bill', rs(b.total), bold: true),
+          _row(tx('Delivery', 'ڈیلیوری'), rs(b.deliveryFee)),
+          _row(tx("This shop's bill", 'اس دکان کا بل'), rs(b.total), bold: true),
           if (b.deliveryCode != null)
-            Text('Rider ko yeh code batayein: ${b.deliveryCode}', style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w700)),
+            Text(tx('Give this code to the rider: ${b.deliveryCode}', 'رائیڈر کو یہ کوڈ بتائیں: ${b.deliveryCode}'), style: const TextStyle(color: SkColors.ok, fontWeight: FontWeight.w700)),
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(spacing: 4, children: [
-              PhotoChatButton(topic: 'order', id: b.orderId, label: 'Tasveer / baat'),
-              TextButton(onPressed: () => context.push('/order/${b.orderId}'), child: const Text('Tafseel dekhein')),
+              PhotoChatButton(topic: 'order', id: b.orderId, label: tx('Photo / chat', 'تصویر / بات')),
+              TextButton(onPressed: () => context.push('/order/${b.orderId}'), child: Text(tx('View details', 'تفصیل دیکھیں'))),
             ]),
           ),
         ]),

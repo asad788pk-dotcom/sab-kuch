@@ -14,7 +14,7 @@ class HomeSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: 'Dhoondein',
+        label: tx('Search', 'ڈھونڈیں'),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () => context.push('/search'),
@@ -27,10 +27,10 @@ class HomeSearchBar extends StatelessWidget {
               border: Border.all(color: SkColors.line),
               boxShadow: const [BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, 3))],
             ),
-            child: const Row(children: [
+            child: Row(children: [
               Icon(Icons.search, color: SkColors.brand),
               SizedBox(width: 10),
-              Expanded(child: Text('Saman, dukaan, plumber, electrician...', style: TextStyle(color: Colors.black45))),
+              Expanded(child: Text(tx('Items, shops, plumbers, electricians...', 'سامان، دکان، پلمبر، الیکٹریشن...'), style: TextStyle(color: Colors.black45))),
             ]),
           ),
         ),
@@ -48,9 +48,9 @@ class HomeModules extends ConsumerWidget {
     if (live.isEmpty) return const SizedBox.shrink();
     final wide = context.screenWidth >= 600;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Sab kuch, ek jagah', style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 22 : 18)),
+      Text(tx('Everything, in one place', 'سب کچھ، ایک جگہ'), style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 22 : 18)),
       const SizedBox(height: 2),
-      const Text('Koi bhi dabba dabayein: andar uski qismein, dukaanein aur saman.', style: TextStyle(color: Colors.black54, fontSize: 13)),
+      Text(tx('Tap any box to see its categories, shops and items.', 'کوئی بھی ڈبہ دبائیں: اندر اس کی قسمیں، دکانیں اور سامان۔'), style: TextStyle(color: Colors.black54, fontSize: 13)),
       const SizedBox(height: 10),
       AutoGrid(
         tile: wide ? 170 : 110,
@@ -58,10 +58,10 @@ class HomeModules extends ConsumerWidget {
         gap: wide ? 14 : 10,
         children: [
           CategoryBox(
-            label: 'Dawai',
+            label: tx('Medicine', 'دوائی'),
             icon: Icons.local_pharmacy_outlined,
             color: SkColors.brand,
-            subtitle: wide ? 'Nuskha bhejein' : null,
+            subtitle: wide ? tx('Send prescription', 'نسخہ بھیجیں') : null,
             onTap: onPharmacy,
           ),
           for (final t in live)
@@ -69,7 +69,7 @@ class HomeModules extends ConsumerWidget {
               label: t.name,
               icon: bizIcon(t.icon),
               color: t.tint,
-              subtitle: wide ? (t.tagline ?? (t.categories.isEmpty ? null : '${t.categories.length} qismein')) : null,
+              subtitle: wide ? (t.tagline ?? (t.categories.isEmpty ? null : tx('${t.categories.length} categories', '${t.categories.length} قسمیں'))) : null,
               badge: t.kind == BizKind.service ? 'GHAR' : null,
               onTap: () => context.push('/m/${t.slug}'),
             ),

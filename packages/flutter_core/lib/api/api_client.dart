@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../i18n/lang.dart';
+
 /// Access + refresh token pair from /auth/otp/verify or /auth/refresh.
 class AuthTokens {
   const AuthTokens(this.access, this.refresh);
@@ -13,7 +15,8 @@ class AuthTokens {
 /// Swaps a refresh token for a new pair (the server rotates it). null when it is no longer valid.
 Future<AuthTokens?> refreshTokens(String baseUrl, String refreshToken) async {
   try {
-    final r = await Dio(BaseOptions(baseUrl: '$baseUrl/v1', connectTimeout: const Duration(seconds: 15)))
+    final r = await Dio(BaseOptions(
+            baseUrl: '$baseUrl/v1', connectTimeout: const Duration(seconds: 15), headers: {'X-Lang': langCode}))
         .post('/auth/refresh', data: {'refreshToken': refreshToken});
     return AuthTokens.fromJson(r.data as Map);
   } on DioException {
@@ -55,6 +58,8 @@ class ApiClient {
           t = await onUnauthorized!() ?? t;
         }
         if (t != null) o.headers['Authorization'] = 'Bearer $t';
+        // The server answers in the language the person chose (English or Urdu).
+        o.headers['X-Lang'] = langCode;
         h.next(o);
       },
       onError: (e, h) async {
@@ -95,10 +100,10 @@ String friendlyError(Object e) {
     switch (e.type) {
       case DioExceptionType.connectionError:
       case DioExceptionType.connectionTimeout:
-        return 'Internet ya server se rabta nahi ho saka. Dobara koshish karein.';
+        return tx('Could not reach the internet or the server. Please try again.', 'انٹرنیٹ یا سرور سے رابطہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔');
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return 'Jawab aane mein der ho gayi. Internet check kar ke dobara koshish karein.';
+        return tx('The reply took too long. Check your internet and try again.', 'جواب آنے میں دیر ہو گئی۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔');
       default:
         break;
     }
@@ -107,19 +112,19 @@ String friendlyError(Object e) {
     final m = data is Map ? data['message'] : null;
     final msg = m is String ? m : (m is List && m.isNotEmpty ? m.join(', ') : null);
     final isAuthCall = e.requestOptions.path.contains('/auth/');
-    if (status == 401 && !isAuthCall) return 'Aap ka login purana ho gaya. Dobara bhejein, ya login dobara karein.';
+    if (status == 401 && !isAuthCall) return tx('Your login has expired. Send again, or log in again.', 'آپ کا لاگ اِن پرانا ہو گیا۔ دوبارہ بھیجیں، یا دوبارہ لاگ اِن کریں۔');
     if (msg != null && msg.toLowerCase().startsWith('validation failed') || (status == 400 && msg == null)) {
-      return 'Jo likha hai woh poora ya theek nahi. Dobara check karein.';
+      return tx('What you entered is incomplete or not correct. Please check it again.', 'جو لکھا ہے وہ پورا یا ٹھیک نہیں۔ دوبارہ چیک کریں۔');
     }
     if (msg != null && msg.isNotEmpty && !_english.hasMatch(msg)) return msg;
-    if (status == 401) return 'Number ya password ghalat hai.';
-    if (status == 403) return 'Is kaam ki ijazat nahi.';
-    if (status == 404) return 'Yeh cheez nahi mili. Shayad hata di gayi. Safha taaza karein.';
-    if (status == 409) return 'Yeh pehle hi badal chuka hai. Safha taaza kar ke dekhein.';
-    if (status == 413) return 'Tasveer ya file bohat bari hai. Choti chunein.';
-    if (status == 429) return 'Bohat zyada koshishen. Thori der baad dobara karein.';
-    if (status >= 500) return 'Server abhi jawab nahi de raha. Thori der baad dobara koshish karein.';
-    return 'Kuch ghalat ho gaya. Dobara koshish karein.';
+    if (status == 401) return tx('The number or password is wrong.', 'نمبر یا پاس ورڈ غلط ہے۔');
+    if (status == 403) return tx('You are not allowed to do this.', 'اس کام کی اجازت نہیں۔');
+    if (status == 404) return tx('This was not found. It may have been removed. Refresh the page.', 'یہ چیز نہیں ملی۔ شاید ہٹا دی گئی۔ صفحہ تازہ کریں۔');
+    if (status == 409) return tx('This has already changed. Refresh the page and look again.', 'یہ پہلے ہی بدل چکا ہے۔ صفحہ تازہ کر کے دیکھیں۔');
+    if (status == 413) return tx('The picture or file is too large. Choose a smaller one.', 'تصویر یا فائل بہت بڑی ہے۔ چھوٹی چنیں۔');
+    if (status == 429) return tx('Too many tries. Please try again in a little while.', 'بہت زیادہ کوششیں۔ تھوڑی دیر بعد دوبارہ کریں۔');
+    if (status >= 500) return tx('The server is not answering right now. Please try again in a little while.', 'سرور ابھی جواب نہیں دے رہا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔');
+    return tx('Something went wrong. Please try again.', 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
   }
   final t = e.toString();
   return t.startsWith('Exception: ') ? t.substring(11) : t;

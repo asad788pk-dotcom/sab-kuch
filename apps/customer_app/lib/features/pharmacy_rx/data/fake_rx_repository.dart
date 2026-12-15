@@ -92,9 +92,9 @@ class FakeRxRepository implements RxRepository {
     'doctor_name': 'Dr. Imran Qureshi',
     'legibility': 'partial',
     'medicines': [
-      {'raw_text': 'Augmentin 625 1x2 x5d', 'brand_name': 'Augmentin', 'strength': '625mg', 'dose': '1 goli', 'frequency': 'din mein 2 dafa', 'duration_days': 5, 'confidence': 0.96, 'is_controlled_suspected': false},
-      {'raw_text': 'Panadol 500 SOS', 'brand_name': 'Panadol', 'strength': '500mg', 'dose': '1 goli', 'frequency': 'bukhar ho to', 'confidence': 0.98, 'is_controlled_suspected': false},
-      {'raw_text': 'Risek 20 1 OD a/c', 'brand_name': 'Risek', 'strength': '20mg', 'dose': '1 capsule', 'frequency': 'nashtay se pehle', 'duration_days': 14, 'confidence': 0.71, 'is_controlled_suspected': false},
+      {'raw_text': 'Augmentin 625 1x2 x5d', 'brand_name': 'Augmentin', 'strength': '625mg', 'dose': '1 tablet', 'frequency': 'twice a day', 'duration_days': 5, 'confidence': 0.96, 'is_controlled_suspected': false},
+      {'raw_text': 'Panadol 500 SOS', 'brand_name': 'Panadol', 'strength': '500mg', 'dose': '1 tablet', 'frequency': 'if there is fever', 'confidence': 0.98, 'is_controlled_suspected': false},
+      {'raw_text': 'Risek 20 1 OD a/c', 'brand_name': 'Risek', 'strength': '20mg', 'dose': '1 capsule', 'frequency': 'before breakfast', 'duration_days': 14, 'confidence': 0.71, 'is_controlled_suspected': false},
     ],
   };
 
@@ -102,7 +102,7 @@ class FakeRxRepository implements RxRepository {
     {
       'id': 'q-ali', 'store_name': 'Ali Medical Store', 'rating_avg': '4.7', 'distance_m': 1800,
       'subtotal': '1166', 'delivery_fee': '100', 'total_amount': '1266', 'eta_minutes': 35,
-      'pharmacist_note': 'Risek ki jagah Omeprazole 20mg (wahi dawai, sasti) di hai.',
+      'pharmacist_note': 'Gave Omeprazole 20mg instead of Risek (same medicine, cheaper).',
       'valid_until': DateTime.now().add(const Duration(minutes: 30)).toIso8601String(),
       'items': [
         {'medicine_name': 'Augmentin', 'strength': '625mg', 'quantity': 10, 'unit_label': 'goli', 'unit_price': '62', 'line_total': '620', 'is_substitute': false, 'is_available': true},

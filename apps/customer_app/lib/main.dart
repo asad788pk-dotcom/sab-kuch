@@ -11,6 +11,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SkMap.demoTiles = demoMode;
   useWebHostServer(); // before any provider reads the server address
+  await loadAppLang(); // English unless the user picked Urdu on this device
   final container = ProviderContainer();
   await container.read(sessionProvider.notifier).restoreServer();
   await container.read(sessionProvider.notifier).restore();
@@ -27,9 +28,12 @@ class App extends ConsumerWidget {
         debugShowCheckedModeBanner: false,
         // The app fills the whole screen: phone, tablet, laptop or desktop (see app/responsive.dart and web_shell.dart).
         // The bell banner floats over every screen while a pharmacy's bill waits for a yes or no.
-        builder: (context, child) => Stack(children: [
-          UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child ?? const SizedBox.shrink()),
-          const AnswerBellBanner(),
-        ]),
+        // LangDirection turns the whole app right-to-left when Urdu is picked.
+        builder: (context, child) => LangDirection(
+          child: Stack(children: [
+            UpdateNotice(asset: 'SAB-KUCH-customer.apk', child: child ?? const SizedBox.shrink()),
+            const AnswerBellBanner(),
+          ]),
+        ),
       );
 }

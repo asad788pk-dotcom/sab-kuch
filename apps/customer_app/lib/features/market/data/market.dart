@@ -237,16 +237,17 @@ class Cart {
 }
 
 enum BookingStatus {
-  requested('Mistri dhoond rahe hain'),
-  accepted('Mistri ne kaam le liya'),
-  onTheWay('Mistri raste mein hai'),
-  started('Kaam jaari hai'),
-  completed('Kaam mukammal'),
-  cancelled('Cancel ho gaya'),
-  expired('Koi mistri nahi mila');
+  requested('Looking for a technician', 'مستری ڈھونڈ رہے ہیں'),
+  accepted('Technician accepted the job', 'مستری نے کام لے لیا'),
+  onTheWay('Technician is on the way', 'مستری راستے میں ہے'),
+  started('Work in progress', 'کام جاری ہے'),
+  completed('Job completed', 'کام مکمل'),
+  cancelled('Cancelled', 'کینسل ہو گیا'),
+  expired('No technician found', 'کوئی مستری نہیں ملا');
 
-  const BookingStatus(this.label);
-  final String label;
+  const BookingStatus(this._en, this._ur);
+  final String _en, _ur;
+  String get label => tx(_en, _ur);
   bool get isOpen => this == requested || this == accepted || this == onTheWay || this == started;
   bool get canCancel => this == requested || this == accepted || this == onTheWay;
   static BookingStatus parse(Object? v) => switch (v) {
@@ -255,7 +256,13 @@ enum BookingStatus {
       };
 }
 
-const slotLabels = {'asap': 'Jitna jaldi ho sake', 'morning': 'Subah (9 se 12)', 'afternoon': 'Dopahar (12 se 4)', 'evening': 'Shaam (4 se 8)'};
+/// Booking time slots in the chosen language (a getter, so a language switch shows at once).
+Map<String, String> get slotLabels => {
+      'asap': tx('As soon as possible', 'جتنا جلدی ہو سکے'),
+      'morning': tx('Morning (9 to 12)', 'صبح (9 سے 12)'),
+      'afternoon': tx('Afternoon (12 to 4)', 'دوپہر (12 سے 4)'),
+      'evening': tx('Evening (4 to 8)', 'شام (4 سے 8)'),
+    };
 
 class Booking {
   const Booking({

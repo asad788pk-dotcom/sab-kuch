@@ -101,13 +101,13 @@ Future<List<PickedPhoto>> pickPhotos(BuildContext context, {int max = 4}) async 
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(
           leading: const Icon(Icons.photo_camera_outlined),
-          title: const Text('Camera se tasveer khainchein'),
+          title: Text(tx('Take a photo with the camera', 'کیمرے سے تصویر کھینچیں')),
           onTap: () => Navigator.pop(c, ImageSource.camera),
         ),
         ListTile(
           leading: const Icon(Icons.photo_library_outlined),
-          title: Text(kIsWeb ? 'Gallery / computer se tasveer chunein' : 'Gallery se tasveer chunein'),
-          subtitle: const Text('Internet wali tasveer: pehle use save karein, phir yahan se chunein'),
+          title: Text(kIsWeb ? tx('Choose a photo from gallery / computer', 'گیلری / کمپیوٹر سے تصویر چنیں') : tx('Choose a photo from gallery', 'گیلری سے تصویر چنیں')),
+          subtitle: Text(tx('Picture from the internet: save it first, then choose it here', 'انٹرنیٹ والی تصویر: پہلے اسے محفوظ کریں، پھر یہاں سے چنیں')),
           onTap: () => Navigator.pop(c, ImageSource.gallery),
         ),
       ]),
@@ -132,8 +132,9 @@ Future<void> openOutside(String url) async {
 
 /// "Bill print karein": opens the printable bill; the browser's print screen also has "Save as PDF".
 class PrintBillButton extends ConsumerStatefulWidget {
-  const PrintBillButton({super.key, required this.kind, required this.id, this.label = 'Bill print / PDF'});
-  final String kind, id, label;
+  const PrintBillButton({super.key, required this.kind, required this.id, this.label});
+  final String kind, id;
+  final String? label;
   @override
   ConsumerState<PrintBillButton> createState() => _PrintBillButtonState();
 }
@@ -143,7 +144,7 @@ class _PrintBillButtonState extends ConsumerState<PrintBillButton> {
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
         icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print_outlined),
-        label: Text(widget.label),
+        label: Text(widget.label ?? tx('Print bill / PDF', 'بل پرنٹ / PDF')),
         onPressed: _busy
             ? null
             : () async {
@@ -191,10 +192,10 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
   bool _busy = false;
   Timer? _poll;
 
-  static const _hints = {
-    'booking': 'Masle ki tasveer bhejein (misaal: tapakta nalka, jala hua switch). Kaam lene wala dekh kar behtar tayyari se aayega.',
-    'order': 'Jo cheez chahiye ya jo masla hai uski tasveer bhejein. Dukaan tasveer se jawab de sakti hai.',
-    'shop': 'Jo cheez chahiye uski tasveer ya internet ka link bhejein aur poochein: hai? kitne ki hai?',
+  static Map<String, String> get _hints => {
+    'booking': tx('Send a photo of the problem (e.g. a leaking tap, a burnt switch). The worker will see it and come better prepared.', 'مسئلے کی تصویر بھیجیں (مثال: ٹپکتا نلکا، جلا ہوا سوئچ)۔ کام کرنے والا دیکھ کر بہتر تیاری سے آئے گا۔'),
+    'order': tx('Send a photo of what you need or of the problem. The shop can answer from the photo.', 'جو چیز چاہیے یا جو مسئلہ ہے اس کی تصویر بھیجیں۔ دکان تصویر سے جواب دے سکتی ہے۔'),
+    'shop': tx('Send a photo or internet link of what you need and ask: do you have it? how much is it?', 'جو چیز چاہیے اس کی تصویر یا انٹرنیٹ کا لنک بھیجیں اور پوچھیں: ہے؟ کتنے کی ہے؟'),
   };
 
   @override
@@ -239,16 +240,16 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
     final v = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Internet ka link'),
+        title: Text(tx('Internet link', 'انٹرنیٹ کا لنک')),
         content: TextField(
           controller: c,
           autofocus: true,
           keyboardType: TextInputType.url,
-          decoration: const InputDecoration(hintText: 'https://...', helperText: 'Jis page par cheez dekhi, uska link yahan paste karein'),
+          decoration: InputDecoration(hintText: 'https://...', helperText: tx('Paste the link of the page where you saw the item', 'جس صفحے پر چیز دیکھی، اس کا لنک یہاں پیسٹ کریں')),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Wapas')),
-          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Lagaein')),
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(tx('Back', 'واپس'))),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: Text(tx('Add', 'لگائیں'))),
         ],
       ),
     );
@@ -288,8 +289,8 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t?.title.isNotEmpty == true ? t!.title : 'Tasveer / baat', maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(t?.subtitle ?? 'Tasveer, link ya paigham', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text(t?.title.isNotEmpty == true ? t!.title : tx('Photo / chat', 'تصویر / بات'), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(t?.subtitle ?? tx('Photo, link or message', 'تصویر، لنک یا پیغام'), style: const TextStyle(fontSize: 12, color: Colors.black54)),
         ]),
       ),
       body: Column(children: [
@@ -297,7 +298,7 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
           width: double.infinity,
           color: const Color(0xFFE8EFFC),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: const Text('Apna number, CNIC ya payment ki detail yahan na likhein.',
+          child: Text(tx('Do not write your number, CNIC or payment details here.', 'اپنا نمبر، شناختی کارڈ یا ادائیگی کی تفصیل یہاں نہ لکھیں۔'),
               style: TextStyle(color: Color(0xFF2456C9), fontSize: 13)),
         ),
         Expanded(
@@ -354,8 +355,8 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 12, 10),
             child: Row(children: [
-              IconButton(tooltip: 'Tasveer lagaein', onPressed: _busy || _photos.length >= 4 ? null : _addPhotos, icon: const Icon(Icons.add_a_photo_outlined)),
-              IconButton(tooltip: 'Internet ka link', onPressed: _busy ? null : _askLink, icon: const Icon(Icons.link)),
+              IconButton(tooltip: tx('Add photo', 'تصویر لگائیں'), onPressed: _busy || _photos.length >= 4 ? null : _addPhotos, icon: const Icon(Icons.add_a_photo_outlined)),
+              IconButton(tooltip: tx('Internet link', 'انٹرنیٹ کا لنک'), onPressed: _busy ? null : _askLink, icon: const Icon(Icons.link)),
               Expanded(
                 child: TextField(
                   controller: _text,
@@ -363,12 +364,12 @@ class _PhotoChatScreenState extends ConsumerState<PhotoChatScreen> {
                   maxLines: 4,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _busy ? null : _send(),
-                  decoration: const InputDecoration(labelText: 'Paigham likhein'),
+                  decoration: InputDecoration(labelText: tx('Write a message', 'پیغام لکھیں')),
                 ),
               ),
               const SizedBox(width: 6),
               IconButton.filled(
-                tooltip: 'Bhejein',
+                tooltip: tx('Send', 'بھیجیں'),
                 onPressed: _busy ? null : _send,
                 icon: _busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -392,7 +393,7 @@ class PhotoBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final mine = m.fromMe;
     final fg = mine ? Colors.white : Colors.black87;
-    final who = mine ? 'Aap' : m.fromOffice ? 'SAB KUCH office' : otherName;
+    final who = mine ? tx('You', 'آپ') : m.fromOffice ? tx('SAB KUCH office', 'SAB KUCH آفس') : otherName;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -411,7 +412,7 @@ class PhotoBubble extends StatelessWidget {
                     height: 200,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
-                        width: 260, height: 80, color: Colors.black12, alignment: Alignment.center, child: const Text('Tasveer nahi khuli'))),
+                        width: 260, height: 80, color: Colors.black12, alignment: Alignment.center, child: Text(tx('Photo did not open', 'تصویر نہیں کھلی')))),
               ),
             ),
           if (m.linkUrl != null)

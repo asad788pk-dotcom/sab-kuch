@@ -105,12 +105,12 @@ class _CardState extends ConsumerState<_Card> with SingleTickerProviderStateMixi
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(a.isChange ? 'Pharmacy ne bill badla hai' : 'Pharmacy ne bill bheja hai',
+                    Text(a.isChange ? tx('The pharmacy changed the bill', 'فارمیسی نے بل بدلا ہے') : tx('The pharmacy sent a bill', 'فارمیسی نے بل بھیجا ہے'),
                         style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                     Text(
                         [
                           a.storeName,
-                          if (a.isChange && a.orderNumber != null) 'Order ${a.orderNumber}',
+                          if (a.isChange && a.orderNumber != null) tx('Order ${a.orderNumber}', 'آرڈر ${a.orderNumber}'),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -122,7 +122,7 @@ class _CardState extends ConsumerState<_Card> with SingleTickerProviderStateMixi
               if (widget.more > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('+${widget.more} aur bill intezar mein',
+                  child: Text(tx('+${widget.more} more bills waiting', '+${widget.more} مزید بل انتظار میں'),
                       style: const TextStyle(color: SkColors.plum, fontWeight: FontWeight.w700)),
                 ),
               if (_confirm)
@@ -130,8 +130,8 @@ class _CardState extends ConsumerState<_Card> with SingleTickerProviderStateMixi
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                       a.isChange
-                          ? 'Naya bill na manne par yeh order cancel ho jayega. Pakka?'
-                          : 'Is pharmacy ka bill rad karein? Doosri pharmacies ke bill phir bhi aa sakte hain.',
+                          ? tx("If you don't accept the new bill, this order will be cancelled. Are you sure?", 'نیا بل نہ ماننے پر یہ آرڈر کینسل ہو جائے گا۔ پکا؟')
+                          : tx("Reject this pharmacy's bill? Other pharmacies can still send bills.", 'اس فارمیسی کا بل رد کریں؟ دوسری فارمیسیوں کے بل پھر بھی آ سکتے ہیں۔'),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
               if (_error != null)
@@ -145,13 +145,13 @@ class _CardState extends ConsumerState<_Card> with SingleTickerProviderStateMixi
                       ? [
                           Expanded(
                               child: OutlinedButton(
-                                  onPressed: _busy ? null : () => setState(() => _confirm = false), child: const Text('Wapas'))),
+                                  onPressed: _busy ? null : () => setState(() => _confirm = false), child: Text(tx('Back', 'واپس')))),
                           const SizedBox(width: 10),
                           Expanded(
                             child: FilledButton(
                               style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
                               onPressed: _busy ? null : _reject,
-                              child: Text(_busy ? 'Ho raha hai…' : 'Haan, rad karein'),
+                              child: Text(_busy ? tx('Working…', 'ہو رہا ہے…') : tx('Yes, reject', 'ہاں، رد کریں')),
                             ),
                           ),
                         ]
@@ -159,14 +159,14 @@ class _CardState extends ConsumerState<_Card> with SingleTickerProviderStateMixi
                           Expanded(
                               child: OutlinedButton(
                                   onPressed: () => setState(() => _confirm = true),
-                                  child: Text(a.isChange ? 'Na manein' : 'Rad karein'))),
+                                  child: Text(a.isChange ? tx("Don't accept", 'نہ مانیں') : tx('Reject', 'رد کریں')))),
                           const SizedBox(width: 10),
                           Expanded(
                               flex: 2,
                               child: FilledButton.icon(
                                   onPressed: () => bell.open(a),
                                   icon: const Icon(Icons.receipt_long),
-                                  label: const Text('Bill dekhein'))),
+                                  label: Text(tx('View bill', 'بل دیکھیں')))),
                         ]),
             ]),
           ),

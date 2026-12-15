@@ -103,13 +103,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Order cancel karein?'),
-        content: const Text(
-            'Dukaan ne abhi order qabool nahi kiya, is liye cancel ho sakta hai.'),
+        title: Text(tx('Cancel the order?', 'آرڈر کینسل کریں؟')),
+        content: Text(
+            tx('The shop has not accepted the order yet, so it can be cancelled.', 'دکان نے ابھی آرڈر قبول نہیں کیا، اس لیے کینسل ہو سکتا ہے۔')),
         actions: [
-          TextButton(onPressed: () => c.pop(false), child: const Text('Nahi')),
+          TextButton(onPressed: () => c.pop(false), child: Text(tx('No', 'نہیں'))),
           FilledButton(
-              onPressed: () => c.pop(true), child: const Text('Haan, cancel')),
+              onPressed: () => c.pop(true), child: Text(tx('Yes, cancel', 'ہاں، کینسل'))),
         ],
       ),
     );
@@ -129,15 +129,15 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Naya bill nahi chahiye?'),
-          content: const Text(
-              'Order cancel ho jayega. Aap dobara nuskha bhej sakte hain.'),
+          title: Text(tx("Don't want the new bill?", 'نیا بل نہیں چاہیے؟')),
+          content: Text(
+              tx('The order will be cancelled. You can send the prescription again.', 'آرڈر کینسل ہو جائے گا۔ آپ دوبارہ نسخہ بھیج سکتے ہیں۔')),
           actions: [
             TextButton(
-                onPressed: () => c.pop(false), child: const Text('Wapis')),
+                onPressed: () => c.pop(false), child: Text(tx('Back', 'واپس'))),
             FilledButton(
                 onPressed: () => c.pop(true),
-                child: const Text('Haan, cancel')),
+                child: Text(tx('Yes, cancel', 'ہاں، کینسل'))),
           ],
         ),
       );
@@ -172,7 +172,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(o == null ? 'Order' : 'Order #${o.number}'),
+        title: Text(o == null ? tx('Order', 'آرڈر') : tx('Order #${o.number}', 'آرڈر #${o.number}')),
         leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: () =>
@@ -192,11 +192,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                       child: ListTile(
                         leading: const Icon(Icons.check_circle,
                             color: SkColors.ok, size: 32),
-                        title: const Text('Order lag gaya!',
+                        title: Text(tx('Order placed!', 'آرڈر لگ گیا!'),
                             style: TextStyle(fontWeight: FontWeight.w800)),
                         subtitle: Text(o.isMedicine
-                            ? 'Pharmacy ko bhej diya gaya hai.'
-                            : 'Dukaan ko bhej diya gaya hai.'),
+                            ? tx('It has been sent to the pharmacy.', 'فارمیسی کو بھیج دیا گیا ہے۔')
+                            : tx('It has been sent to the shop.', 'دکان کو بھیج دیا گیا ہے۔')),
                       ),
                     ),
                   Text(o.status.label,
@@ -220,15 +220,15 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Barhayi hui dawai poori maujood nahi',
+                              Text(tx('The extra medicine you added is not fully available', 'بڑھائی ہوئی دوائی پوری موجود نہیں'),
                                   style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       color: Colors.amber.shade900)),
                               const SizedBox(height: 6),
                               Text(o.customerNotice!),
                               const SizedBox(height: 6),
-                              const Text(
-                                  'Baqi dawai pharmacy bhej rahi hai. Aap ko sirf naye bill ke paisay dene hain.',
+                              Text(
+                                  tx('The pharmacy is sending the rest. You only pay the new bill.', 'باقی دوائی فارمیسی بھیج رہی ہے۔ آپ کو صرف نئے بل کے پیسے دینے ہیں۔'),
                                   style: TextStyle(color: Colors.black54)),
                             ]),
                       ),
@@ -284,7 +284,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Column(children: [
-                          const Text('Darwazay par yeh code rider ko batayein'),
+                          Text(tx('Give this code to the rider at the door', 'دروازے پر یہ کوڈ رائیڈر کو بتائیں')),
                           const SizedBox(height: 8),
                           Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -310,26 +310,26 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                           const SizedBox(height: 6),
                           Text(
                               o.isMedicine
-                                  ? 'Code sirf dawai haath mein milne par batayein.'
-                                  : 'Code sirf saman haath mein milne par batayein.',
+                                  ? tx('Give the code only once the medicine is in your hands.', 'کوڈ صرف دوائی ہاتھ میں ملنے پر بتائیں۔')
+                                  : tx('Give the code only once the items are in your hands.', 'کوڈ صرف سامان ہاتھ میں ملنے پر بتائیں۔'),
                               style: TextStyle(
                                   color: Colors.black54, fontSize: 13)),
                           const SizedBox(height: 10),
-                          const Align(
+                          Align(
                             alignment: Alignment.centerLeft,
-                            child: Text('Code batane se pehle check karein:',
+                            child: Text(tx('Check before giving the code:', 'کوڈ بتانے سے پہلے چیک کریں:'),
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                           for (final t in o.isMedicine
-                              ? const [
-                                  'Packet band (sealed) hai',
-                                  'Dawaiyan bill ke mutabiq hain',
-                                  'Expiry date sahi hai',
+                              ? [
+                                  tx('The packet is sealed', 'پیکٹ بند (سیل) ہے'),
+                                  tx('The medicines match the bill', 'دوائیاں بل کے مطابق ہیں'),
+                                  tx('The expiry date is fine', 'ایکسپائری تاریخ صحیح ہے'),
                                 ]
-                              : const [
-                                  'Packet band (sealed) hai',
-                                  'Saman bill ke mutabiq hai',
-                                  'Koi cheez tooti ya kharab nahi',
+                              : [
+                                  tx('The packet is sealed', 'پیکٹ بند (سیل) ہے'),
+                                  tx('The items match the bill', 'سامان بل کے مطابق ہے'),
+                                  tx('Nothing is broken or damaged', 'کوئی چیز ٹوٹی یا خراب نہیں'),
                                 ])
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
@@ -349,7 +349,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                                   color: const Color(0xFFE9F7EF),
                                   borderRadius: BorderRadius.circular(10)),
                               child: Text(
-                                  'Rider ko cash dein: Rs ${o.total.toStringAsFixed(0)}',
+                                  tx('Pay the rider in cash: Rs ${o.total.toStringAsFixed(0)}', 'رائیڈر کو کیش دیں: Rs ${o.total.toStringAsFixed(0)}'),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w800,
@@ -363,13 +363,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                             decoration: BoxDecoration(
                                 color: const Color(0xFFFFF4E5),
                                 borderRadius: BorderRadius.circular(10)),
-                            child: const Row(children: [
+                            child: Row(children: [
                               Icon(Icons.warning_amber_rounded,
                                   size: 18, color: Color(0xFFB25E00)),
                               SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                    'SAB KUCH kabhi phone ya SMS par yeh code nahi maangta.',
+                                    tx('SAB KUCH never asks for this code by phone or SMS.', 'SAB KUCH کبھی فون یا SMS پر یہ کوڈ نہیں مانگتا۔'),
                                     style: TextStyle(
                                         color: Color(0xFFB25E00),
                                         fontSize: 13)),
@@ -430,14 +430,14 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                                 Text(rupees(i.lineTotal))
                               ]),
                             Row(children: [
-                              const Expanded(child: Text('Delivery')),
+                              Expanded(child: Text(tx('Delivery', 'ڈیلیوری'))),
                               Text(rupees(o.deliveryFee))
                             ]),
                             const Divider(),
                             Row(children: [
                               Expanded(
                                   child: Text(
-                                      'Kul (${o.paymentMethod == 'COD' ? 'ghar par cash' : o.paymentMethod})',
+                                      tx("Total (${o.paymentMethod == 'COD' ? 'cash at home' : o.paymentMethod})", "کل (${o.paymentMethod == 'COD' ? 'گھر پر کیش' : o.paymentMethod})"),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w800))),
                               Text(rupees(o.total),
@@ -450,7 +450,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                   const SizedBox(height: 8),
                   Wrap(spacing: 10, runSpacing: 10, children: [
                     PhotoChatButton(
-                        topic: 'order', id: o.id, label: 'Dukaan ko tasveer / baat'),
+                        topic: 'order', id: o.id, label: tx('Photo / chat with the shop', 'دکان کو تصویر / بات')),
                     PrintBillButton(kind: 'order', id: o.id),
                   ]),
                   if ((o.status == OrderStatus.placed &&
@@ -459,13 +459,13 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                     const SizedBox(height: 8),
                     OutlinedButton(
                         onPressed: _cancel,
-                        child: const Text('Order cancel karein')),
+                        child: Text(tx('Cancel order', 'آرڈر کینسل کریں'))),
                   ],
                   if (o.status == OrderStatus.delivered) ...[
                     const SizedBox(height: 8),
                     FilledButton(
                         onPressed: () => context.go('/'),
-                        child: const Text('Shukriya! Home par wapas')),
+                        child: Text(tx('Thank you! Back to Home', 'شکریہ! ہوم پر واپس'))),
                   ],
                 ]),
     );
@@ -523,17 +523,17 @@ class _ChangeCard extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Row(children: [
+              Row(children: [
                 Icon(Icons.edit_note, color: SkColors.brand),
                 SizedBox(width: 8),
                 Expanded(
-                    child: Text('Bill mein tabdeeli: aap ki manzoori chahiye',
+                    child: Text(tx('Bill changed: your approval is needed', 'بل میں تبدیلی: آپ کی منظوری چاہیے'),
                         style: TextStyle(
                             fontWeight: FontWeight.w900, fontSize: 16))),
               ]),
               const SizedBox(height: 6),
-              const Text(
-                  'Pharmacy ne aap ke bill mein yeh tabdeeli ki hai. Theek hai to "Manzoor" dabayein.',
+              Text(
+                  tx('The pharmacy made this change to your bill. If it is fine, tap "Approve".', 'فارمیسی نے آپ کے بل میں یہ تبدیلی کی ہے۔ ٹھیک ہے تو "منظور" دبائیں۔'),
                   style: TextStyle(color: Colors.black54)),
               if (change.note != null && change.note!.isNotEmpty)
                 Padding(
@@ -544,7 +544,7 @@ class _ChangeCard extends StatelessWidget {
               for (final l in removed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text('${l.name} × ${l.quantity}  (hata di gayi)',
+                  child: Text(tx('${l.name} × ${l.quantity}  (removed)', '${l.name} × ${l.quantity}  (ہٹا دی گئی)'),
                       style: const TextStyle(
                           color: Colors.black45,
                           decoration: TextDecoration.lineThrough)),
@@ -568,13 +568,13 @@ class _ChangeCard extends StatelessWidget {
                       ]),
                 ),
               Row(children: [
-                const Expanded(child: Text('Delivery')),
+                Expanded(child: Text(tx('Delivery', 'ڈیلیوری'))),
                 Text(rupees(deliveryFee))
               ]),
               const Divider(),
               Row(children: [
-                const Expanded(
-                    child: Text('Naya kul',
+                Expanded(
+                    child: Text(tx('New total', 'نیا کل'),
                         style: TextStyle(fontWeight: FontWeight.w900))),
                 if (change.oldTotal != change.newTotal)
                   Padding(
@@ -595,13 +595,13 @@ class _ChangeCard extends StatelessWidget {
                 Expanded(
                     child: OutlinedButton(
                         onPressed: () => onDecide(false),
-                        child: const Text('Cancel'))),
+                        child: Text(tx('Cancel', 'کینسل')))),
                 const SizedBox(width: 10),
                 Expanded(
                     flex: 2,
                     child: FilledButton(
                         onPressed: () => onDecide(true),
-                        child: const Text('Manzoor'))),
+                        child: Text(tx('Approve', 'منظور')))),
               ]),
             ]),
           ),

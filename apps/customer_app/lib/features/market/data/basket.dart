@@ -1,3 +1,4 @@
+import 'package:flutter_core/flutter_core.dart';
 /// "Meri cart": one cart with several shops' saman (and a pharmacist's medicine bill), one payment.
 /// The server splits it into one order per shop, each with its own bill.
 
@@ -149,15 +150,15 @@ class OrderGroup {
 
 /// Plain words for one order's (or the whole group's) status.
 String statusWords(String s) => switch (s) {
-      'pending_payment' => 'Payment ka intezar',
-      'placed' => 'Dukaan ke jawab ka intezar',
-      'accepted' || 'preparing' => 'Tayyar ho raha hai',
-      'ready_for_pickup' => 'Tayyar, rider aa raha hai',
-      'rider_assigned' => 'Rider aa raha hai',
-      'picked_up' || 'on_the_way' => 'Raaste mein',
-      'partly_delivered' => 'Kuch saman pohanch gaya',
-      'delivered' => 'Pohanch gaya',
-      'cancelled' => 'Cancel ho gaya',
-      'rejected' => 'Dukaan ne mana kar diya',
+      'pending_payment' => tx('Waiting for payment', 'ادائیگی کا انتظار'),
+      'placed' => tx('Waiting for the shop to answer', 'دکان کے جواب کا انتظار'),
+      'accepted' || 'preparing' => tx('Being prepared', 'تیار ہو رہا ہے'),
+      'ready_for_pickup' => tx('Ready, rider is coming', 'تیار، رائیڈر آ رہا ہے'),
+      'rider_assigned' => tx('Rider is coming', 'رائیڈر آ رہا ہے'),
+      'picked_up' || 'on_the_way' => tx('On the way', 'راستے میں'),
+      'partly_delivered' => tx('Some items delivered', 'کچھ سامان پہنچ گیا'),
+      'delivered' => tx('Delivered', 'پہنچ گیا'),
+      'cancelled' => tx('Cancelled', 'کینسل ہو گیا'),
+      'rejected' => tx('The shop declined', 'دکان نے منع کر دیا'),
       _ => s,
     };

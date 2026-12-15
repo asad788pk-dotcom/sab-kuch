@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_core/flutter_core.dart';
 
 /// The phone's own notification for waiting bills (Android). Two channels:
 ///   ringing: shown while the app is in the background. "Insistent": Android itself repeats the bell until the
@@ -36,19 +37,19 @@ class BellNotifications {
         },
       );
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      await android?.createNotificationChannel(const AndroidNotificationChannel(
+      await android?.createNotificationChannel(AndroidNotificationChannel(
         _ringing,
-        'Pharmacy ka bill (ghanti)',
-        description: 'Pharmacy ka bill aaye to ghanti bajti rahe jab tak aap qubool ya rad na karein',
+        tx('Pharmacy bill (bell)', 'فارمیسی کا بل (گھنٹی)'),
+        description: tx('When a pharmacy bill arrives, the bell keeps ringing until you accept or reject it', 'فارمیسی کا بل آئے تو گھنٹی بجتی رہے جب تک آپ قبول یا رد نہ کریں'),
         importance: Importance.max,
         sound: RawResourceAndroidNotificationSound('sk_bell'),
         audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
         enableVibration: true,
       ));
-      await android?.createNotificationChannel(const AndroidNotificationChannel(
+      await android?.createNotificationChannel(AndroidNotificationChannel(
         _quiet,
-        'Pharmacy ka bill',
-        description: 'App khuli ho to bill ki khabar (ghanti app khud bajati hai)',
+        tx('Pharmacy bill', 'فارمیسی کا بل'),
+        description: tx('Bill alert while the app is open (the app rings the bell itself)', 'ایپ کھلی ہو تو بل کی خبر (گھنٹی ایپ خود بجاتی ہے)'),
         importance: Importance.low,
         playSound: false,
         enableVibration: false,
@@ -88,7 +89,7 @@ class BellNotifications {
           android: ringing
               ? AndroidNotificationDetails(
                   _ringing,
-                  'Pharmacy ka bill (ghanti)',
+                  tx('Pharmacy bill (bell)', 'فارمیسی کا بل (گھنٹی)'),
                   importance: Importance.max,
                   priority: Priority.max,
                   category: AndroidNotificationCategory.call,
@@ -100,9 +101,9 @@ class BellNotifications {
                   additionalFlags: Int32List.fromList(const [_flagInsistent]),
                   ticker: title,
                 )
-              : const AndroidNotificationDetails(
+              : AndroidNotificationDetails(
                   _quiet,
-                  'Pharmacy ka bill',
+                  tx('Pharmacy bill', 'فارمیسی کا بل'),
                   importance: Importance.low,
                   priority: Priority.low,
                   playSound: false,

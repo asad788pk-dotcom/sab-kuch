@@ -1,3 +1,4 @@
+import 'package:flutter_core/flutter_core.dart';
 /// Shapes returned by GET /v1/prescriptions/:id (see prescriptions.service.ts customerView).
 /// Postgres NUMERIC arrives as a string, so every number goes through [_num].
 double _num(Object? v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
@@ -23,12 +24,13 @@ enum RxStatus {
 
 /// How the customer asked for medicine.
 enum RxKind {
-  prescription('prescription', 'Nuskhay ki photo'),
-  medicineList('medicine_list', 'Dawai ke naam likhein'),
-  medicinePhoto('medicine_photo', 'Dabbe / pattay ki photo');
+  prescription('prescription', 'Prescription photo', 'نسخے کی تصویر'),
+  medicineList('medicine_list', 'Type medicine names', 'دوائی کے نام لکھیں'),
+  medicinePhoto('medicine_photo', 'Box / strip photo', 'ڈبے / پتے کی تصویر');
 
-  const RxKind(this.api, this.label);
-  final String api, label;
+  const RxKind(this.api, this._en, this._ur);
+  final String api, _en, _ur;
+  String get label => tx(_en, _ur);
 
   static RxKind parse(String? s) => values.firstWhere((k) => k.api == s, orElse: () => prescription);
 }
@@ -36,25 +38,30 @@ enum RxKind {
 /// "Kitne din ki dawai": how much medicine the customer wants from a prescription.
 /// null = the full course on the prescription. The pharmacy cannot bill more than this many days.
 class SupplyChoice {
-  const SupplyChoice(this.days, this.label);
+  const SupplyChoice(this.days, this._en, this._ur);
   final int? days;
-  final String label;
+  final String _en, _ur;
+  String get label => tx(_en, _ur);
 
   /// One-tap choices under the prescription photo (custom days come from "Apni marzi").
   static const presets = [
-    SupplyChoice(1, '1 din'),
-    SupplyChoice(3, '3 din'),
-    SupplyChoice(7, '7 din'),
-    SupplyChoice(30, '1 mahina'),
-    SupplyChoice(60, '2 mahine'),
-    SupplyChoice(null, 'Poori dawai (nuskhay ke mutabiq)'),
+    SupplyChoice(1, '1 day', '1 دن'),
+    SupplyChoice(3, '3 days', '3 دن'),
+    SupplyChoice(7, '7 days', '7 دن'),
+    SupplyChoice(30, '1 month', '1 مہینہ'),
+    SupplyChoice(60, '2 months', '2 مہینے'),
+    SupplyChoice(null, 'Full course (as prescribed)', 'پوری دوائی (نسخے کے مطابق)'),
   ];
 
   /// "3 din ki dawai" / "1 mahine ki dawai" / "Nuskhay ke mutabiq poori dawai".
   static String describe(int? days) {
-    if (days == null) return 'Nuskhay ke mutabiq poori dawai';
-    if (days % 30 == 0) return days == 30 ? '1 mahine ki dawai' : '${days ~/ 30} mahine ki dawai';
-    return '$days din ki dawai';
+    if (days == null) return tx('Full course as prescribed', 'نسخے کے مطابق پوری دوائی');
+    if (days % 30 == 0) {
+      return days == 30
+          ? tx('Medicine for 1 month', '1 مہینے کی دوائی')
+          : tx('Medicine for ${days ~/ 30} months', '${days ~/ 30} مہینے کی دوائی');
+    }
+    return tx('Medicine for $days days', '$days دن کی دوائی');
   }
 }
 
@@ -108,10 +115,10 @@ class ExtractedMedicine {
   final String? unit;
 
   String get title => [brandName ?? genericName ?? rawText, if (strength != null) strength].join(' ');
-  String get howToTake => typedByCustomer ? 'Aap ne likha: ${quantity ?? 1} ${unit ?? ''}'.trim() : [
+  String get howToTake => typedByCustomer ? tx("You wrote: ${quantity ?? 1} ${unit ?? ''}", "آپ نے لکھا: ${quantity ?? 1} ${unit ?? ''}").trim() : [
         if (dose != null) dose,
         if (frequency != null) frequency,
-        if (durationDays != null) '$durationDays din',
+        if (durationDays != null) tx('$durationDays days', '$durationDays دن'),
       ].join(' · ');
 }
 
@@ -158,7 +165,7 @@ class Quotation {
   Quotation.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         storeId = j['store_id'] as String?,
-        storeName = j['store_name'] as String? ?? 'Pharmacy',
+        storeName = j['store_name'] as String? ?? tx('Pharmacy', 'فارمیسی'),
         supplyDays = _int(j['supply_days']),
         rating = j['rating_avg'] == null ? null : _num(j['rating_avg']),
         distanceM = _num(j['distance_m']),
@@ -224,7 +231,7 @@ class RxRequest {
 class RxPharmacy {
   RxPharmacy.fromJson(Map<String, dynamic> j)
       : storeId = j['store_id'] as String? ?? '',
-        name = j['store_name'] as String? ?? 'Pharmacy',
+        name = j['store_name'] as String? ?? tx('Pharmacy', 'فارمیسی'),
         distanceM = _int(j['distance_m']) ?? 0,
         canChat = j['can_chat'] == true,
         unread = _int(j['unread']) ?? 0,
@@ -234,12 +241,12 @@ class RxPharmacy {
   /// The pharmacy accepted the request, so the customer can message it.
   final bool canChat;
   String get stateLabel => switch (state) {
-        'waiting' => 'Intezar',
-        'pricing' => 'Dekh rahi hai',
-        'quoted' => 'Qeemat bhej di',
-        'declined' => 'Dawai nahi',
-        'rejected' => 'Aap ne rad kiya',
-        _ => 'Jawab nahi diya',
+        'waiting' => tx('Waiting', 'انتظار'),
+        'pricing' => tx('Reviewing', 'دیکھ رہی ہے'),
+        'quoted' => tx('Price sent', 'قیمت بھیج دی'),
+        'declined' => tx('No medicine', 'دوائی نہیں'),
+        'rejected' => tx('You rejected', 'آپ نے رد کیا'),
+        _ => tx('No answer', 'جواب نہیں دیا'),
       };
 }
 
@@ -272,21 +279,22 @@ class RxSummary {
   final double? lowestTotal;
 
   String get label => switch (status) {
-        RxStatus.quoted => '$quoteCount qeemat aa gayi: dekhein aur chunein',
-        RxStatus.accepted => 'Order ban gaya',
-        RxStatus.expired => 'Waqt khatam, dobara bhejein',
-        RxStatus.cancelled => 'Band',
-        _ => 'Pharmacies ke jawab ka intezar',
+        RxStatus.quoted => tx('$quoteCount prices received: view and choose', '$quoteCount قیمتیں آ گئیں: دیکھیں اور چنیں'),
+        RxStatus.accepted => tx('Order placed', 'آرڈر بن گیا'),
+        RxStatus.expired => tx('Time is up, send again', 'وقت ختم، دوبارہ بھیجیں'),
+        RxStatus.cancelled => tx('Closed', 'بند'),
+        _ => tx('Waiting for pharmacies to answer', 'فارمیسیوں کے جواب کا انتظار'),
       };
 }
 
 enum PaymentMethod {
-  cod('COD', 'Ghar par cash'),
-  jazzcash('JAZZCASH', 'JazzCash'),
-  easypaisa('EASYPAISA', 'Easypaisa');
+  cod('COD', 'Cash at home', 'گھر پر کیش'),
+  jazzcash('JAZZCASH', 'JazzCash', 'جاز کیش'),
+  easypaisa('EASYPAISA', 'Easypaisa', 'ایزی پیسہ');
 
-  const PaymentMethod(this.api, this.label);
-  final String api, label;
+  const PaymentMethod(this.api, this._en, this._ur);
+  final String api, _en, _ur;
+  String get label => tx(_en, _ur);
 }
 
 String rupees(num v) {

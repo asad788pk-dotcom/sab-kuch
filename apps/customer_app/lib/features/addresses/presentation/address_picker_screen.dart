@@ -37,7 +37,7 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
     if (!mounted) return;
     setState(() => _locating = false);
     if (here == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('GPS nahi mila. Location on karein, ya naqsha khud khiskayein.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('GPS not found. Turn on location, or move the map yourself.', 'GPS نہیں ملا۔ لوکیشن آن کریں، یا نقشہ خود کھسکائیں۔'))));
       return;
     }
     setState(() => _center = here);
@@ -47,14 +47,14 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
   }
 
   void _done() {
-    if (_text.text.trim().length < 5) return setState(() => _error = 'Ghar/gali ka pata likhein (kam az kam 5 huroof).');
+    if (_text.text.trim().length < 5) return setState(() => _error = tx('Write the house/street address (at least 5 letters).', 'گھر/گلی کا پتہ لکھیں (کم از کم 5 حروف)۔'));
     context.pop(PickedAddress(point: _center, text: _text.text.trim()));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Delivery ki jagah')),
+      appBar: AppBar(title: Text(tx('Delivery location', 'ڈیلیوری کی جگہ'))),
       body: Column(children: [
         Expanded(
           child: Stack(alignment: Alignment.center, children: [
@@ -68,7 +68,7 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
                 icon: _locating
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.my_location),
-                label: const Text('Meri jagah'),
+                label: Text(tx('My location', 'میری جگہ')),
               ),
             ),
             // Fixed centre pin: the map moves under it.
@@ -86,7 +86,7 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
                 margin: EdgeInsets.zero,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text('Naqsha khiskayein taa ke laal pin aap ke ghar par aa jaye.\n'
+                  child: Text(tx('Move the map so the red pin sits on your home.\n', 'نقشہ کھسکائیں تاکہ لال پن آپ کے گھر پر آ جائے۔\n') +
                       '${_center.latitude.toStringAsFixed(5)}, ${_center.longitude.toStringAsFixed(5)}'),
                 ),
               ),
@@ -102,10 +102,10 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(
                   controller: _text,
-                  decoration: InputDecoration(labelText: 'Ghar no., gali, mohalla', hintText: 'House 12, Street 4, Gulgasht Colony', errorText: _error),
+                  decoration: InputDecoration(labelText: tx('House no., street, area', 'گھر نمبر، گلی، محلہ'), hintText: 'House 12, Street 4, Gulgasht Colony', errorText: _error),
                 ),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _done, child: const Text('Yahan deliver karein')),
+                FilledButton(onPressed: _done, child: Text(tx('Deliver here', 'یہاں ڈیلیور کریں'))),
               ]),
             ),
           ),
