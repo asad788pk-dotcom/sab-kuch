@@ -89,6 +89,8 @@ setup تین باتیں پوچھے گا:
      TEST_APP_PASSWORD=      (خالی)
      DEMO_DATA=false
      TEST_RIDER_ANY_DISTANCE=false
+     SUPPORT_PHONE=03xxxxxxxxx   (کمپنی کی ہیلپ لائن، ایپ کے "Madad" میں نظر آتی ہے)
+   پوری فہرست: docs/LAUNCH-CHECKLIST-PARHEIN.txt
 3. ٹیسٹ والا ڈیٹا صاف کرنا ہے۔ یہ قدم Claude سے کروائیں، کیونکہ اس میں سارا ٹیسٹ ڈیٹا مٹ جاتا ہے۔
 4. پھر: bash /opt/sabkuch/deploy/server/update.sh --force
 

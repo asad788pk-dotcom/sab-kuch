@@ -62,6 +62,9 @@ POSTGRES_PASSWORD=$(rnd)
 JWT_SECRET=$(rnd)
 OTP_PEPPER=$(rnd)
 TOTP_ENC_KEY=$(rnd)
+PII_ENC_KEY=$(rnd)
+# Helpline shown in the apps (Madad). Write your company number after the = sign.
+SUPPORT_PHONE=
 # Test phase: test numbers log in with this code, test pharmacies/riders exist, far riders get orders.
 # Before real customers: empty TEST_LOGIN_CODE and TEST_APP_PASSWORD, DEMO_DATA=false, TEST_RIDER_ANY_DISTANCE=false (see SERVER-PARHEIN.txt).
 TEST_LOGIN_CODE=$(( 100000 + $(od -An -N4 -tu4 /dev/urandom) % 900000 ))

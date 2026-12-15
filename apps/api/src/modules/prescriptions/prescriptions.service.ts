@@ -414,8 +414,14 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
              LEFT JOIN master_products mp ON mp.id = p.master_product_id
              WHERE v.id = $1 AND p.store_id = $2`, [l.variant_id, storeId], c);
           if (!v) throw new BadRequestException(`Variant ${l.variant_id} is not in your catalog`);
-          if (v.is_controlled) throw new BadRequestException(`${l.medicine_name} is a controlled drug and cannot be delivered`);
+          if (v.is_controlled) throw new BadRequestException(`${l.medicine_name}: yeh controlled (nasha-awar) dawai hai, delivery nahi ho sakti.`);
           unitPrice = Number(v.price);
+        } else if (l.is_available !== false && l.medicine_name) {
+          // A typed name is checked against the controlled-medicine list too, so typing it by hand can't skip the rule.
+          const m = await this.db.one(
+            `SELECT is_controlled FROM master_products WHERE is_controlled AND search_text % lower($1)
+             AND similarity(search_text, lower($1)) >= 0.6 LIMIT 1`, [l.medicine_name], c);
+          if (m) throw new BadRequestException(`${l.medicine_name}: yeh controlled (nasha-awar) dawai hai, delivery nahi ho sakti.`);
         }
         if (!(unitPrice >= 0) || l.quantity < 1) throw new BadRequestException(`Invalid price/qty for ${l.medicine_name}`);
         const lineTotal = round2(unitPrice * l.quantity);

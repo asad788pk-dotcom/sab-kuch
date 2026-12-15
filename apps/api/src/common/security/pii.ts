@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'crypto';
 import { env } from '../../config/env';
+import type { AuthUser } from '../auth/auth.types';
+import { CNIC_FULL_ROLES, MASKED_ROLES } from '../auth/permissions';
 
 /**
  * Locks sensitive numbers (bank / wallet account numbers) before they go into the database, with AES-256-GCM.
@@ -44,4 +46,18 @@ export function scrubPii<T>(x: T, depth = 0): T {
     out[k] = SECRET_KEY.test(k) ? (v == null || v === '' ? v : '[diya gaya]') : scrubPii(v, depth + 1);
   }
   return out as T;
+}
+
+/**
+ * SQL for a staff search box on a phone or CNIC column. Staff who see these numbers half hidden (call center for
+ * phones; everyone but owner/admin/ops for CNICs) only find a person by the WHOLE number, so they can't rebuild a
+ * hidden number one digit at a time by watching which searches match. `col` and `param` are fixed strings in code.
+ */
+export function piiSearchSql(u: AuthUser | undefined, kind: 'phone' | 'cnic', col: string, param: string): string {
+  const full = kind === 'phone' ? !u || !MASKED_ROLES.includes(u.role) : !!u && CNIC_FULL_ROLES.includes(u.role);
+  if (full) return `${col} LIKE '%' || ${param} || '%'`;
+  const digits = (x: string) => `regexp_replace(${x}, '[^0-9]', '', 'g')`;
+  return kind === 'phone'
+    ? `(length(${digits(param)}) >= 10 AND right(${col}, 10) = right(${digits(param)}, 10))`
+    : `(length(${digits(param)}) = 13 AND ${digits(col)} = ${digits(param)})`;
 }

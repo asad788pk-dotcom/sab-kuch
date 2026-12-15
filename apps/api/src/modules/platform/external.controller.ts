@@ -108,6 +108,20 @@ export class ExternalController {
       const who = parse(z.object({
         name: trim(120).min(2, 'Apna naam likhein'), phone, address: trim(300).min(5, 'Pata likhein'), note: optional(500),
       }), raw);
+      // Nobody proves the number on this page (no login, no SMS), so it must never put orders on a real person's
+      // account: a number that already uses SAB KUCH orders from the app with its own login. A number known only from
+      // earlier page orders may keep a few open at a time, so nobody can flood a shop in someone else's name.
+      const known = await this.db.one(
+        `SELECT id, role, is_active, (is_phone_verified OR last_login_at IS NOT NULL) AS claimed,
+                (SELECT count(*) FROM orders o WHERE o.customer_id = u.id AND o.source = 'widget'
+                   AND o.status NOT IN ('delivered','cancelled','rejected','returned'))::int
+                + (SELECT count(*) FROM service_bookings b WHERE b.customer_id = u.id
+                   AND b.status IN ('requested','accepted','on_the_way','started'))::int AS open_now
+         FROM users u WHERE phone = $1`, [who.phone]);
+      if (known && (known.claimed || known.role !== 'customer')) {
+        throw new BadRequestException('Yeh number SAB KUCH par pehle se hai. Order SAB KUCH app mein apne login se lagayein.');
+      }
+      if (known && known.open_now >= 3) throw new BadRequestException('Is number ke 3 order pehle se chal rahe hain. Pehle unhein mukammal hone dein.');
       const customerId = await this.customer(who.phone, who.name, s.city_id);
       if (s.kind === 'service') {
         const b = parse(z.object({

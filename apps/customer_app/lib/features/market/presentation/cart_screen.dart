@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_core/flutter_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final a = ref.read(deliveryAddressProvider);
     if (a == null) return _pickAddress();
     setState(() => _placing = true);
+    final started = DateTime.now();
     try {
       final g = await ref.read(marketRepositoryProvider).checkoutAll(
             parts: [for (final p in b.parts) if (p.problem == null) p.key],
@@ -78,6 +80,15 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       context.pushReplacement(g.orderIds.length == 1 ? '/order/${g.orderIds.first}?new=1' : '/group/${g.groupId}?new=1');
     } catch (e) {
       ref.invalidate(basketProvider);
+      // A slow connection can drop the answer after the server already placed the order.
+      // Look before saying it failed, so the customer does not order twice.
+      if (e is DioException && e.response == null) {
+        final id = await ref.read(marketRepositoryProvider).groupPlacedSince(started).catchError((_) => null);
+        if (id != null && mounted) {
+          context.pushReplacement('/group/$id?new=1');
+          return;
+        }
+      }
       if (mounted) {
         setState(() => _placing = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));

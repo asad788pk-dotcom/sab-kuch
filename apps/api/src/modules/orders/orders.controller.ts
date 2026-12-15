@@ -74,6 +74,7 @@ export class OrdersController {
               ru.full_name AS rider_name, ru.phone AS rider_phone, r.vehicle_type AS rider_vehicle,
               (SELECT g.group_number FROM order_groups g WHERE g.id = o.group_id) AS group_number,
               (SELECT count(*)::int FROM orders x WHERE x.group_id = o.group_id) AS group_shop_count,
+              (SELECT v.slug FROM verticals v WHERE v.id = o.vertical_id) AS type_slug,
               ST_Y(r.current_location::geometry) AS rider_lat, ST_X(r.current_location::geometry) AS rider_lng
        FROM orders o JOIN stores s ON s.id = o.store_id
        LEFT JOIN riders r ON r.id = o.rider_id LEFT JOIN users ru ON ru.id = r.user_id

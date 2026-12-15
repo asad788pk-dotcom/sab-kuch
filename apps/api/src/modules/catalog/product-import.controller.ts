@@ -9,7 +9,7 @@ import { productPhoto } from '../photos/product-photos.controller';
 import { PriceListAiService } from './price-list-ai';
 import { MAX_ROWS, parseDelimited, parseXlsx, rowsFromTable, type DraftRow } from './price-list-files';
 
-const MAX_FILE = 15 * 1024 * 1024;
+const MAX_FILE = 10 * 1024 * 1024;
 
 /** What a file really is, from its first bytes (the name and the browser's type can lie). */
 function kindOf(f: Express.Multer.File): 'pdf' | 'xlsx' | 'image' | 'text' | null {
@@ -28,9 +28,11 @@ const imageMime = (b: Buffer) => (b[0] === 0xff ? 'image/jpeg' : b.toString('lat
 const Row = z.object({
   name: z.string().trim().min(2).max(200),
   size: z.string().trim().max(60).nullish(),
-  price: z.number().nonnegative().max(9_999_999).nullish(),
+  price: z.number().nonnegative().max(9_999_999).nullish().transform((v) => (v === 0 ? null : v)), // 0 = no rate yet
   imageUrl: productPhoto.nullish(),
 });
+/** AI readings (PDF list, list photos, product photos) per business per day. */
+const AI_READS_PER_DAY = 40;
 const Bulk = z.object({ rows: z.array(Row).min(1).max(MAX_ROWS), categoryId: z.number().int().positive().nullish() });
 
 /**
@@ -47,7 +49,7 @@ export class ProductImportController {
   constructor(private db: DatabaseService, private ai: PriceListAiService) {}
 
   @Roles('vendor') @Post('my/businesses/:id/products/read')
-  @UseInterceptors(FilesInterceptor('files', 10, { limits: { fileSize: MAX_FILE } }))
+  @UseInterceptors(FilesInterceptor('files', 6, { limits: { fileSize: MAX_FILE } }))
   async read(@Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Express.Multer.File[] | undefined,
              @Body() body: Record<string, unknown>, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
@@ -55,6 +57,7 @@ export class ProductImportController {
     const mode = body?.mode === 'photo' ? 'photo' : 'list';
     const kinds = files.map(kindOf);
     if (kinds.some((k) => k === null)) throw new BadRequestException('Yeh file nahi parhi ja sakti. Excel (.xlsx), CSV, PDF ya tasveer chunein.');
+    if (mode === 'photo' || !(kinds[0] === 'xlsx' || kinds[0] === 'text')) await this.aiAllowed(id);
     let rows: DraftRow[];
     if (mode === 'photo') {
       if (kinds[0] !== 'image') throw new BadRequestException('Saman ki tasveer chunein.');
@@ -75,6 +78,21 @@ export class ProductImportController {
     const have = await this.db.query(`SELECT lower(name) AS n FROM products WHERE store_id = $1`, [id]);
     const known = new Set(have.rows.map((r) => r.n));
     return { rows: rows.map((r) => ({ ...r, exists: known.has(r.name.toLowerCase()) })), ai: kinds[0] !== 'xlsx' && kinds[0] !== 'text' };
+  }
+
+  /**
+   * AI reading costs money per page: only approved businesses, and at most AI_READS_PER_DAY reads a day each
+   * (a pending sign-up or a script can't run up the bill).
+   */
+  private aiReads = new Map<string, number>();
+  private async aiAllowed(storeId: string) {
+    const s = await this.db.one(`SELECT is_verified FROM stores WHERE id = $1`, [storeId]);
+    if (!s?.is_verified) throw new BadRequestException('AI se list parhna dukaan ki manzoori ke baad chalega. Abhi Excel/CSV file chunein.');
+    const key = `${storeId}:${new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10)}`;
+    const n = (this.aiReads.get(key) ?? 0) + 1;
+    if (n > AI_READS_PER_DAY) throw new BadRequestException(`Aaj ki ${AI_READS_PER_DAY} AI readings ho chuki hain. Kal dobara karein ya Excel/CSV file chunein.`);
+    if (this.aiReads.size > 5000) this.aiReads.clear();
+    this.aiReads.set(key, n);
   }
 
   @Roles('vendor') @Post('my/businesses/:id/products/bulk')

@@ -8,6 +8,15 @@ type Mw = (req: Request, res: Response, next: NextFunction) => void;
  * Requests per network address in a fixed time window, kept in memory (one API instance).
  * With several instances, move the counters to Redis.
  */
+/**
+ * Express routes ignore letter case, repeated slashes and a trailing slash, so "/v1/Auth/otp/verify/" reaches the
+ * same handler as "/v1/auth/otp/verify". Limits compare this normalised form, so a changed spelling can't dodge them.
+ */
+export function normPath(p: string): string {
+  const s = (p || '/').toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  return s || '/';
+}
+
 export function rateLimit(o: { name: string; max: number; windowSec: number; match?: (req: Request) => boolean }): Mw {
   const hits = new Map<string, { n: number; reset: number }>();
   setInterval(() => {
@@ -15,7 +24,7 @@ export function rateLimit(o: { name: string; max: number; windowSec: number; mat
     for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
   }, 60_000).unref();
   return (req, res, next) => {
-    if (o.match && !o.match(req)) return next();
+    if (o.match && !o.match({ method: req.method.toUpperCase(), path: normPath(req.path), query: req.query } as Request)) return next();
     const ip = req.ip ?? 'unknown';
     const now = Date.now();
     let h = hits.get(ip);
@@ -37,7 +46,7 @@ export const securityHeaders: Mw = (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); // panels on other ports show Rx photos
-  if (req.path.startsWith('/v1/w/')) {
+  if (normPath(req.path).startsWith('/v1/w/')) {
     // A business's order page: plain HTML with no scripts, which its own website may show in a frame.
     res.setHeader('Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; base-uri 'none'; frame-ancestors *");

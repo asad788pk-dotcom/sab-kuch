@@ -16,7 +16,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { StorageService } from '../storage/storage.service';
 import { BankFields, BankService, readBank } from '../registration/bank';
 import { can } from '../../common/auth/permissions';
-import { scrubPii } from '../../common/security/pii';
+import { piiSearchSql, scrubPii } from '../../common/security/pii';
 import {
   assertPublicWebhookUrl, bool, lat, lng, money, newApiKey, newPublicCode, newWebhookSecret, nullable, optional, parse, phone, trim,
 } from './platform.util';
@@ -31,7 +31,7 @@ const ids = z.preprocess((v) => {
 const optPhone = z.preprocess((v) => (v === '' || v == null ? undefined : v), phone.optional());
 const optDate = z.preprocess((v) => (v === '' || v == null ? undefined : v),
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tareekh YYYY-MM-DD likhein').optional());
-const website = z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Website ka poora address likhein (https://...)').max(300).nullable().optional());
+const website = z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Website ka poora address likhein (https://...)').max(300).regex(/^https?:\/\//i, 'Website ka address http:// ya https:// se shuru ho').nullable().optional());
 
 /** Any business: shop, wholesaler, plumber, electrician ... (not pharmacy, which has its own form). */
 const Business = z.object({
@@ -138,7 +138,7 @@ export class BusinessesController {
 
   // ------------------------------------------------------------------ admin
   @Perm('people.view') @Get('admin/businesses')
-  async list(@Query('type') type?: string, @Query('q') q?: string, @Query('cityId') cityId = '1') {
+  async list(@Query('type') type?: string, @Query('q') q?: string, @Query('cityId') cityId = '1', @CurrentUser() me?: AuthUser) {
     const r = await this.db.query(
       `SELECT s.id, s.store_name, s.address, s.phone AS business_phone, s.is_verified, s.is_open, s.kyc_status, s.applied_at,
               s.description, s.visit_fee, s.website_url, s.public_code, s.category_ids, s.commission_rate, s.service_radius_m,
@@ -150,7 +150,7 @@ export class BusinessesController {
               (SELECT count(*) FROM orders o WHERE o.store_id = s.id AND o.source <> 'app')::int AS website_orders
        FROM stores s JOIN verticals v ON v.id = s.vertical_id JOIN users u ON u.id = s.owner_user_id
        WHERE s.city_id = $1 AND ($2::text IS NULL OR v.slug = $2)
-         AND ($3::text IS NULL OR s.store_name ILIKE '%' || $3 || '%' OR u.phone LIKE '%' || $3 || '%' OR u.full_name ILIKE '%' || $3 || '%')
+         AND ($3::text IS NULL OR s.store_name ILIKE '%' || $3 || '%' OR ${piiSearchSql(me, 'phone', 'u.phone', '$3')} OR u.full_name ILIKE '%' || $3 || '%')
        ORDER BY s.created_at DESC LIMIT 300`,
       [/^\d+$/.test(cityId) ? Number(cityId) : 1, type || null, q ? String(q).slice(0, 60) : null]);
     return r.rows;

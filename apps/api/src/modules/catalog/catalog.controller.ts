@@ -14,8 +14,8 @@ const Variant = z.object({
   label: z.string().max(60),                    // '500 g', '1 kg', 'Strip of 10'
   unitType: z.enum(UNIT_TYPES),
   unitValue: z.number().positive(),
-  price: z.number().nonnegative(),
-  discountPrice: z.number().nonnegative().nullable().optional(),
+  price: z.number().positive('Qeemat 0 se zyada likhein'), // 0 would make the item free by mistake
+  discountPrice: z.number().positive().nullable().optional(),
   stockQuantity: z.number().int().nonnegative().default(0),
   skuBarcode: z.string().optional(),
   isDefault: z.boolean().default(false),
@@ -50,6 +50,8 @@ export class CatalogController {
               ) ORDER BY v.display_order) FILTER (WHERE v.id IS NOT NULL), '[]') AS variants
        FROM products p LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_available
        WHERE p.store_id = $1 AND p.is_available
+         -- A shop the admin has not checked yet shows nothing to the public.
+         AND EXISTS (SELECT 1 FROM stores st WHERE st.id = p.store_id AND st.is_verified)
          -- An item with sizes shows while one size is on; an item with no size at all is "qeemat poochein".
          AND (v.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM product_variants x WHERE x.product_id = p.id))
          AND ($2::int IS NULL OR p.category_id = $2)
@@ -87,8 +89,8 @@ export class CatalogController {
   @Roles('vendor') @Patch('variants/:variantId')
   async updateVariant(@Param('variantId', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const b = z.object({
-      price: z.number().nonnegative().optional(),
-      discountPrice: z.number().nonnegative().nullable().optional(),
+      price: z.number().positive('Qeemat 0 se zyada likhein').optional(),
+      discountPrice: z.number().positive().nullable().optional(),
       stockDelta: z.number().int().optional(),
       isAvailable: z.boolean().optional(),
     }).parse(body);

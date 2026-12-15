@@ -9,6 +9,12 @@ abstract class MarketRepository {
   Future<List<Business>> nearby(String type, {int? categoryId, required double lat, required double lng});
   Future<Business> business(String id);
   Future<List<Product>> products(String storeId);
+
+  /// A shop's items matching [q] (the server searches the whole shop, also past the first pages).
+  Future<List<Product>> searchProducts(String storeId, String q);
+
+  /// The next page (30 items) of a big shop, after the first [products] load.
+  Future<List<Product>> productsPage(String storeId, int page);
   /// Saman from the nearby shops of one business type, optionally inside one box (and its smaller boxes).
   Future<List<Product>> browse(String type, {int? categoryId, required double lat, required double lng});
   Future<Cart> cart(String storeId);
@@ -30,6 +36,10 @@ abstract class MarketRepository {
   Future<PlacedGroup> checkoutAll({required List<String> parts, required String address, required double lat, required double lng, String? note});
   Future<OrderGroup> orderGroup(String id);
   Future<String?> cancelGroup(String id);
+
+  /// The newest group order placed after [since], if any: used when "Order lagayein" timed out,
+  /// to find out whether the order went through after all.
+  Future<String?> groupPlacedSince(DateTime since);
 }
 
 class ApiMarketRepository implements MarketRepository {
@@ -62,12 +72,24 @@ class ApiMarketRepository implements MarketRepository {
   Future<List<Product>> products(String storeId) async {
     final r = await _api.dio.get('/stores/$storeId/products', queryParameters: {'page': 1});
     final out = [for (final p in r.data as List) Product.fromJson(p as Map)];
-    // A big shop: read a few more pages (30 a page).
+    // A big shop: read a few more pages (30 a page); the rest comes with "Aur saman dekhein" or a search.
     for (var page = 2; page <= 6 && out.length == (page - 1) * 30; page++) {
       final more = await _api.dio.get('/stores/$storeId/products', queryParameters: {'page': page});
       out.addAll([for (final p in more.data as List) Product.fromJson(p as Map)]);
     }
     return out;
+  }
+
+  @override
+  Future<List<Product>> searchProducts(String storeId, String q) async {
+    final r = await _api.dio.get('/stores/$storeId/products', queryParameters: {'q': q, 'page': 1});
+    return [for (final p in r.data as List) Product.fromJson(p as Map)];
+  }
+
+  @override
+  Future<List<Product>> productsPage(String storeId, int page) async {
+    final r = await _api.dio.get('/stores/$storeId/products', queryParameters: {'page': page});
+    return [for (final p in r.data as List) Product.fromJson(p as Map)];
   }
 
   @override
@@ -137,6 +159,17 @@ class ApiMarketRepository implements MarketRepository {
 
   @override
   Future<String?> cancelGroup(String id) async => _s((await _api.dio.post('/order-groups/$id/cancel', data: const {})).data['message']);
+
+  @override
+  Future<String?> groupPlacedSince(DateTime since) async {
+    final rows = (await _api.dio.get('/order-groups/mine')).data as List;
+    for (final g in rows) {
+      final at = DateTime.tryParse('${(g as Map)['created_at']}');
+      // A minute of slack: the phone's clock and the server's are rarely the same.
+      if (at != null && at.isAfter(since.subtract(const Duration(minutes: 1)))) return '${g['id']}';
+    }
+    return null;
+  }
 }
 
 String? _s(Object? v) => v?.toString();
@@ -209,6 +242,11 @@ class FakeMarketRepository implements MarketRepository {
     await _wait();
     return _products;
   }
+  @override
+  Future<List<Product>> searchProducts(String storeId, String q) async =>
+      [for (final p in _products) if (p.name.toLowerCase().contains(q.toLowerCase())) p];
+  @override
+  Future<List<Product>> productsPage(String storeId, int page) async => const [];
   @override
   Future<List<Product>> browse(String type, {int? categoryId, required double lat, required double lng}) async {
     await _wait();
@@ -305,4 +343,7 @@ class FakeMarketRepository implements MarketRepository {
   Future<OrderGroup> orderGroup(String id) async => _group!;
   @override
   Future<String?> cancelGroup(String id) async => null;
+
+  @override
+  Future<String?> groupPlacedSince(DateTime since) async => null;
 }
