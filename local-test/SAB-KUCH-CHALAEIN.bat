@@ -194,13 +194,15 @@ echo.
 echo   1   Madad: yeh sab kaise chalta hai
 echo   2   Test numbers aur password
 echo   3   Nayi tabdeelian check karne ki list
+echo   4   Har karobar ki jaanch (kai dukanein ek screen par)
 echo   0   Wapas
 echo.
-choice /c 1230 /n /m "  Number dabayein: "
+choice /c 12340 /n /m "  Number dabayein: "
 set H=%errorlevel%
 if "%H%"=="1" start "" notepad "%LT%00-PEHLE-YEH-PARHEIN.txt"
 if "%H%"=="2" start "" notepad "%LT%TEST-ACCOUNTS.txt"
 if "%H%"=="3" start "" notepad "%LT%01-NAYI-TABDEELIAN-CHECK.txt"
+if "%H%"=="4" start "" notepad "%LT%MODULE-TEST-PARHEIN.txt"
 goto menu
 
 rem ================================================================== madadgaar

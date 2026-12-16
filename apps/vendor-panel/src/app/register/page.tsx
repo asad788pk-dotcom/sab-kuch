@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import { getMe, homeFor, type Me, type MyStore } from '@/lib/me';
+import { getMe, homeFor, workAs, type Me, type MyStore } from '@/lib/me';
 import { getSession, setSession } from '@/lib/session';
 import { getSocket } from '@/lib/socket';
 import { BANK_EMPTY, BankSection, OWNER_EMPTY, OwnerMore, type Form } from '@/components/RegFields';
@@ -53,7 +53,9 @@ export default function RegisterPage() {
     return () => { sock.off('kyc.decision', onDecision); clearInterval(t); };
   }, [load]);
 
-  const store: MyStore | undefined = me?.stores[me.stores.length - 1];
+  // The business this tab is working as (a login with several businesses picked it on the list); else the newest one.
+  const sid = typeof window === 'undefined' ? '' : getSession()?.storeId;
+  const store: MyStore | undefined = me?.stores.find((x) => x.id === sid) ?? me?.stores[me.stores.length - 1];
   useEffect(() => {
     // The CNIC comes back masked: never put it in the form. An owner who already gave it may leave the box empty.
     if (me && !f.ownerName) setF((x) => ({ ...x, ownerName: me.full_name ?? '', ownerFatherName: me.father_name ?? '',
@@ -92,9 +94,7 @@ export default function RegisterPage() {
   }
 
   function openPanel() {
-    const s = getSession()!;
-    if (store) setSession({ ...s, storeId: store.id });
-    if (store?.vertical_kind) localStorage.setItem('sab_vendor_kind', store.vertical_kind);
+    if (store && me) workAs(store, me.stores.length);
     window.location.href = homeFor(store?.vertical_kind ?? 'rx');
   }
 

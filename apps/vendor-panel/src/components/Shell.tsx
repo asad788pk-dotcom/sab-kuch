@@ -5,6 +5,7 @@ import { OpenSwitch } from './OpenSwitch';
 import { AppLinkButton, ViewSwitch } from './ViewMode';
 
 import { storeKind } from '@/lib/me';
+import { getSession } from '@/lib/session';
 import { tx } from '@/lib/lang';
 import { LangSwitch } from '@/components/Lang';
 
@@ -34,16 +35,22 @@ const SERVICE_NAV: Nav[] = [
 ];
 const SUB: Record<string, string> = { rx: tx('Pharmacy partner panel', 'فارمیسی پارٹنر پینل'), shop: tx('Shop partner panel', 'دکان پارٹنر پینل'), service: tx('Service partner panel', 'سروس پارٹنر پینل') };
 
-export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeName: string; children: React.ReactNode; onLogout?: () => void; page?: Page }) {
+export function Shell({ storeName: givenName, children, onLogout, page = 'rx' }: { storeName: string; children: React.ReactNode; onLogout?: () => void; page?: Page }) {
+  // Each business sees only its own menu: pharmacy = prescriptions, shop (food, grocery, plastic ...) = orders + items,
+  // service (plumber, electrician ...) = jobs. The pages and the server check the same thing again.
   const kind = storeKind();
   const nav = kind === 'shop' ? SHOP_NAV : kind === 'service' ? SERVICE_NAV : NAV;
+  const sess = DEMO ? null : getSession();
+  const sub = sess?.typeName ? `${sess.typeName} · ${tx('partner panel', 'پارٹنر پینل')}` : SUB[kind];
+  const many = (sess?.storeCount ?? 0) > 1;
+  const storeName = sess?.storeName || givenName;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="bg-plum text-white md:min-h-screen">
         <div className="flex items-start justify-between gap-3 px-5 py-4 md:block md:py-6">
           <div className="min-w-0">
             <div className="text-2xl font-extrabold tracking-tight">SAB KUCH</div>
-            <div className="text-sm text-white/70">{SUB[kind]}</div>
+            <div className="text-sm text-white/70">{sub}</div>
             <LangSwitch className="mt-2 text-white" />
           </div>
           {/* Phone: store name and Logout stay on top (the desktop shows them under the menu). */}
@@ -70,6 +77,7 @@ export function Shell({ storeName, children, onLogout, page = 'rx' }: { storeNam
             return <a key={n.label} href={n.href} className={cls}>{n.label}</a>;
           })}
         </nav>
+        {many && <a href="/choose/" className="mx-3 mb-3 flex min-h-10 items-center justify-center rounded-xl border border-white/30 px-3 text-sm font-semibold text-white hover:bg-white/10">⇄ {tx('Change business', 'کاروبار بدلیں')}</a>}
         <div className="hidden px-5 text-sm text-white/70 md:block">
           <div className="font-semibold text-white">{storeName}</div>
           {DEMO ? <div className="mt-1">{tx('Demo mode · sample data', 'ڈیمو موڈ · نمونہ ڈیٹا')}</div> : onLogout && <button className="mt-2 underline" onClick={onLogout}>{tx('Log out', 'لاگ آؤٹ')}</button>}

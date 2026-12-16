@@ -5,6 +5,7 @@ import { bookingsApi, type Booking } from '@/lib/biz';
 import { ordersApi, type OrderItem, type StoreOrder } from '@/lib/orders';
 import { kindLabel, rupees, rxApi, rxName, supplyLabel, type InboxRow } from '@/lib/rx';
 import { getSession } from '@/lib/session';
+import { storeKind } from '@/lib/me';
 import { getSocket } from '@/lib/socket';
 import { ding, left, useNow, used } from '@/lib/timer';
 import { tx } from '@/lib/lang';
@@ -30,11 +31,15 @@ export function NewWorkAlert() {
   const load = useCallback(async () => {
     if (!s || DEMO) return;
     try {
+      // Only this business's own kind of work: a pharmacy hears prescriptions and orders, a shop (food, plastic ...)
+      // its orders, a plumber or electrician its job requests. Nothing from another type ever rings here.
+      const kind = storeKind();
+      const none = <T,>() => Promise.resolve([] as T[]);
       const [inbox, orders, jobs] = await Promise.all([
-        rxApi.inbox(s.storeId).catch(() => [] as InboxRow[]),
-        ordersApi.list(s.storeId).catch(() => [] as StoreOrder[]),
-        // Service partners (plumber, electrician...): new job requests ring on every page, not only on Bookings.
-        window.location.pathname.startsWith('/bookings') ? Promise.resolve([] as Booking[]) : bookingsApi.open(s.storeId).catch(() => [] as Booking[]),
+        kind === 'rx' ? rxApi.inbox(s.storeId).catch(() => [] as InboxRow[]) : none<InboxRow>(),
+        kind !== 'service' ? ordersApi.list(s.storeId).catch(() => [] as StoreOrder[]) : none<StoreOrder>(),
+        // Service partners: new job requests ring on every page, not only on Bookings.
+        kind !== 'service' || window.location.pathname.startsWith('/bookings') ? none<Booking>() : bookingsApi.open(s.storeId).catch(() => [] as Booking[]),
       ]);
       // A customer who already said yes to our price comes first.
       const next: Item[] = [

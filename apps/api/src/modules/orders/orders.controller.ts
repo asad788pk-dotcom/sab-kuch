@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
@@ -157,6 +158,7 @@ export class OrdersController {
   @Roles('vendor') @Get('store/:storeId')
   async storeOrders(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status: string | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx', 'shop']); // a plumber has jobs, not orders
     const r = await this.db.query(
       `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
               handover_count, change_status, customer_changed, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop

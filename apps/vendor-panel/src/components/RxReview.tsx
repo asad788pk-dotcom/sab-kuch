@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import type { ExtractedMedicine, VerifiedLine } from '@sab/shared';
+import { rxBill, rxIsOtherMedicine, type ExtractedMedicine, type VerifiedLine } from '@sab/shared';
 import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
@@ -65,7 +65,7 @@ function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem: { uni
     name: s ? s.name.replace(/\s+\d.*$/, '') : aiName, strength: m.strength ?? '',
     quantity: m.quantity_suggested ?? 1, unitLabel,
     unitPrice: s ? num(s.price) : mem?.unit_price ?? 0, variantId: s?.variant_id ?? null,
-    isSubstitute: sub, isAvailable: true, note: sub ? tx(`instead of ${aiName}`, `${aiName} کی جگہ`) : '',
+    isSubstitute: sub, isAvailable: true, note: sub ? subNote(aiName) : '',
     priceFrom: s ? 'catalog' : mem ? 'memory' : null,
     // Filled from the prescription where the AI could read it; the pharmacist checks and corrects.
     perDay: days ? perDayFromAi(m.frequency, m.dose) : null,
@@ -99,12 +99,15 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   const set = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? capped({ ...l, ...patch }, patch, days) : l)));
   const pending = lines.filter((l) => l.decision === 'pending').length;
   const billable = lines.filter((l) => l.decision !== 'rejected' && l.decision !== 'pending');
-  const subtotal = billable.filter((l) => l.isAvailable).reduce((a, l) => a + l.quantity * l.unitPrice, 0);
+  // Same sum as the server (packages/shared rx-bill): not-available lines cost nothing, removed ones are off the bill.
+  const subtotal = rxBill(billable.map((l) => ({ action: l.decision, quantity: l.quantity, unit_price: l.unitPrice, is_available: l.isAvailable }))).subtotal;
   const km = rx.distance_m / 1000;
   // Same zone formula as the API (pricing.ts): Rs 100 for the first 2 km, then Rs 20 per km.
   const deliveryEst = 100 + Math.max(0, km - 2) * 20;
   const left = Math.max(0, Math.round((new Date(rx.expires_at).getTime() - now) / 60_000));
-  const incomplete = billable.some((l) => !l.name.trim() || l.quantity < 1 || !(l.unitPrice > 0) || !l.unitLabel.trim());
+  // A medicine marked "not available" is not billed, so it needs only its name (no price or quantity work).
+  const incomplete = billable.some((l) => !l.name.trim() || (l.isAvailable && (l.quantity < 1 || !(l.unitPrice > 0) || !l.unitLabel.trim())));
+  const notGiven = billable.filter((l) => !l.isAvailable).length;
   // Limited days: every medicine being sent needs its dose filled in, and no more units than the days allow.
   const noDose = days ? billable.filter((l) => l.isAvailable && lineMax(l, days) == null).length : 0;
   const overDays = days ? billable.some((l) => l.isAvailable && l.quantity > (lineMax(l, days) ?? Infinity)) : false;
@@ -113,7 +116,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   const blockReason = !session.isPharmacist ? tx('Only a registered pharmacist can send a price.', 'صرف رجسٹرڈ فارماسسٹ قیمت بھیج سکتا ہے۔')
     : pending ? tx(`${pending} medicines still need a decision.`, `${pending} دوائی پر ابھی فیصلہ باقی ہے۔`)
     : !billable.length ? tx('There must be at least one medicine.', 'کم از کم ایک دوائی ہونی چاہیے۔')
-    : incomplete ? tx('Fill in the name, quantity and price of every medicine.', 'ہر دوائی کا نام، مقدار اور قیمت بھریں۔')
+    : incomplete ? tx('Fill in the name, quantity and price of every medicine being given (a medicine marked "Not available" needs no price).', 'جو دوائی دے رہے ہیں اس کا نام، مقدار اور قیمت بھریں ("نہیں ہے" والی دوائی کی قیمت نہیں چاہیے)۔')
     : noDose ? tx(`Fill in "per day" and "per unit" for ${noDose} medicines (the customer asked for only ${supplyLabel(days)}).`, `${noDose} دوائی کا "روزانہ کتنی" اور "ایک یونٹ میں کتنی" لکھیں (کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے)۔`)
     : overDays ? tx(`The customer asked for only ${supplyLabel(days)}: the quantity is over the limit.`, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے: تعداد حد سے زیادہ ہے۔`) : null;
 
@@ -253,6 +256,7 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
           </label>
           <dl className="mt-4 space-y-1 text-[15px]">
             <div className="flex justify-between"><dt>{tx('Medicines (', 'دوائیاں (')}{billable.filter((l) => l.isAvailable).length})</dt><dd className="font-semibold tabular-nums">{rupees(subtotal)}</dd></div>
+            {notGiven > 0 && <div className="flex justify-between text-black/60"><dt>{tx('Not available (not in the bill)', 'نہیں ہے (بل میں شامل نہیں)')}</dt><dd className="tabular-nums">{notGiven}</dd></div>}
             <div className="flex justify-between text-black/60"><dt>{tx('Delivery (estimate, the server confirms)', 'ڈیلیوری (اندازہ، سرور پکا کرے گا)')}</dt><dd className="tabular-nums">{rupees(deliveryEst)}</dd></div>
             <div className="flex justify-between border-t border-line pt-2 text-lg font-extrabold"><dt>{tx('Total for the customer', 'کسٹمر کو کل')}</dt><dd className="tabular-nums">{rupees(subtotal + deliveryEst)}</dd></div>
           </dl>
@@ -270,22 +274,45 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
   );
 }
 
+/** The note a substitute line carries for the customer: "Risek کی جگہ". */
+const subNote = (asked: string) => tx(`instead of ${asked}`, `${asked} کی جگہ`);
+
+/**
+ * The pharmacist types a new name on a line: from now on it is that medicine. The old catalog link goes
+ * (its price was locked to the old item, and the stock would come off the wrong product); the price stays
+ * for them to change. On a line the customer asked for, a different medicine is marked "Substitute" with
+ * the note "X کی جگہ" by itself. Only this line changes; the other lines and their totals stay as they are.
+ */
+function renamed(l: Line, name: string): Partial<Line> {
+  const p: Partial<Line> = { name };
+  if (l.variantId) { p.variantId = null; p.priceFrom = null; }
+  if (l.ai && name.trim()) {
+    const asked = l.ai.brand_name ?? l.ai.raw_text;
+    const other = rxIsOtherMedicine([asked], name);
+    p.isSubstitute = other;
+    if (!l.note.trim() || l.note === subNote(asked)) p.note = other ? subNote(asked) : '';
+  }
+  return p;
+}
+
 function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: number; l: Line; days: number | null; storeId: string; sugg: CatalogSuggestion[]; set: (p: Partial<Line>) => void; remove: () => void }) {
   const ai = l.ai;
   // Hand-added medicine: look it up in the pharmacy's own catalog as the name is typed.
   const [found, setFound] = useState<CatalogSuggestion[]>([]);
+  // Also for a line the pharmacist is changing: typing a substitute's name finds it in the catalog.
+  const typing = !ai || l.editing;
   useEffect(() => {
-    if (ai || l.variantId || l.name.trim().length < 3) return;
+    if (!typing || l.variantId || l.name.trim().length < 3) return;
     const t = setTimeout(() => { rxApi.catalog(storeId, l.name.trim()).then(setFound).catch(() => setFound([])); }, 400);
     return () => clearTimeout(t);
-  }, [ai, l.name, l.variantId, storeId]);
+  }, [typing, l.name, l.variantId, storeId]);
   const [remembered, setRemembered] = useState<PriceMemory[]>([]);
   useEffect(() => {
-    if (ai || l.name.trim().length < 3) { setRemembered([]); return; }
+    if (!typing || l.name.trim().length < 3) { setRemembered([]); return; }
     const t = setTimeout(() => { rxApi.priceMemory(storeId, `${l.name} ${l.strength}`.trim()).then(setRemembered).catch(() => setRemembered([])); }, 400);
     return () => clearTimeout(t);
-  }, [ai, l.name, l.strength, storeId]);
-  const sugg = ai ? aiSugg : found;
+  }, [typing, l.name, l.strength, storeId]);
+  const sugg = ai ? [...aiSugg, ...found.filter((f) => !aiSugg.some((s) => s.variant_id === f.variant_id))] : found;
   const conf = ai ? Math.round(ai.confidence * 100) : null;
   const controlled = !!ai?.is_controlled_suspected;
   const decided = l.decision !== 'pending';
@@ -343,7 +370,7 @@ function LineCard({ n, l, days, storeId, sugg: aiSugg, set, remove }: { n: numbe
               </select>
             </label>
           )}
-          <Field className="sm:col-span-3" label={tx('Medicine name', 'دوائی کا نام')} value={l.name} onChange={(v) => set({ name: v })} />
+          <Field className="sm:col-span-3" label={tx('Medicine name', 'دوائی کا نام')} value={l.name} onChange={(v) => set(renamed(l, v))} />
           {remembered.length > 0 && !l.variantId && (
             <div className="flex flex-wrap gap-1.5 sm:col-span-6">
               {remembered.slice(0, 4).map((m) => (
@@ -397,9 +424,10 @@ function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number
     (all[i + 1] ?? all[i])?.focus();
     all[i + 1]?.select();
   };
+  const off = !l.isAvailable;
   return (
-    <div className="mt-3 rounded-xl bg-screen p-2.5">
-      <div className="flex flex-wrap items-end gap-2">
+    <div className={`mt-3 rounded-xl p-2.5 ${off ? 'bg-black/5' : 'bg-screen'}`}>
+      <div className={`flex flex-wrap items-end gap-2 ${off ? 'opacity-50' : ''}`}>
         <div>
           <div className="text-[12px] font-semibold text-black/55">{tx('Quantity', 'تعداد')}</div>
           <div className="mt-0.5 flex h-11 items-center rounded-xl border border-line bg-white">
@@ -424,15 +452,22 @@ function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number
         </label>
         <div className="ml-auto text-right">
           <div className="text-[12px] font-semibold text-black/55">{tx('Total', 'کل')}</div>
-          <div className="text-xl font-extrabold tabular-nums">{rupees(l.quantity * l.unitPrice)}</div>
+          <div className={`text-xl font-extrabold tabular-nums ${off ? 'line-through' : ''}`}>{rupees(off ? 0 : l.quantity * l.unitPrice)}</div>
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
         {l.priceFrom === 'memory' && <span className="text-ok">{tx('Last time\'s price', 'پچھلی دفعہ والی قیمت')}</span>}
         {l.priceFrom === 'catalog' && <span className="text-ok">{tx('Catalog price', 'کیٹلاگ کی قیمت')}</span>}
-        {!l.unitPrice && <span className="font-semibold text-warn">{tx('Enter price', 'قیمت لکھیں')}</span>}
+        {!l.unitPrice && !off && <span className="font-semibold text-warn">{tx('Enter price', 'قیمت لکھیں')}</span>}
+        {off && <span className="font-semibold text-black/60">{tx('Not available: not in the bill, the customer is told', 'نہیں ہے: بل میں شامل نہیں، کسٹمر کو بتا دیا جائے گا')}</span>}
         {max != null && <span className="font-semibold text-warn">{tx('Limit:', 'حد:')} {max} {l.unitLabel}</span>}
         {children}
+        {!disabled && (
+          <button type="button" onClick={() => accept({ isAvailable: off })} aria-pressed={off}
+            className={`ml-auto h-9 rounded-lg border px-3 font-semibold ${off ? 'border-ok bg-okbg text-ok' : 'border-line bg-white text-black/70'}`}>
+            {off ? tx('Available again', 'ہے، بل میں ڈالیں') : tx('Not available', 'نہیں ہے')}
+          </button>
+        )}
       </div>
       <datalist id="sk-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
     </div>

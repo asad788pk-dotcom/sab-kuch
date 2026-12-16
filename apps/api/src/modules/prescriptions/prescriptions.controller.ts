@@ -4,6 +4,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
@@ -110,6 +111,7 @@ export class PrescriptionsController {
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests')
   async inbox(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('status') status = 'open', @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     const r = await this.db.query(
       `SELECT r.id, r.status, r.kind, r.supply_days, r.ai_flags, r.ai_overall_confidence, r.expires_at, b.distance_m, b.seen_at,
               q.id AS my_quotation_id, q.status AS my_quotation_status,
@@ -128,38 +130,43 @@ export class PrescriptionsController {
 
   /** This pharmacy's remembered prices for medicines matching q (for medicines added by hand). */
   @Roles('vendor') @Get('pharmacy/:storeId/price-memory')
-  priceMemory(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('q') q = '', @CurrentUser() u: AuthUser) {
+  async priceMemory(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('q') q = '', @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     return q.trim().length < 2 ? [] : this.rx.priceMemory(storeId, q);
   }
 
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id')
-  view(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async view(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     return this.rx.pharmacistView(storeId, id);
   }
 
   /** Human-in-the-loop gate: only a registered pharmacist of the store can submit. */
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/quotation')
-  quote(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
+  async quote(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
         @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertPharmacist(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     const b = SubmitQuote.parse(body);
     return this.rx.submitQuotation(storeId, u.sub, id, b.lines, b);
   }
 
   /** "Qubool karein" on the new-prescription popup (inside the accept timer). Starts the price timer. */
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/accept')
-  accept2(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async accept2(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     return this.rx.acceptRequest(storeId, id);
   }
 
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/decline')
-  decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
+  async decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
           @Body() raw: unknown, @CurrentUser() u: AuthUser) {
     const b = z.object({ reason: z.string().trim().max(200).optional() }).parse(raw ?? {});
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     return this.rx.decline(storeId, id, b.reason ?? 'not_available');
   }
 }

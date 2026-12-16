@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
+import { DatabaseService } from '../../database/database.service';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Perm, Roles } from '../../common/auth/decorators';
 import { can } from '../../common/auth/permissions';
@@ -29,7 +31,7 @@ const Reason = z.object({ reason: optional(300) });
 /** Service bookings: customer app (book, follow, cancel), partner panel (take a job, go, finish), office. */
 @Controller()
 export class BookingsController {
-  constructor(private bookings: BookingsService) {}
+  constructor(private bookings: BookingsService, private db: DatabaseService) {}
 
   // ------------------------------------------------------------------ customer app
   @Roles('customer') @Post('bookings')
@@ -53,45 +55,52 @@ export class BookingsController {
 
   // ------------------------------------------------------------------ provider (partner panel)
   @Roles('vendor') @Get('provider/:storeId/bookings/open')
-  open(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser) {
+  async open(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     return this.bookings.openFor(storeId);
   }
 
   @Roles('vendor') @Get('provider/:storeId/bookings')
-  jobs(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('all') all: string | undefined, @CurrentUser() u: AuthUser) {
+  async jobs(@Param('storeId', ParseUUIDPipe) storeId: string, @Query('all') all: string | undefined, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     return this.bookings.forStore(storeId, all === '1');
   }
 
   @Roles('vendor') @Post('provider/:storeId/bookings/:id/accept')
-  accept(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+  async accept(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     return this.bookings.accept(storeId, u.sub, id, parse(Accept, body ?? {}));
   }
 
   @Roles('vendor') @Post('provider/:storeId/bookings/:id/decline')
-  decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+  async decline(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     return this.bookings.decline(storeId, id);
   }
 
   @Roles('vendor') @Post('provider/:storeId/bookings/:id/status')
-  move(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+  async move(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     const b = parse(z.object({ status: z.enum(['on_the_way', 'started']) }), body);
     return this.bookings.move(storeId, u.sub, id, b.status);
   }
 
   @Roles('vendor') @Post('provider/:storeId/bookings/:id/release')
-  release(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+  async release(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     return this.bookings.release(storeId, u.sub, id, parse(Reason, body ?? {}).reason);
   }
 
   @Roles('vendor') @Post('provider/:storeId/bookings/:id/complete')
-  complete(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+  async complete(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['service']);
     const b = parse(z.object({
       finalAmount: z.coerce.number().min(0).max(5_000_000),
       code: z.string().trim().regex(/^\d{4}$/, tt('Enter the customer\'s 4-digit code', 'کسٹمر کا 4 ہندسوں کا کوڈ لکھیں')),

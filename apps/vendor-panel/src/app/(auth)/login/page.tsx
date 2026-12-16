@@ -1,13 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { setSession } from '@/lib/session';
+import { afterLogin } from '@/lib/me';
+import { isTabOnly, setSession, setTabOnly } from '@/lib/session';
 import { tx } from '@/lib/lang';
 import { LangSwitch } from '@/components/Lang';
 
 interface VerifyRes { accessToken: string; refreshToken: string; user: { role: string; storeIds?: string[]; pharmacistStoreIds?: string[] } }
 
-/** Login for pharmacy staff: mobile number, then password (or SMS code when the server uses codes). Picks the first store where the person is a pharmacist. */
+/** Login for every business (pharmacy, shop, service): mobile number, then password (or SMS code). One business opens its own home; several show the list. */
 export default function LoginPage() {
   const [phone, setPhone] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -22,6 +23,10 @@ export default function LoginPage() {
   const [pw1, setPw1] = useState('');
   const [pw2, setPw2] = useState('');
   const [needCode, setNeedCode] = useState(false);
+  // Testing several businesses side by side in one browser: this tab keeps its own login.
+  const [tabOnly, setTabOnlyState] = useState(false);
+  useEffect(() => setTabOnlyState(isTabOnly()), []);
+  const pickTabOnly = (on: boolean) => { setTabOnly(on); setTabOnlyState(on); };
 
   async function run(f: () => Promise<void>) {
     setBusy(true); setErr(null);
@@ -54,10 +59,10 @@ export default function LoginPage() {
       ? await api<VerifyRes>('/auth/password/login', { method: 'POST', body: JSON.stringify({ phone: sentTo, password: code }) })
       : await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
     if (r.user.role === 'rider') throw new Error(tx('This number is a rider account. Use a different number for a business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
-    const storeId = r.user.pharmacistStoreIds?.[0] ?? r.user.storeIds?.[0] ?? '';
+    const storeId = r.user.storeIds?.length === 1 ? r.user.storeIds[0] : '';
     setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
-    // No pharmacy yet: the sign-up form. A pharmacy waiting for approval: the waiting page (RxWorkbench checks).
-    window.location.href = storeId ? '/prescriptions/' : '/register/'; // non-pharmacy stores are sent on to their own home
+    // One business: its own home page (pharmacy, shop or service). Several: "which business?". None yet: the sign-up form.
+    await afterLogin();
   });
 
   return (
@@ -95,6 +100,11 @@ export default function LoginPage() {
           <>
             <label className="block text-sm font-semibold">{tx('Mobile number', 'موبائل نمبر')}
               <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="03xx xxxxxxx" className="mt-1 h-12 w-full rounded-xl border border-line px-3 text-base font-normal" />
+            </label>
+            <label className="mt-3 flex items-start gap-2 rounded-xl bg-black/[0.04] p-2.5 text-sm">
+              <input type="checkbox" checked={tabOnly} onChange={(e) => pickTabOnly(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>{tx('Separate account in this tab only (to open several businesses side by side in one browser, e.g. for testing)',
+                'صرف اس ٹیب میں الگ اکاؤنٹ (ایک ہی براؤزر میں کئی کاروبار ساتھ ساتھ کھولنے کے لیے، جیسے ٹیسٹ میں)')}</span>
             </label>
             <button disabled={busy} onClick={send} className="mt-4 h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{tx('Next', 'آگے')}</button>
             <button onClick={() => { setSignup(true); setErr(null); setCode(''); }} className="mt-3 h-12 w-full rounded-xl border-2 border-brand font-bold text-brand">{tx('Create new account', 'نیا اکاؤنٹ بنائیں')}</button>

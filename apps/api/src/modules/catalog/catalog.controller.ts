@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { productPhoto } from '../photos/product-photos.controller';
 import { pageNo } from '../../common/paging';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Public, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
@@ -68,7 +69,13 @@ export class CatalogController {
   @Roles('vendor') @Post('stores/:storeId/products')
   async create(@Param('storeId', ParseUUIDPipe) storeId: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx', 'shop']); // a plumber or electrician has no items to sell
     const b = CreateProduct.parse(body);
+    // A food shop's item can't go into a pharmacy or plastic category (it would show in the wrong place for customers).
+    if (b.categoryId != null && !(await this.db.one(
+      `SELECT 1 FROM categories c JOIN stores s ON s.vertical_id = c.vertical_id WHERE c.id = $1 AND s.id = $2`, [b.categoryId, storeId]))) {
+      throw new BadRequestException({ message: tt('This category is not this business\'s', 'یہ کیٹیگری اس کاروبار کی نہیں'), field: 'categoryId' });
+    }
     return this.db.tx(async (c) => {
       const p = await this.db.one(
         `INSERT INTO products (store_id, vertical_id, category_id, master_product_id, name, description, image_urls, is_rx_only)
