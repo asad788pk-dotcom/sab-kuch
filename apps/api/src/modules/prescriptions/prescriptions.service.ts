@@ -1,6 +1,6 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException,
   OnModuleDestroy, OnModuleInit,
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
@@ -33,6 +33,8 @@ import { t as tt } from '../../common/i18n';
  */
 const LATE_OFFER_EVERY_MS = 20_000;
 const MAX_STORES_PER_REQUEST = 25;
+/** "Nuskha dobara parhein": AI re-reads per pharmacy per request. */
+const REREAD_LIMIT = 3;
 
 @Injectable()
 export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
@@ -321,7 +323,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const r = await this.db.one(
       `SELECT id, status, kind, supply_days, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at
        FROM prescription_requests WHERE id=$1`, [requestId]);
-    const extraction: PrescriptionExtraction | null = r.ai_extracted_data;
+    // A pharmacy that pressed "Nuskha dobara parhein" works from its own new reading.
+    const extraction: PrescriptionExtraction | null = b.ai_reread ?? r.ai_extracted_data;
     const suggestions: Record<number, unknown[]> = {};
     for (const m of extraction?.medicines ?? []) {
       const q = [m.brand_name ?? m.generic_name ?? m.raw_text, m.strength].filter(Boolean).join(' ');
@@ -345,7 +348,54 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       if (hit) memory[m.line_index] = { unit_label: hit.unit_label, unit_price: hit.unit_price };
     });
     const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
-    return { ...r, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory };
+    return { ...r, ai_extracted_data: extraction, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory,
+      rereads_left: Math.max(0, REREAD_LIMIT - (b.reread_count ?? 0)) };
+  }
+
+  /**
+   * "Nuskha dobara parhein": the AI reads this request's photos again for this pharmacy only. The new
+   * reading is kept on the pharmacy's own broadcast row (the customer and other pharmacies keep theirs),
+   * and its bill is checked against it. A few tries per request, so a stuck button can't run up AI costs.
+   * With no photo (a typed list) there is nothing to read again: the panel just starts the lines over.
+   */
+  async reread(storeId: string, requestId: string) {
+    const r = await this.db.one(
+      `SELECT r.id, r.status, r.kind, r.image_urls, r.customer_items, r.expires_at, b.declined_at, b.reread_count
+       FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
+       WHERE r.id = $1`, [requestId, storeId]);
+    if (!r || r.declined_at) throw new ForbiddenException();
+    if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
+      throw new ConflictException(tt('This prescription is closed.', 'یہ نسخہ بند ہو چکا۔'));
+    }
+    if (!r.image_urls?.length) return this.pharmacistView(storeId, requestId);
+    if ((r.reread_count ?? 0) >= REREAD_LIMIT) {
+      throw new ConflictException(tt(`The AI has already read this prescription again ${REREAD_LIMIT} times.`,
+        `AI یہ نسخہ پہلے ہی ${REREAD_LIMIT} دفعہ دوبارہ پڑھ چکا ہے۔`));
+    }
+    // Count the try first, so two quick presses can't go past the limit.
+    const ok = await this.db.query(
+      `UPDATE prescription_broadcasts SET reread_count = reread_count + 1
+       WHERE request_id=$1 AND store_id=$2 AND reread_count < $3`, [requestId, storeId, REREAD_LIMIT]);
+    if (!ok.rowCount) throw new ConflictException(tt('Please wait, the AI is already reading it.', 'ذرا رکیں، AI پہلے ہی پڑھ رہا ہے۔'));
+    let extraction: PrescriptionExtraction;
+    try {
+      extraction = (await this.ocr.extract(r.image_urls, r.kind === 'prescription' ? 'prescription' : 'pack')).extraction;
+    } catch (e: any) {
+      this.log.error(`Re-read failed for ${requestId} (${storeId}): ${e.message}`);
+      // A failed read doesn't use up a try.
+      await this.db.query(`UPDATE prescription_broadcasts SET reread_count = GREATEST(0, reread_count - 1)
+        WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]).catch(() => undefined);
+      throw new ServiceUnavailableException(tt('The AI could not read it just now. Please try again in a moment.',
+        'AI ابھی نہیں پڑھ سکا۔ تھوڑی دیر بعد دوبارہ دبائیں۔'));
+    }
+    const typed: { name: string; quantity: number; unit?: string }[] = r.customer_items ?? [];
+    if (typed.length) extraction.medicines.push(...this.typedExtraction(typed, extraction.medicines.length).medicines);
+    if (r.kind === 'prescription' && !extraction.is_prescription && !extraction.flags.includes('not_a_prescription')) {
+      extraction.flags.push('not_a_prescription');
+    }
+    await this.db.query(`UPDATE prescription_broadcasts SET ai_reread = $3 WHERE request_id=$1 AND store_id=$2`,
+      [requestId, storeId, extraction]);
+    return this.pharmacistView(storeId, requestId);
   }
 
   /** Medicines this pharmacy priced before, matching what the pharmacist is typing. */
@@ -366,10 +416,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
                         lines: VerifiedLine[], opts: { deliveryMode: 'store_rider' | 'platform_rider'; etaMinutes?: number; note?: string }) {
     const out = await this.db.tx(async (c) => {
       const r = await this.db.one(
-        `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat
+        `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat, b.ai_reread AS store_reading
          FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
          WHERE r.id = $1 FOR UPDATE OF r`, [requestId, storeId], c);
       if (!r) throw new NotFoundException();
+      // The reading this pharmacy priced from: its own re-read if it asked for one.
+      const reading: PrescriptionExtraction | null = r.store_reading ?? r.ai_extracted_data;
       if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
         throw new ConflictException(tt('This prescription is closed.', 'یہ نسخہ بند ہو چکا۔'));
       }
@@ -386,7 +438,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         await this.db.query(`UPDATE prescription_broadcasts SET accepted_at = NOW() WHERE request_id=$1 AND store_id=$2`, [requestId, storeId], c);
       }
 
-      const aiLines: number[] = (r.ai_extracted_data?.medicines ?? []).map((m: any) => m.line_index);
+      const aiLines: number[] = (reading?.medicines ?? []).map((m: any) => m.line_index);
       const answered = new Set(lines.filter((l) => l.ai_line_index !== null).map((l) => l.ai_line_index));
       const missing = aiLines.filter((i) => !answered.has(i));
       if (missing.length) throw new BadRequestException({ code: 'UNREVIEWED_LINES', lines: missing });
@@ -469,7 +521,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
            days && l.per_day && l.per_unit ? maxUnits(days, l.per_day, l.per_unit) : null], c);
       }
       // Correction log: AI accuracy dashboard + prompt tuning data
-      const aiByIndex = new Map((r.ai_extracted_data?.medicines ?? []).map((m: any) => [m.line_index, m]));
+      const aiByIndex = new Map((reading?.medicines ?? []).map((m: any) => [m.line_index, m]));
       for (const l of lines) {
         await this.db.query(
           `INSERT INTO ocr_corrections (request_id, quotation_id, pharmacist_user_id, ai_line_index, action, ai_value, corrected_value)

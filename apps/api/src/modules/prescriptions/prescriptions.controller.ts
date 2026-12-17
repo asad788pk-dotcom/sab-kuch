@@ -143,6 +143,14 @@ export class PrescriptionsController {
     return this.rx.pharmacistView(storeId, id);
   }
 
+  /** "Nuskha dobara parhein": the AI reads the photos again for this pharmacy; returns the same view as GET. */
+  @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/reread')
+  async reread(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
+    return this.rx.reread(storeId, id);
+  }
+
   /** Human-in-the-loop gate: only a registered pharmacist of the store can submit. */
   @Roles('vendor') @Post('pharmacy/:storeId/rx-requests/:id/quotation')
   async quote(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,

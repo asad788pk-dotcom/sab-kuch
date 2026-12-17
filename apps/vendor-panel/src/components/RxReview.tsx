@@ -4,6 +4,7 @@ import { rxBill, rxIsOtherMedicine, type ExtractedMedicine, type VerifiedLine } 
 import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
+import { PhotoViewer } from './PhotoViewer';
 import { tx } from '@/lib/lang';
 
 type Decision = 'pending' | 'confirmed' | 'edited' | 'rejected' | 'added';
@@ -74,22 +75,43 @@ function fromAi(m: ExtractedMedicine, sugg: CatalogSuggestion[] = [], mem: { uni
   return capped(line, { perDay: line.perDay }, days);
 }
 
+/**
+ * After "Nuskha dobara parhein": the line as the AI read it, with quantity and price at 0 for the
+ * pharmacist to fill in again (no catalog or last-time price filled in). The customer's days still
+ * cap the quantity as soon as it is entered.
+ */
+function zeroed(m: ExtractedMedicine, days: number | null): Line {
+  const unitLabel = m.unit ?? m.dosage_form ?? 'tablet';
+  return {
+    key: `ai-${m.line_index}-${Math.random().toString(36).slice(2, 6)}`, ai: m, decision: 'pending', editing: false,
+    name: m.brand_name ?? m.generic_name ?? m.raw_text, strength: m.strength ?? '',
+    quantity: 0, unitLabel, unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
+    perDay: days ? perDayFromAi(m.frequency, m.dose) : null,
+    perUnit: days ? perUnitFromLabel(unitLabel) : null,
+  };
+}
+
 const blank = (): Line => ({
   key: `add-${Math.random().toString(36).slice(2, 8)}`, ai: null, decision: 'added', editing: true,
   name: '', strength: '', quantity: 1, unitLabel: 'tablet', unitPrice: 0, variantId: null, isSubstitute: false, isAvailable: true, note: '', priceFrom: null,
   perDay: null, perUnit: 1,
 });
 
-export function RxReview({ rx, session, now, onSent, onDeclined }: {
+export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
   rx: RxDetail; session: Session; now: number; onSent: (total: number) => void; onDeclined: () => void;
 }) {
+  // Replaced by the new reading when the pharmacist presses "Nuskha dobara parhein".
+  const [rx, setRx] = useState(first);
   const ex = rx.ai_extracted_data;
   /** "Kitne din ki dawai": the customer's days; null = the full course on the prescription (no limit). */
   const days = rx.supply_days ?? null;
   const [lines, setLines] = useState<Line[]>(() => ex?.medicines.map((m) => fromAi(m, rx.suggestions[String(m.line_index)], rx.memory?.[String(m.line_index)], days)) ?? []);
   const [img, setImg] = useState(0);
-  const [zoom, setZoom] = useState(false);
+  const [full, setFull] = useState(false);
   const [rotate, setRotate] = useState(0);
+  const [rereading, setRereading] = useState(false);
+  const [rereadNote, setRereadNote] = useState<string | null>(null);
+  const [rereadErr, setRereadErr] = useState<string | null>(null);
   const [mode, setMode] = useState<'platform_rider' | 'store_rider'>('platform_rider');
   const [eta, setEta] = useState(35);
   const [note, setNote] = useState('');
@@ -130,7 +152,8 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       strength: l.strength.trim() || null,
       dosage_form: l.ai?.dosage_form ?? null,
       variant_id: l.variantId,
-      quantity: l.quantity,
+      // A removed or "not available" line left at 0 after a re-read still goes as 1 (it is not billed).
+      quantity: Math.max(1, l.quantity),
       unit_label: l.unitLabel.trim(),
       unit_price: l.unitPrice,
       is_substitute: l.isSubstitute,
@@ -145,6 +168,33 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
       setErr((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** "Nuskha dobara parhein": after a yes, the AI reads the photo again and every line starts over at 0. */
+  async function reread() {
+    const photo = rx.image_urls.length > 0;
+    const ask = photo
+      ? tx('The AI will read the prescription again. Everything you entered (quantities, prices, decisions, medicines you added) will be cleared and start from 0. Continue?',
+        'AI نسخہ دوبارہ پڑھے گا۔ آپ نے جو کچھ لکھا ہے (تعداد، قیمت، فیصلے، شامل کی گئی دوائیاں) سب مٹ جائے گا اور صفر سے شروع ہو گا۔ جاری رکھیں؟')
+      : tx('Everything you entered (quantities, prices, decisions, medicines you added) will be cleared and start from 0. Continue?',
+        'آپ نے جو کچھ لکھا ہے (تعداد، قیمت، فیصلے، شامل کی گئی دوائیاں) سب مٹ جائے گا اور صفر سے شروع ہو گا۔ جاری رکھیں؟');
+    if (!window.confirm(ask)) return;
+    setRereading(true);
+    setRereadErr(null);
+    setRereadNote(null);
+    try {
+      const d = await rxApi.reread(session.storeId, rx.id);
+      setRx(d);
+      setLines(d.ai_extracted_data?.medicines.map((m) => zeroed(m, days)) ?? []);
+      setRereadNote(photo
+        ? tx(`The AI read it again: ${d.ai_extracted_data?.medicines.length ?? 0} medicines. Enter the quantity and price of each one.`,
+          `AI نے دوبارہ پڑھ لیا: ${d.ai_extracted_data?.medicines.length ?? 0} دوائیاں۔ اب ہر دوائی کی تعداد اور قیمت لکھیں۔`)
+        : tx('Started over. Enter the quantity and price of each medicine.', 'دوبارہ شروع ہو گیا۔ اب ہر دوائی کی تعداد اور قیمت لکھیں۔'));
+    } catch (e) {
+      setRereadErr((e as Error).message);
+    } finally {
+      setRereading(false);
     }
   }
 
@@ -185,18 +235,23 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
           <img
             src={fileUrl(rx.image_urls[img])}
             alt={tx(`Prescription photo ${img + 1}`, `نسخے کی تصویر ${img + 1}`)}
-            onClick={() => setZoom((z) => !z)}
-            className={`block cursor-zoom-in transition-transform ${zoom ? 'max-w-none' : 'w-full'}`}
-            style={{ width: zoom ? '180%' : undefined, transform: `rotate(${rotate}deg)` }}
+            title={tx('Open on the full screen', 'پوری اسکرین پر کھولیں')}
+            onClick={() => setFull(true)}
+            className="block w-full cursor-zoom-in transition-transform"
+            style={{ transform: `rotate(${rotate}deg)` }}
           />
         </div>
+        )}
+        {full && rx.image_urls.length > 0 && (
+          <PhotoViewer urls={rx.image_urls.map((u) => fileUrl(u))} start={img} rotate={rotate}
+            onClose={(st) => { setImg(st.index); setRotate(st.rotate); setFull(false); }} />
         )}
         <div className="mt-2 flex flex-wrap gap-2">
           {rx.image_urls.length > 1 && rx.image_urls.map((_, i) => (
             <button key={i} onClick={() => setImg(i)} className={`h-11 rounded-xl border px-4 ${i === img ? 'border-brand font-semibold' : 'border-line bg-white'}`}>{tx('Photo', 'تصویر')} {i + 1}</button>
           ))}
           {rx.image_urls.length > 0 && <>
-          <button onClick={() => setZoom((z) => !z)} className="h-11 rounded-xl border border-line bg-white px-4">{zoom ? tx('Smaller', 'چھوٹا') : tx('Enlarge', 'بڑا کریں')}</button>
+          <button onClick={() => setFull(true)} className="h-11 rounded-xl bg-plum px-4 font-semibold text-white">{tx('⛶ Full screen (zoom)', '⛶ پوری اسکرین پر بڑا دیکھیں')}</button>
           <button onClick={() => setRotate((r) => (r + 90) % 360)} className="h-11 rounded-xl border border-line bg-white px-4">{tx('Rotate', 'گھمائیں')}</button>
           </>}
         </div>
@@ -219,6 +274,22 @@ export function RxReview({ rx, session, now, onSent, onDeclined }: {
         )}
         {ex && rx.kind === 'medicine_list' && !rx.image_urls.length && <p className="mb-2 text-[15px] text-black/60">{tx('The customer wrote', 'کسٹمر نے')} {ex.medicines.length} {tx('medicines. Check each name and choose', 'دوائیاں لکھیں۔ ہر ایک کا نام چیک کر کے')} <b>{tx('Correct', 'صحیح')}</b>, <b>{tx('Change', 'بدلیں')}</b> {tx('or', 'یا')} <b>{tx('Remove', 'ہٹائیں')}</b> {tx('.', 'چنیں۔')}</p>}
         {ex && !(rx.kind === 'medicine_list' && !rx.image_urls.length) && <p className="mb-2 text-[15px] text-black/60">{tx('AI read', 'AI نے')} {ex.medicines.length} {tx('medicines. Match each one with the photo and choose', 'دوائیاں پڑھیں۔ ہر ایک کو تصویر سے ملا کر')} <b>{tx('Correct', 'صحیح')}</b>, <b>{tx('Change', 'بدلیں')}</b> {tx('or', 'یا')} <b>{tx('Remove', 'ہٹائیں')}</b> {tx('.', 'چنیں۔')}</p>}
+
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3 text-[15px]">
+          <button onClick={reread} disabled={rereading || busy || (rx.image_urls.length > 0 && rx.rereads_left === 0)}
+            className="h-11 rounded-xl border-2 border-brand px-4 font-bold text-brand disabled:opacity-40">
+            {rereading ? tx('AI is reading again…', 'AI دوبارہ پڑھ رہا ہے…')
+              : rx.image_urls.length ? tx('↻ Read the prescription again', '↻ نسخہ دوبارہ پڑھیں') : tx('↻ Start the lines over', '↻ لائنیں دوبارہ شروع کریں')}
+          </button>
+          <span className="min-w-0 flex-1 text-black/60">
+            {rx.image_urls.length
+              ? tx('If the quantities or medicines went wrong, the AI reads the photo again and every quantity and price starts from 0.', 'اگر تعداد یا دوائیاں غلط ہو گئی ہیں تو AI تصویر دوبارہ پڑھے گا اور ہر تعداد اور قیمت صفر سے شروع ہو گی۔')
+              : tx('If the quantities went wrong, every quantity and price starts from 0.', 'اگر تعداد غلط ہو گئی ہے تو ہر تعداد اور قیمت صفر سے شروع ہو گی۔')}
+            {rx.image_urls.length > 0 && rx.rereads_left != null && <> {tx(`(${rx.rereads_left} tries left)`, `(${rx.rereads_left} دفعہ باقی)`)}</>}
+          </span>
+          {rereadNote && <p className="w-full font-semibold text-ok">{rereadNote}</p>}
+          {rereadErr && <p className="w-full rounded-lg bg-red-50 p-2 text-sm text-red-700">{rereadErr}</p>}
+        </div>
 
         {lines.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-okbg/60 p-3 text-[15px]">
@@ -432,9 +503,10 @@ function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number
           <div className="text-[12px] font-semibold text-black/55">{tx('Quantity', 'تعداد')}</div>
           <div className="mt-0.5 flex h-11 items-center rounded-xl border border-line bg-white">
             <button type="button" aria-label={tx('Less', 'کم کریں')} disabled={disabled} onClick={() => set({ quantity: Math.max(1, l.quantity - 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">−</button>
-            <input aria-label={tx(`Medicine ${n} quantity`, `دوائی ${n} تعداد`)} inputMode="numeric" value={l.quantity} disabled={disabled}
+            <input aria-label={tx(`Medicine ${n} quantity`, `دوائی ${n} تعداد`)} inputMode="numeric" value={l.quantity || ''} placeholder="0" disabled={disabled}
+              onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => set({ quantity: Math.max(1, Math.min(500, Math.round(Number(e.target.value.replace(/\D/g, '')) || 1))) })}
-              className="h-full w-12 border-x border-line text-center text-lg font-bold tabular-nums" />
+              className={`h-full w-12 border-x text-center text-lg font-bold tabular-nums ${l.quantity > 0 ? 'border-line' : 'border-warn bg-warnbg/60'}`} />
             <button type="button" aria-label={tx('More', 'زیادہ کریں')} disabled={disabled || (max != null && l.quantity >= max)} onClick={() => set({ quantity: Math.min(500, l.quantity + 1) })} className="h-full w-10 text-xl font-bold disabled:opacity-30">+</button>
           </div>
         </div>
@@ -458,6 +530,7 @@ function QuickPrice({ l, n, max, set, disabled, children }: { l: Line; n: number
       <div className="mt-1.5 flex flex-wrap gap-2 text-sm">
         {l.priceFrom === 'memory' && <span className="text-ok">{tx('Last time\'s price', 'پچھلی دفعہ والی قیمت')}</span>}
         {l.priceFrom === 'catalog' && <span className="text-ok">{tx('Catalog price', 'کیٹلاگ کی قیمت')}</span>}
+        {!l.quantity && !off && <span className="font-semibold text-warn">{tx('Enter quantity', 'تعداد لکھیں')}</span>}
         {!l.unitPrice && !off && <span className="font-semibold text-warn">{tx('Enter price', 'قیمت لکھیں')}</span>}
         {off && <span className="font-semibold text-black/60">{tx('Not available: not in the bill, the customer is told', 'نہیں ہے: بل میں شامل نہیں، کسٹمر کو بتا دیا جائے گا')}</span>}
         {max != null && <span className="font-semibold text-warn">{tx('Limit:', 'حد:')} {max} {l.unitLabel}</span>}
