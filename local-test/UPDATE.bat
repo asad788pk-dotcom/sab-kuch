@@ -85,7 +85,7 @@ if defined ONLINE_ON (
   echo.
   call "%HERE%\2-ONLINE-INTERNET\1-ONLINE-START.bat"
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-  exit /b 0
+  exit
 )
 if defined HOME_ON (
   echo  Ghar ka test chal raha tha: naye code se dobara chal raha hai...
@@ -93,7 +93,7 @@ if defined HOME_ON (
   echo.
   call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat" %GMODE%
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-  exit /b 0
+  exit
 )
 rem Menu 1 or 2 (--start): nothing was running, so start the test the owner picked in the menu.
 if /i not "%THEN%"=="--start" goto menu_only
@@ -103,27 +103,27 @@ if "%MODE%"=="online" (
   echo.
   call "%HERE%\2-ONLINE-INTERNET\1-ONLINE-START.bat"
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-  exit /b 0
+  exit
 )
 if "%MODE%"=="wifi" (
   echo  Ab ghar ka test ^(Wi-Fi phones ke saath^) naye code se chal raha hai...
   echo.
   call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat" wifi
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-  exit /b 0
+  exit
 )
 if "%MODE%"=="ghar" (
   echo  Ab ghar ka test naye code se chal raha hai...
   echo.
   call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat"
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-  exit /b 0
+  exit
 )
 :menu_only
 echo  Update mukammal. Ab SAB KUCH ka menu khul raha hai: wahan 1 ya 2 dabayein.
 timeout /t 3 /nobreak >nul
 start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
-exit /b 0
+exit
 
 :failed
 echo.
