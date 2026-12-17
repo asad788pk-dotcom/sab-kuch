@@ -15,10 +15,11 @@ export class RxExpiryCron {
       `UPDATE prescription_requests SET status = 'expired', updated_at = NOW()
        WHERE status IN ('uploaded','ocr_processing','ocr_done','ocr_failed','broadcasted','quoted') AND expires_at < NOW()
        RETURNING id, customer_id`);
-    for (const r of expired.rows) {
-      this.rt.toUser(r.customer_id, 'rx.status', { requestId: r.id, status: 'expired' });
-      const stores = await this.db.query(`SELECT store_id FROM prescription_broadcasts WHERE request_id = $1`, [r.id]);
-      for (const s of stores.rows) this.rt.toStore(s.store_id, 'rx.request_closed', { requestId: r.id, reason: 'expired' });
-    }
+    if (!expired.rows.length) return;
+    for (const r of expired.rows) this.rt.toUser(r.customer_id, 'rx.status', { requestId: r.id, status: 'expired' });
+    // Every pharmacy that saw any of these requests, in one query (not one per request).
+    const stores = await this.db.query<{ request_id: string; store_id: string }>(
+      `SELECT request_id, store_id FROM prescription_broadcasts WHERE request_id = ANY($1::uuid[])`, [expired.rows.map((r) => r.id)]);
+    for (const s of stores.rows) this.rt.toStore(s.store_id, 'rx.request_closed', { requestId: s.request_id, reason: 'expired' });
   }
 }

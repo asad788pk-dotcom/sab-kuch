@@ -394,11 +394,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
          AND NOT EXISTS (SELECT 1 FROM prescription_broadcasts b WHERE b.request_id = r.id AND ${rxHolding('b')})
          AND NOT EXISTS (SELECT 1 FROM quotations q WHERE q.request_id = r.id AND q.status IN ('sent','accepted') AND q.valid_until > NOW())
        RETURNING r.id, r.customer_id`);
-    for (const x of r.rows) {
-      this.rt.toUser(x.customer_id, 'rx.status', { requestId: x.id, status: 'expired' });
-      const stores = await this.db.query(`SELECT store_id FROM prescription_broadcasts WHERE request_id = $1`, [x.id]);
-      for (const s of stores.rows) this.rt.toStore(s.store_id, 'rx.request_closed', { requestId: x.id, reason: 'expired' });
-    }
+    if (!r.rows.length) return;
+    for (const x of r.rows) this.rt.toUser(x.customer_id, 'rx.status', { requestId: x.id, status: 'expired' });
+    // Every pharmacy that saw any of these requests, in one query.
+    const stores = await this.db.query<{ request_id: string; store_id: string }>(
+      `SELECT request_id, store_id FROM prescription_broadcasts WHERE request_id = ANY($1::uuid[])`, [r.rows.map((x) => x.id)]);
+    for (const s of stores.rows) this.rt.toStore(s.store_id, 'rx.request_closed', { requestId: s.request_id, reason: 'expired' });
   }
 
   /**
@@ -455,17 +456,26 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        FROM prescription_requests WHERE id=$1`, [requestId]);
     // A pharmacy that pressed "Nuskha dobara parhein" works from its own new reading.
     const extraction: PrescriptionExtraction | null = b.ai_reread ?? r.ai_extracted_data;
+    // Up to 5 matches from this pharmacy's own list for every AI line, in one database round trip
+    // (one query per line made a long prescription slow to open).
     const suggestions: Record<number, unknown[]> = {};
-    for (const m of extraction?.medicines ?? []) {
-      const q = [m.brand_name ?? m.generic_name ?? m.raw_text, m.strength].filter(Boolean).join(' ');
-      const s = await this.db.query(
-        `SELECT v.id AS variant_id, p.name, v.label, COALESCE(v.discount_price, v.price) AS price, v.stock_quantity,
-                similarity(p.search_text, lower($2)) AS score
-         FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_available
-         WHERE p.store_id = $1 AND p.vertical_id = (SELECT id FROM verticals WHERE slug='pharmacy')
-           AND p.search_text % lower($2)
-         ORDER BY score DESC LIMIT 5`, [storeId, q]);
-      suggestions[m.line_index] = s.rows;
+    const lines = extraction?.medicines ?? [];
+    for (const m of lines) suggestions[m.line_index] = [];
+    if (lines.length) {
+      const s = await this.db.query<{ line_index: number }>(
+        `SELECT l.line_index, x.variant_id, x.name, x.label, x.price, x.stock_quantity, x.score
+         FROM unnest($2::int[], $3::text[]) AS l(line_index, q)
+         CROSS JOIN LATERAL (
+           SELECT v.id AS variant_id, p.name, v.label, COALESCE(v.discount_price, v.price) AS price, v.stock_quantity,
+                  similarity(p.search_text, lower(l.q)) AS score
+           FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_available
+           WHERE p.store_id = $1 AND p.vertical_id = (SELECT id FROM verticals WHERE slug='pharmacy')
+             AND p.search_text % lower(l.q)
+           ORDER BY score DESC LIMIT 5) x
+         ORDER BY l.line_index, x.score DESC`,
+        [storeId, lines.map((m) => m.line_index),
+         lines.map((m) => [m.brand_name ?? m.generic_name ?? m.raw_text, m.strength].filter(Boolean).join(' '))]);
+      for (const { line_index, ...row } of s.rows) suggestions[line_index].push(row);
     }
     // This pharmacy's own last price for each medicine, so a repeat medicine is priced by itself.
     const keys = (extraction?.medicines ?? []).map((m) => priceKey(m.brand_name ?? m.generic_name ?? m.raw_text, m.strength));
