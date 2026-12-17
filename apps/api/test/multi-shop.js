@@ -47,7 +47,9 @@ const AT = { lat: 30.207, lng: 71.474 };   // a house between the demo shops in 
   await call('PUT', `/carts/${VEG}/items`, cust, { variantId: aloo.id, quantity: 2 });
   await call('PUT', `/carts/${PH}/items`, cust, { variantId: pan.id, quantity: 2 });
   const fd = new FormData();
-  for (const [k, v] of Object.entries({ kind: 'medicine_list', lat: String(AT.lat), lng: String(AT.lng), addressText: 'House 9, Gulgasht Colony, Multan',
+  // A prescription goes to the nearest pharmacy first: send it from right next to the demo pharmacy so it gets it.
+  const NEAR_PH = { lat: 30.2171, lng: 71.4831 };
+  for (const [k, v] of Object.entries({ kind: 'medicine_list', lat: String(NEAR_PH.lat), lng: String(NEAR_PH.lng), addressText: 'House 9, Gulgasht Colony, Multan',
     items: JSON.stringify([{ name: 'Risek 20mg', quantity: 2, unit: 'strip' }, { name: 'Augmentin 625mg', quantity: 1, unit: 'strip' }]) })) fd.append(k, v);
   const rx = await call('POST', '/prescriptions', cust, fd);
   await call('POST', `/pharmacy/${PH}/rx-requests/${rx.id}/accept`, pharm);
@@ -117,6 +119,10 @@ const AT = { lat: 30.207, lng: 71.474 };   // a house between the demo shops in 
   await call('POST', `/orders/${parts[0].id}/ready`, parts[0].storeToken);
   const o1 = await waitFor(() => ev.find((e) => e[1] === 'dispatch.offer' && e[2].orderId === parts[0].id));
   ok('first shop: a rider is offered the job', !!o1);
+  // The shop presses "find a rider" again while the offer is open: still one rider at a time.
+  await Promise.all([1, 2, 3].map(() => call('POST', `/orders/${parts[0].id}/request-platform-rider`, parts[0].storeToken).catch(() => null)));
+  await sleep(800);
+  ok('only one rider is offered it at a time', ev.filter((e) => e[1] === 'dispatch.offer' && e[2].orderId === parts[0].id).length === 1);
   const lead = o1[0] === 'r1' ? r1 : r2, leadName = o1[0], other = o1[0] === 'r1' ? r2 : r1, otherName = o1[0] === 'r1' ? 'r2' : 'r1';
   await call('POST', `/rider/offers/${o1[2].offerId}/respond`, lead, { accept: true });
   // Second shop ready: the same rider is asked first (same trip), with the small extra-stop fee.

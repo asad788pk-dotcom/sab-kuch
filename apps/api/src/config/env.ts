@@ -72,8 +72,11 @@ const Env = z.object({
   /** One cart, several shops: most shops in one order. */
   MULTI_SHOP_MAX_SHOPS: z.coerce.number().int().min(1).max(20).default(6),
   // ---- Timers (shown as live countdowns in the apps and panels) ----
-  /** Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. */
-  RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(180),
+  /**
+   * Seconds a pharmacy has to press "Qubool karein" on a new prescription popup. A prescription goes to one
+   * pharmacy at a time (nearest first); when this time runs out, or it says no, the next one gets it.
+   */
+  RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(60),
   /** Minutes a pharmacy has, after accepting, to send its prices. */
   RX_QUOTE_MIN: z.coerce.number().int().min(1).default(10),
   /** Minutes a pharmacy has to accept a placed order. */

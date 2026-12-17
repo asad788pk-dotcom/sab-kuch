@@ -1,6 +1,7 @@
 // Speed + timers: a prescription photo reaches the nearby pharmacy at once (before the AI reading),
 // the pharmacy has an accept timer (popup) then a price timer, a pharmacy that misses its timer loses
-// the request, the customer sees a live timer at every stage, and orders carry accept/pack/rider timers.
+// the request (it moves on to the next pharmacy, one at a time), the customer sees a live timer at every stage,
+// and orders carry accept/pack/rider timers.
 // Run the API with RX_ACCEPT_SEC=30 (shortest) so the "missed" case finishes quickly.
 // Usage: node test/rx-timers.js
 const { staffLogin } = require('./lib/staff'); // admin panel login: password + authenticator
@@ -36,10 +37,10 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   const cust = await login('0301' + rand());
   await call('PUT', '/me/profile', cust.accessToken, { fullName: 'Timer Test Customer' });
   // Two fresh pharmacies far from the demo shops, 300 m from the customer; only they are in reach (3 km).
-  const AT = { lat: 30.2790, lng: 71.5200 };
+  const AT = { lat: 30.5500, lng: 71.8500 }; // far from every demo shop: only our two are in reach
   // Customers see pharmacies only by code name, so pick ours by id.
   const RUN = rand(); const shops = []; const mine = (v) => v.pharmacies.filter((p) => shops.some((s) => s.id === p.store_id));
-  for (const [i, dy] of [[1, 0.0027], [2, -0.0027]]) {
+  for (const [i, dy] of [[1, 0.0027], [2, -0.0054]]) {
     const phone = '0303' + rand();
     const d = await call('POST', '/admin/stores', admin, { storeName: `Timer Pharmacy ${i} ${RUN}`, ownerName: `Owner ${i}`, ownerCnic: '3630212345679', licenseNo: `DSL-T-${i}`,
       address: 'Bosan Road, Multan', lat: AT.lat + dy, lng: AT.lng, is24Hours: false, hasOwnRiders: false, ownerIsPharmacist: true, pharmacistRegNo: `PPC-8800${i}`, ownerPhone: phone });
@@ -51,7 +52,7 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   }
   await sleep(500);
 
-  console.log('--- 1. Photo reaches the pharmacies at once');
+  console.log('--- 1. Photo reaches the nearest pharmacy at once');
   const t0 = Date.now();
   const rx = await sendPhoto(cust.accessToken, AT);
   ok('customer told "sent to pharmacies" right away', rx.status === 'broadcasted', `${Date.now() - t0} ms`);
@@ -62,22 +63,17 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   ok('inbox row has the accept timer', !!row && !row.accepted_at && new Date(row.accept_by) > new Date(), row && row.accept_by);
 
   let view = await call('GET', `/prescriptions/${rx.id}`, cust.accessToken);
-  ok('customer sees both pharmacies waiting + a timer', mine(view).length === 2 && mine(view).every((p) => p.state === 'waiting') && !!view.timer, view.timer && view.timer.label);
+  ok('customer sees one pharmacy waiting + a timer', mine(view).length === 1 && mine(view)[0].state === 'waiting' && !!view.timer, view.timer && view.timer.label);
 
-  console.log('--- 2. Pharmacy 1 accepts, pharmacy 2 lets the timer run out');
+  console.log('--- 2. Pharmacy 1 accepts; pharmacy 2 never gets it while pharmacy 1 holds it');
   const acc = await call('POST', `/pharmacy/${shops[0].id}/rx-requests/${rx.id}/accept`, shops[0].token);
   ok('accept starts the price timer', !!acc.quoteBy, acc.quoteBy);
   view = await call('GET', `/prescriptions/${rx.id}`, cust.accessToken);
   ok('customer sees "preparing the price"', view.timer && view.timer.label.includes('preparing the price'), mine(view).map((p) => p.state).join(','));
-  const acceptSec = Math.round((new Date(row.accept_by) - Date.now()) / 1000);
-  console.log(`      waiting ${acceptSec + 2} s for pharmacy 2's accept timer to run out...`);
-  await sleep((acceptSec + 2) * 1000);
-  const gone = !(await call('GET', `/pharmacy/${shops[1].id}/rx-requests`, shops[1].token)).some((x) => x.id === rx.id);
-  ok('missed request leaves pharmacy 2 inbox', gone);
-  try { await call('POST', `/pharmacy/${shops[1].id}/rx-requests/${rx.id}/accept`, shops[1].token); ok('late accept refused', false); }
-  catch (e) { ok('late accept refused', e.status === 409); }
-  view = await call('GET', `/prescriptions/${rx.id}`, cust.accessToken);
-  ok('customer sees pharmacy 2 missed it', mine(view).some((p) => p.state === 'missed') && mine(view).some((p) => p.state === 'pricing'));
+  await sleep(6000);
+  ok('pharmacy 2 has nothing', !(await call('GET', `/pharmacy/${shops[1].id}/rx-requests`, shops[1].token)).some((x) => x.id === rx.id));
+  try { await call('POST', `/pharmacy/${shops[1].id}/rx-requests/${rx.id}/accept`, shops[1].token); ok('pharmacy 2 accept refused', false); }
+  catch (e) { ok('pharmacy 2 accept refused', e.status === 404 || e.status === 409); }
 
   console.log('--- 3. Pharmacy 1 sends prices, customer orders, order timers');
   const q = await call('POST', `/pharmacy/${shops[0].id}/rx-requests/${rx.id}/quotation`, shops[0].token, {
@@ -101,11 +97,14 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   console.log('--- 4. Nobody accepts: customer is told early, not after 45 minutes');
   const rx2 = await sendPhoto(cust.accessToken, AT);
   const left = Math.round((new Date((await call('GET', `/pharmacy/${shops[0].id}/rx-requests`, shops[0].token)).find((x) => x.id === rx2.id).accept_by) - Date.now()) / 1000);
-  console.log(`      waiting ~${left + 22} s (timer + one 20 s check)...`);
-  const closed = await waitFor(async () => (await call('GET', `/prescriptions/${rx2.id}`, cust.accessToken)).status === 'expired', (left + 30) * 1000, 1000);
+  const acceptSec = Number(process.env.RX_ACCEPT_SEC ?? 30);
+  console.log(`      waiting ~${left + acceptSec + 10} s (pharmacy 1 misses, pharmacy 2 gets it and misses)...`);
+  const second = await waitFor(() => shops[1].ev.find((e) => e[0] === 'rx.new_request' && e[1].requestId === rx2.id), (left + 10) * 1000, 500);
+  ok('pharmacy 2 gets it after pharmacy 1 misses', !!second);
+  const closed = await waitFor(async () => (await call('GET', `/prescriptions/${rx2.id}`, cust.accessToken)).status === 'expired', (acceptSec + 15) * 1000, 1000);
   ok('request closed once every pharmacy missed its timer', !!closed);
 
-  shops.forEach((s) => s.s.close());
+  for (const s of shops) { await call('PATCH', `/stores/${s.id}/open`, s.token, { isOpen: false }).catch(() => {}); s.s.close(); }
   console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nALL CHECKS PASSED');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

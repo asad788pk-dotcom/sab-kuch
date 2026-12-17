@@ -35,3 +35,15 @@ export function orderTimerSql(o = 'o') {
 /** SQL for one pharmacy's prescription deadlines (alias b = prescription_broadcasts). */
 export const rxAcceptBy = (b = 'b') => `${b}.notified_at + make_interval(secs => ${env.RX_ACCEPT_SEC})`;
 export const rxQuoteBy = (b = 'b') => `${b}.accepted_at + make_interval(mins => ${env.RX_QUOTE_MIN})`;
+
+/**
+ * SQL: this pharmacy (alias b = prescription_broadcasts) still holds the prescription. Only one pharmacy
+ * holds it at a time: while it may still accept, may still send its prices, or has a bill waiting for the
+ * customer's answer. When none holds it, the next pharmacy is offered it.
+ */
+export const rxHolding = (b = 'b') => `(${b}.declined_at IS NULL AND (
+    (${b}.accepted_at IS NULL AND ${rxAcceptBy(b)} > NOW())
+    OR EXISTS (SELECT 1 FROM quotations hq WHERE hq.request_id = ${b}.request_id AND hq.store_id = ${b}.store_id
+               AND hq.status IN ('sent', 'accepted') AND hq.valid_until > NOW())
+    OR (${b}.accepted_at IS NOT NULL AND ${rxQuoteBy(b)} > NOW()
+        AND NOT EXISTS (SELECT 1 FROM quotations hq WHERE hq.request_id = ${b}.request_id AND hq.store_id = ${b}.store_id))))`;

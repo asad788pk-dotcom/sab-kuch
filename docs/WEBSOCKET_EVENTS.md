@@ -19,7 +19,7 @@ On connect the server joins rooms from the JWT, so clients never choose their ow
 | Event | Room | Payload | When |
 |---|---|---|---|
 | `rx.status` | user | `{ requestId, status, extraction? }` | OCR started / done / failed, broadcast, expired |
-| `rx.new_request` | store (each pharmacy in radius) | `{ requestId, distanceM, imageUrls, extraction, expiresAt }` | after OCR (or OCR failure) |
+| `rx.new_request` | store (one pharmacy at a time, nearest first; the next one only after it says no or its 1-min accept time runs out) | `{ requestId, distanceM, imageUrls, extraction, expiresAt }` | after OCR (or OCR failure) |
 | `rx.request_closed` | store | `{ requestId, reason }` | accepted elsewhere / expired |
 | `rx.quotation_received` | user | `{ requestId, quotationId, storeName, distanceM, total, etaMinutes, validUntil }` | pharmacist sent a quote |
 | `rx.quotation_accepted` | store | `{ quotationId, orderId }` | customer chose this pharmacy |

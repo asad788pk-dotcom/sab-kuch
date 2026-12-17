@@ -2,6 +2,7 @@ import { env } from '../../config/env';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { ConflictException, forwardRef, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
+import type { PoolClient } from 'pg';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from '../orders/orders.service';
@@ -54,15 +55,31 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     for (const row of r.rows) await this.requestPlatformRider(row.id, true);
   }
 
+  /**
+   * Offer the order to ONE rider. Only one live offer per order at a time: callers (the sweeper, an
+   * expired or declined offer, the store's button) are serialised per order, so two riders are never
+   * offered the same order together.
+   */
   async requestPlatformRider(orderId: string, quiet = false) {
+    const res = await this.db.tx(async (c) => {
+      await this.db.query(`SELECT pg_advisory_xact_lock(hashtext('dispatch:' || $1::text))`, [orderId], c);
+      return this.offerOneRider(c, orderId, quiet);
+    });
+    if (!res) return;
+    this.rt.toRider(res.riderId, 'dispatch.offer', res.payload);
+    // + FCM push with the same payload so a backgrounded rider app still rings.
+    await this.queue.add('offer-timeout', { offerId: res.offerId, orderId }, { delay: OFFER_TTL_SEC * 1000, jobId: `ot-${res.offerId}` });
+  }
+
+  private async offerOneRider(c: PoolClient, orderId: string, quiet: boolean) {
     const o = await this.db.one(
-      `SELECT o.id, o.status, o.store_id, o.payment_method, o.total_amount, o.rider_fee, o.rider_fee_solo, o.group_id,
+      `SELECT o.id, o.status, o.store_id, o.rider_id, o.payment_method, o.total_amount, o.rider_fee, o.rider_fee_solo, o.group_id,
               ST_X(s.location::geometry) AS s_lng, ST_Y(s.location::geometry) AS s_lat, s.store_name,
               ST_X(o.delivery_location::geometry) AS d_lng, ST_Y(o.delivery_location::geometry) AS d_lat,
               (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts,
               EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = o.id AND d.status = 'offered' AND d.expires_at > NOW()) AS live_offer
-       FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = $1`, [orderId]);
-    if (!o || o.status !== 'ready_for_pickup' || o.live_offer) return;
+       FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = $1`, [orderId], c);
+    if (!o || o.status !== 'ready_for_pickup' || o.rider_id || o.live_offer) return null;
     if (o.attempts > 0 && o.attempts % MAX_ATTEMPTS === 0 && !quiet) this.noRider(o);
 
     const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
@@ -77,7 +94,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
          WHERE x.group_id = $1 AND x.id <> $2 AND x.status = 'rider_assigned' AND x.delivery_mode = 'platform_rider'
            AND r.is_online
            AND NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $2 AND d.rider_id = x.rider_id)
-         ORDER BY x.created_at LIMIT 1`, [o.group_id, orderId, o.store_id]);
+         ORDER BY x.created_at LIMIT 1`, [o.group_id, orderId, o.store_id], c);
       if (rider) { sameTrip = true; rider.distance_m = Number(rider.distance_m ?? 0); }
     }
     // Online test server: testers' rider phones may be in another city, so as a last step look anywhere.
@@ -87,30 +104,31 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         `SELECT n.rider_id, n.distance_m FROM riders_near($1, $2, $3, $4, 10) n
          WHERE NOT EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = $5 AND d.rider_id = n.rider_id
                              AND d.offered_at > NOW() - make_interval(secs => $6))
-         LIMIT 1`, [o.s_lng, o.s_lat, radius, cod, orderId, RE_OFFER_AFTER_SEC]);
+         LIMIT 1`, [o.s_lng, o.s_lat, radius, cod, orderId, RE_OFFER_AFTER_SEC], c);
       if (rider) break;
     }
-    if (!rider) return quiet ? undefined : this.noRider(o);
+    if (!rider) { if (!quiet) this.noRider(o); return null; }
 
     const offer = await this.db.one(
       `INSERT INTO dispatch_offers (order_id, rider_id, distance_to_store_m, attempt_no, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5)) RETURNING id`,
-      [orderId, rider.rider_id, rider.distance_m, o.attempts + 1, OFFER_TTL_SEC]);
-
-    this.rt.toRider(rider.rider_id, 'dispatch.offer', {
-      offerId: offer.id, orderId, storeName: o.store_name, storeLat: o.s_lat, storeLng: o.s_lng,
-      dropLat: o.d_lat, dropLng: o.d_lng, distanceToStoreM: rider.distance_m, codAmount: cod,
-      riderFee: Number(sameTrip || o.rider_fee_solo == null ? o.rider_fee : o.rider_fee_solo), ttlSec: OFFER_TTL_SEC,
-      sameTrip,
-    });
-    // + FCM push with the same payload so a backgrounded rider app still rings.
-    await this.queue.add('offer-timeout', { offerId: offer.id, orderId }, { delay: OFFER_TTL_SEC * 1000, jobId: `ot-${offer.id}` });
+      [orderId, rider.rider_id, rider.distance_m, o.attempts + 1, OFFER_TTL_SEC], c);
+    return {
+      offerId: offer.id as string, riderId: rider.rider_id,
+      payload: {
+        offerId: offer.id, orderId, storeName: o.store_name, storeLat: o.s_lat, storeLng: o.s_lng,
+        dropLat: o.d_lat, dropLng: o.d_lng, distanceToStoreM: rider.distance_m, codAmount: cod,
+        riderFee: Number(sameTrip || o.rider_fee_solo == null ? o.rider_fee : o.rider_fee_solo), ttlSec: OFFER_TTL_SEC,
+        sameTrip,
+      },
+    };
   }
 
   async respondToOffer(riderId: string, offerId: string, accept: boolean) {
+    let revoked: { id: string; rider_id: string }[] = [];
     const result = await this.db.tx(async (c) => {
       const off = await this.db.one(
-        `SELECT d.*, o.status AS order_status FROM dispatch_offers d JOIN orders o ON o.id = d.order_id
+        `SELECT d.*, o.status AS order_status, o.rider_id AS order_rider_id FROM dispatch_offers d JOIN orders o ON o.id = d.order_id
          WHERE d.id = $1 AND d.rider_id = $2 FOR UPDATE OF d, o`, [offerId, riderId], c);
       if (!off) throw new NotFoundException(tt('This order no longer exists.', 'یہ آرڈر اب موجود نہیں۔'));
       if (off.status !== 'offered' || new Date(off.expires_at) < new Date()) throw new ConflictException(tt('This order\'s time has passed.', 'اس آرڈر کا وقت نکل گیا۔'));
@@ -119,8 +137,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         await this.db.query(`UPDATE dispatch_offers SET status='declined', responded_at=NOW() WHERE id=$1`, [offerId], c);
         return { orderId: off.order_id, accepted: false };
       }
-      if (off.order_status !== 'ready_for_pickup') throw new ConflictException(tt('Someone else got this order.', 'یہ آرڈر اب کسی اور کو مل گیا۔'));
+      if (off.order_status !== 'ready_for_pickup' || off.order_rider_id) throw new ConflictException(tt('Someone else got this order.', 'یہ آرڈر اب کسی اور کو مل گیا۔'));
       await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
+      // Only one rider may ever have it: close any other offer of this order that is still open.
+      const others = await this.db.query<{ id: string; rider_id: string }>(
+        `UPDATE dispatch_offers SET status='cancelled' WHERE order_id=$1 AND id<>$2 AND status='offered' RETURNING id, rider_id`,
+        [off.order_id, offerId], c);
+      revoked = others.rows;
       // Multi-shop order: the small extra-stop share only when this rider also carries another shop's pack of
       // the same order; a rider who comes just for this shop earns the normal (solo) fee.
       await this.db.query(
@@ -136,6 +159,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return { orderId: off.order_id, accepted: true };
     });
     await this.queue.remove(`ot-${offerId}`).catch(() => undefined);
+    for (const x of revoked) {
+      this.rt.toRider(x.rider_id, 'dispatch.offer_revoked', { offerId: x.id, reason: 'taken' });
+      await this.queue.remove(`ot-${x.id}`).catch(() => undefined);
+    }
     if (!result.accepted) await this.requestPlatformRider(result.orderId);
     return result;
   }
@@ -153,9 +180,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async assignStoreRider(orderId: string, riderId: string, actorUserId: string) {
     return this.db.tx(async (c) => {
       const ok = await this.db.one(
-        `SELECT 1 FROM orders o JOIN riders r ON r.id = $2
-         WHERE o.id = $1 AND r.rider_type = 'store' AND r.store_id = o.store_id`, [orderId, riderId], c);
+        `SELECT o.rider_id FROM orders o JOIN riders r ON r.id = $2
+         WHERE o.id = $1 AND r.rider_type = 'store' AND r.store_id = o.store_id FOR UPDATE OF o`, [orderId, riderId], c);
       if (!ok) throw new ConflictException('Rider does not belong to this store');
+      // A platform rider accepted it a moment ago: the order already has its one rider.
+      if (ok.rider_id) throw new ConflictException(tt('A rider has already taken this order.', 'یہ آرڈر پہلے ہی ایک رائیڈر لے چکا ہے۔'));
       await this.db.query(`UPDATE orders SET rider_id = $2, delivery_mode = 'store_rider', rider_fee = 0 WHERE id = $1`, [orderId, riderId], c);
       await this.db.query(`UPDATE dispatch_offers SET status = 'cancelled' WHERE order_id = $1 AND status = 'offered'`, [orderId], c);
       await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
