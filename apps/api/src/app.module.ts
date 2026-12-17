@@ -17,6 +17,7 @@ import { AuthService } from './modules/auth/auth.service';
 import { AppPasswordService } from './modules/auth/app-password.service';
 import { CartController } from './modules/cart/cart.controller';
 import { HealthController } from './modules/health/health.controller';
+import { TestAccountsController } from './modules/health/test-accounts.controller';
 import { FeedbackController } from './modules/feedback/feedback.controller';
 import { CatalogController } from './modules/catalog/catalog.controller';
 import { DispatchProcessor, DispatchService } from './modules/dispatch/dispatch.service';
@@ -80,6 +81,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
     BusinessTypesController, BusinessesController, BookingsController, ExternalController,
     CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,
+    TestAccountsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

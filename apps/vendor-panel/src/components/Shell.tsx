@@ -5,7 +5,8 @@ import { OpenSwitch } from './OpenSwitch';
 import { AppLinkButton, ViewSwitch } from './ViewMode';
 
 import { storeKind } from '@/lib/me';
-import { getSession } from '@/lib/session';
+import { getSession, isTabOnly } from '@/lib/session';
+import { useEffect } from 'react';
 import { tx } from '@/lib/lang';
 import { LangSwitch } from '@/components/Lang';
 
@@ -44,6 +45,8 @@ export function Shell({ storeName: givenName, children, onLogout, page = 'rx' }:
   const sub = sess?.typeName ? `${sess.typeName} · ${tx('partner panel', 'پارٹنر پینل')}` : SUB[kind];
   const many = (sess?.storeCount ?? 0) > 1;
   const storeName = sess?.storeName || givenName;
+  // A tab with its own login (testing several businesses side by side): the browser tab shows which business it is.
+  useEffect(() => { if (isTabOnly() && storeName) document.title = `${storeName} · SAB KUCH`; }, [storeName]);
   return (
     <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="bg-plum text-white md:min-h-screen">

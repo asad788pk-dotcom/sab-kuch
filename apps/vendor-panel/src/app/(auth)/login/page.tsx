@@ -8,6 +8,27 @@ import { LangSwitch } from '@/components/Lang';
 
 interface VerifyRes { accessToken: string; refreshToken: string; user: { role: string; storeIds?: string[]; pharmacistStoreIds?: string[] } }
 
+/** Test servers only: the code the server just made for this test number (home test, code inbox) or the test
+ *  password (internet test: from the start page's links.json, else 786786). null = type it by hand. */
+async function testSecret(phone: string, m: 'otp' | 'password'): Promise<string | null> {
+  if (m === 'password') {
+    try {
+      const j = await (await fetch('/links.json', { cache: 'no-store' })).json() as { password?: string };
+      if (j.password && /^\S{6,40}$/.test(j.password)) return j.password;
+    } catch { /* no start page here */ }
+    return '786786';
+  }
+  for (let i = 0; i < 6; i++) {
+    try {
+      const list = await api<{ phone: string; code: string }[]>('/auth/dev/otp');
+      const hit = [...list].reverse().find((x) => x.phone === phone);
+      if (hit) return hit.code;
+    } catch { return null; }
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  return null;
+}
+
 /** Login for every business (pharmacy, shop, service): mobile number, then password (or SMS code). One business opens its own home; several show the list. */
 export default function LoginPage() {
   const [phone, setPhone] = useState('');
@@ -27,6 +48,27 @@ export default function LoginPage() {
   const [tabOnly, setTabOnlyState] = useState(false);
   useEffect(() => setTabOnlyState(isTabOnly()), []);
   const pickTabOnly = (on: boolean) => { setTabOnly(on); setTabOnlyState(on); };
+
+  // Test servers only: the "Test accounts" page opens /login/?test=03000003001 in a new tab. That tab gets its own
+  // login and logs in by itself (home test: the code from the code inbox; internet test: the test password).
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get('test') ?? '';
+    if (!/^03\d{9}$/.test(p)) return;
+    try { if (sessionStorage.getItem('sab_test_done_' + p) === '1') return; sessionStorage.setItem('sab_test_done_' + p, '1'); } catch { /* go on */ }
+    pickTabOnly(true);
+    setPhone(p);
+    run(async () => {
+      const r = await api<{ phone: string; method?: 'otp' | 'password' }>('/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone: p }) });
+      const m = r.method === 'password' ? 'password' : 'otp';
+      setMethod(m);
+      setSentTo(r.phone);
+      const secret = await testSecret(r.phone, m);
+      if (!secret) return; // not a test server: the person types it as usual
+      setCode(secret);
+      await finish(r.phone, m, secret);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function run(f: () => Promise<void>) {
     setBusy(true); setErr(null);
@@ -54,16 +96,18 @@ export default function LoginPage() {
     window.location.href = '/register/';
   });
 
-  const verify = () => run(async () => {
-    const r = method === 'password'
-      ? await api<VerifyRes>('/auth/password/login', { method: 'POST', body: JSON.stringify({ phone: sentTo, password: code }) })
-      : await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: sentTo, code }) });
+  async function finish(to: string, m: 'otp' | 'password', secret: string) {
+    const r = m === 'password'
+      ? await api<VerifyRes>('/auth/password/login', { method: 'POST', body: JSON.stringify({ phone: to, password: secret }) })
+      : await api<VerifyRes>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: to, code: secret }) });
     if (r.user.role === 'rider') throw new Error(tx('This number is a rider account. Use a different number for a business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
     const storeId = r.user.storeIds?.length === 1 ? r.user.storeIds[0] : '';
-    setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: sentTo! });
+    setSession({ accessToken: r.accessToken, refreshToken: r.refreshToken, storeId, isPharmacist: !!r.user.pharmacistStoreIds?.includes(storeId), phone: to });
     // One business: its own home page (pharmacy, shop or service). Several: "which business?". None yet: the sign-up form.
     await afterLogin();
-  });
+  }
+
+  const verify = () => run(() => finish(sentTo!, method, code));
 
   return (
     <main className="grid min-h-screen place-items-center bg-plum p-4">

@@ -101,6 +101,10 @@ export const platformApi = {
     (DEMO ? Promise.resolve({ ok: true }) : patch(`/admin/business-types/${id}`, b)),
   addCategory: (typeId: number, b: CategoryInput) => (DEMO ? Promise.resolve({ ok: true }) : post(`/admin/business-types/${typeId}/categories`, b)),
   editCategory: (id: number, b: Partial<CategoryInput>) => (DEMO ? Promise.resolve({ ok: true }) : patch(`/admin/categories/${id}`, b)),
+  /** Test servers only: is this the home test or the internet test? (The list is public there and 404 elsewhere.) */
+  isTestServer: async (): Promise<boolean> => (DEMO ? false : api('/test/accounts').then(() => true, () => false)),
+  /** Test servers only: makes 5 ready test businesses of this type (numbers 0300000GGG1-5), or tells which ones it has. */
+  testAccounts: (id: number) => post<{ message: string; from: string; to: string }>(`/admin/business-types/${id}/test-accounts`, {}),
   /** City switch, radius and city commission (the older per-city screen's endpoint). */
   cityType: (city: number, id: number, b: { isActive: boolean; searchRadiusM?: number; commissionRate?: number | null; minOrderAmount?: number }) =>
     (DEMO ? Promise.resolve({ ok: true }) : patch(`/admin/cities/${city}/verticals/${id}`, b)),

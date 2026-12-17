@@ -52,15 +52,17 @@ echo.
 echo   3   Links aur login codes
 echo   4   Band karein   ^(data mehfooz rehta hai^)
 echo   5   Aur           ^(Wi-Fi phones, admin password, madad^)
+echo   6   Test accounts: 5 pharmacy, 5 dukanein, 5 rider, 5 customer
 echo   0   Bahar
 echo.
-choice /c 123450 /n /m "  Number dabayein: "
+choice /c 1234560 /n /m "  Number dabayein: "
 set PICK=%errorlevel%
 if "%PICK%"=="1" goto ghar
 if "%PICK%"=="2" goto online
 if "%PICK%"=="3" goto links
 if "%PICK%"=="4" goto stopall
 if "%PICK%"=="5" goto aur
+if "%PICK%"=="6" goto testaccounts
 exit /b 0
 
 rem ================================================================== 1, 2 = update + test
@@ -184,9 +186,10 @@ echo   3   Madad: yeh sab kaise chalta hai
 echo   4   Test numbers aur password
 echo   5   Nayi tabdeelian check karne ki list
 echo   6   Har karobar ki jaanch ^(kai dukanein ek screen par^)
+echo   7   Paanch paanch test accounts ki guide
 echo   0   Wapas
 echo.
-choice /c 1234560 /n /m "  Number dabayein: "
+choice /c 12345670 /n /m "  Number dabayein: "
 set H=%errorlevel%
 if "%H%"=="1" goto ghar_wifi
 if "%H%"=="2" goto adminpw
@@ -194,6 +197,43 @@ if "%H%"=="3" start "" notepad "%LT%00-PEHLE-YEH-PARHEIN.txt"
 if "%H%"=="4" start "" notepad "%LT%TEST-ACCOUNTS.txt"
 if "%H%"=="5" start "" notepad "%LT%01-NAYI-TABDEELIAN-CHECK.txt"
 if "%H%"=="6" start "" notepad "%LT%MODULE-TEST-PARHEIN.txt"
+if "%H%"=="7" start "" notepad "%LT%PANCH-PANCH-TEST.txt"
+goto menu
+
+rem ================================================================== 6 = test accounts page
+::testaccounts
+cls
+call :status
+if defined ONLINE_ON goto ta_online
+if defined HOME_ON goto ta_home
+echo.
+echo  Abhi koi test nahi chal raha. Pehle 1 ya 2 dabayein, phir 6.
+echo.
+pause
+goto menu
+::ta_home
+set "TA=http://localhost:3001/test/"
+goto ta_open
+::ta_online
+set TA=
+for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "try { (Get-Content -Raw '%LT%online\runtime\links.json' | ConvertFrom-Json).pharmacy } catch { '' }"`) do set "TA=%%A/test/"
+if not defined TA (
+  echo.
+  echo  Internet wala test abhi link bana raha hai. Thori dair baad 6 dobara dabayein.
+  echo.
+  pause
+  goto menu
+)
+::ta_open
+echo.
+echo  Test accounts ka safha khul raha hai:  %TA%
+echo  Har "Kholein" button us account ko nayi tab mein khud login kar deta hai.
+echo  "Sab 5 kholein" paanchon ko alag alag tabs mein. Browser tabs rokay to
+echo  address bar mein pop-up wala nishaan dabayein aur "Always allow" chunein.
+echo  Poori guide: 5 Aur, phir 7.
+start "" "%TA%"
+echo.
+pause
 goto menu
 
 :adminpw

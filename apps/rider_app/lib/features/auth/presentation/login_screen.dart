@@ -33,6 +33,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   RiderAuth get _auth => RiderAuth(ref.read(apiClientProvider));
 
+  @override
+  void initState() {
+    super.initState();
+    // Test pages only: opened from the "Test accounts" page as ...?test=03000002003, log in by itself.
+    final p = takeTestLaunchPhone();
+    if (p != null && !demoMode) {
+      _phone.text = p;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoTestLogin());
+    }
+  }
+
+  Future<void> _autoTestLogin() async {
+    await _send();
+    if (!mounted || _sentTo == null) return;
+    final s = await testLoginSecret(apiBase, _sentTo!, usesPassword: _usesPassword);
+    if (!mounted || s == null) return;
+    _code.text = s;
+    if (_usesPassword) {
+      await _login();
+    } else {
+      await _verifyCode();
+    }
+  }
+
+  Future<void> _verifyCode() => _run(() async {
+        final t = await _auth.verifyOtp(_sentTo!, _code.text.trim());
+        await ref
+            .read(sessionProvider.notifier)
+            .signIn(t.access, _sentTo!, refreshToken: t.refresh);
+      });
+
   Future<void> _send() => _run(() async {
         if (askServer) {
           final typed = _server.text.trim();
@@ -284,14 +315,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       FilledButton(
                         onPressed: _busy
                             ? null
-                            : () => _run(() async {
-                                  final t = await _auth.verifyOtp(
-                                      _sentTo!, _code.text.trim());
-                                  await ref
-                                      .read(sessionProvider.notifier)
-                                      .signIn(t.access, _sentTo!,
-                                          refreshToken: t.refresh);
-                                }),
+                            : _verifyCode,
                         child: Text(tx('Log in', 'لاگ اِن')),
                       ),
                       ResendCodeButton(

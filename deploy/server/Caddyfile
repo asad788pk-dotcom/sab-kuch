@@ -51,6 +51,12 @@
 
 pharmacy.{$SITE_DOMAIN} {
 	import server
+	# The panel's "Test accounts" page (/test/, test mode only) reads the main address here.
+	handle /links.json {
+		root * /srv/runtime
+		header Cache-Control "no-store"
+		file_server
+	}
 	handle {
 		reverse_proxy pharmacy:3000
 	}

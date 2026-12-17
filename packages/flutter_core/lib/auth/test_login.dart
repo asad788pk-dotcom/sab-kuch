@@ -1,0 +1,32 @@
+import 'package:dio/dio.dart';
+
+/// Test servers only (the local-test "Test accounts" page opens an app with ...?test=03000001003):
+/// the code or password for that test number, so the app logs in by itself.
+///  - Home test (codes, DEV_OTP_INBOX): the code the server just made for it, from /v1/auth/dev/otp.
+///  - Internet test (number + password): the test password from the start page's /links.json, else 786786.
+/// null when it can't be found: the login screen then waits for the person as usual.
+Future<String?> testLoginSecret(String apiBase, String phone, {required bool usesPassword}) async {
+  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8)));
+  if (usesPassword) {
+    try {
+      final r = await dio.get<dynamic>(Uri.base.resolve('/links.json').toString());
+      final pw = (r.data is Map ? r.data['password'] : null) as String?;
+      if (pw != null && RegExp(r'^\S{6,40}$').hasMatch(pw)) return pw;
+    } catch (_) {/* home Wi-Fi page or no start page: the usual test password */}
+    return '786786';
+  }
+  final want = phone.replaceFirst(RegExp(r'^0'), '+92');
+  for (var i = 0; i < 6; i++) {
+    try {
+      final r = await dio.get<dynamic>('$apiBase/v1/auth/dev/otp');
+      final list = r.data is List ? r.data as List : const [];
+      for (final e in list.reversed) {
+        if (e is Map && (e['phone'] == want || e['phone'] == phone)) return e['code'] as String?;
+      }
+    } catch (_) {
+      return null; // no code inbox on this server
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  return null;
+}
