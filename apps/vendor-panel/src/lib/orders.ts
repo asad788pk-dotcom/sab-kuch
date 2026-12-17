@@ -23,6 +23,10 @@ export interface StoreOrder {
   change_status?: string | null;
   /** The customer raised or lowered quantities on the pharmacist's bill before ordering ("order update hua"). */
   customer_changed?: boolean;
+  /** A rider already has this order (may be on the way while the pharmacy still packs). */
+  has_rider?: boolean;
+  /** A rider is being asked right now. */
+  rider_called?: boolean;
 }
 export interface OrderItem {
   id: string; product_name: string; variant_label: string; quantity: number; unit_price: string; line_total: string;
@@ -69,6 +73,8 @@ export const ordersApi = {
   change: (id: string, lines: ChangeLine[], note?: string) =>
     api<{ changeId: string; newTotal: number }>(`/orders/${id}/changes`, { method: 'POST', body: JSON.stringify({ lines, note }) }),
   ready: (id: string) => api(`/orders/${id}/ready`, { method: 'POST' }),
+  /** Call the nearest SAB KUCH rider now, even while still packing, so the rider travels while the pack is made. */
+  callRider: (id: string) => api(`/orders/${id}/request-platform-rider`, { method: 'POST' }),
   deliverOwn: (id: string, otp: string) => api(`/orders/${id}/deliver`, { method: 'POST', body: JSON.stringify({ otp }) }),
 };
 

@@ -28,7 +28,7 @@ When a screen changes in Figma, re-export it here with the same file name.
 
 | | | | |
 |---|---|---|---|
-| ![C1](screens/C1-home.png) **C1** Home — 3 ways to order | ![C2](screens/C2-nuskha-upload.png) **C2** Nuskha upload | ![C3](screens/C3-pharmacy-intezar-timer.png) **C3** Waiting for pharmacy (3 min) | ![C4](screens/C4-bill-edit.png) **C4** Bill check + edit |
+| ![C1](screens/C1-home.png) **C1** Home — 3 ways to order | ![C2](screens/C2-nuskha-upload.png) **C2** Nuskha upload | ![C3](screens/C3-pharmacy-intezar-timer.png) **C3** Waiting for pharmacy (1 min each) | ![C4](screens/C4-bill-edit.png) **C4** Bill check + edit |
 | ![C5](screens/C5-chat.png) **C5** Chat (text + voice) | ![C6](screens/C6-order-tracking.png) **C6** Tracking + timer | ![C7](screens/C7-delivery-code.png) **C7** Delivery code | |
 
 ## Pharmacy panel
