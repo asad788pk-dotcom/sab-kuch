@@ -27,7 +27,7 @@ async function login(phone) {
 }
 const rand = () => String(Math.floor(1000000 + Math.random() * 8999999));
 const PH = 'aaaaaaaa-0000-0000-0000-000000000001';
-const AT = { lat: 30.207, lng: 71.474 };
+const AT = { lat: 30.2171, lng: 71.4831 };   // right next to the demo pharmacy: a prescription goes to the nearest pharmacy first
 const line = (i, name, qty, price) => ({ ai_line_index: i, action: 'confirmed', medicine_name: name, quantity: qty, unit_label: 'strip', unit_price: price });
 
 async function billFor(cust, pharm, items, lines) {

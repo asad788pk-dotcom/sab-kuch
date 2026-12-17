@@ -114,7 +114,9 @@ const AT = { lat: 30.207, lng: 71.474 };   // a house between the demo shops in 
     await call('POST', '/rider/online', r, { online: true });
     await call('POST', '/rider/location', r, { points: [{ lat: 30.205, lng: 71.474 }] });
   }
-  for (const p of parts) await call('POST', `/orders/${p.id}/accept`, p.storeToken);
+  // The customer changed a quantity on the pharmacist's bill (step 2), so the pharmacist checks it before packing.
+  ok('changed rx bill waits for the pharmacist', parts.filter((p) => p.order_flow === 'prescription_quote').every((p) => p.status === 'placed'));
+  for (const p of parts) if (p.status === 'placed') await call('POST', `/orders/${p.id}/accept`, p.storeToken);
   // First shop ready: any nearby rider. Take whoever got it.
   await call('POST', `/orders/${parts[0].id}/ready`, parts[0].storeToken);
   const o1 = await waitFor(() => ev.find((e) => e[1] === 'dispatch.offer' && e[2].orderId === parts[0].id));

@@ -238,12 +238,28 @@ export class OrdersService {
     return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow, subtotal, deliveryFee };
   }
 
+  /**
+   * The customer said yes to the pharmacy's own bill, as it stands: the pharmacy already agreed to these medicines
+   * and prices, so it does not have to accept again. The order goes straight to packing (ORDER_PACK_MIN).
+   * Only when the customer changed quantities does the pharmacist still check and accept it first.
+   * Call inside the transaction that placed the order (or that marked it paid). Returns the order's status now.
+   */
+  async startPackingIfAgreed(c: PoolClient, orderId: string): Promise<OrderStatus> {
+    const o = await this.db.one(
+      `SELECT status, order_flow, customer_changed, change_status FROM orders WHERE id = $1`, [orderId], c);
+    if (!o) return 'placed';
+    if (o.status !== 'placed' || o.order_flow !== 'prescription_quote' || o.customer_changed || o.change_status) return o.status;
+    await this.transition(orderId, 'accepted', null, 'Customer ne pharmacy ka bill maan liya: packing shuru', c);
+    return 'accepted';
+  }
+
   /** Call after COMMIT: notify the store (only once the order is actually payable). */
   afterPlaced(o: { id: string; order_number: string; status: string; total_amount: string; storeId: string; flow: string;
                    customer_changed?: boolean }) {
-    if (o.status !== 'placed') return;
+    if (o.status !== 'placed' && !(o.status === 'accepted' && o.flow === 'prescription_quote')) return;
     this.rt.toStore(o.storeId, 'order.new',
-      { orderId: o.id, orderNumber: o.order_number, flow: o.flow, total: Number(o.total_amount), updated: !!o.customer_changed });
+      { orderId: o.id, orderNumber: o.order_number, flow: o.flow, total: Number(o.total_amount), updated: !!o.customer_changed,
+        packNow: o.status === 'accepted' });
   }
 
   // ------------------------------------------------------------------
@@ -351,11 +367,16 @@ export class OrdersService {
     }
   }
 
-  /** Vendor marks the order packed: kick off delivery based on the chosen mode. */
+  /**
+   * Vendor marks the order packed: kick off delivery based on the chosen mode. A rider the pharmacy called while
+   * packing already has the order, so it goes straight to "rider_assigned"; otherwise a rider is called now.
+   */
   async markReady(orderId: string, actorUserId: string) {
     await this.transition(orderId, 'ready_for_pickup', actorUserId);
-    const o = await this.db.one(`SELECT delivery_mode FROM orders WHERE id = $1`, [orderId]);
-    if (o.delivery_mode === 'platform_rider') await this.dispatch.requestPlatformRider(orderId);
+    const o = await this.db.one(
+      `SELECT o.delivery_mode, o.rider_id, r.user_id AS rider_user_id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id WHERE o.id = $1`, [orderId]);
+    if (o.rider_id) await this.transition(orderId, 'rider_assigned', o.rider_user_id, 'Rider pehle se aa raha tha');
+    else if (o.delivery_mode === 'platform_rider') await this.dispatch.requestPlatformRider(orderId);
   }
 
   // ------------------------------------------------------------------

@@ -83,13 +83,11 @@ const sendPhoto = (token, at) => { const fd = new FormData();
   ok('customer sees "choose a price" timer', view.status === 'quoted' && view.timer && view.timer.label.startsWith('Choose a price'));
   const order = await call('POST', `/quotations/${q.quotationId}/accept`, cust.accessToken, { paymentMethod: 'COD' });
   let o = await call('GET', `/orders/${order.orderId}`, cust.accessToken);
-  ok('placed order: pharmacy accept timer', o.status === 'placed' && o.timer_label === 'Pharmacy to accept the order' && !!o.timer_due_at, o.timer_due_at);
+  // The customer took the pharmacy's own bill: no second accept, it is already being packed.
+  const packMin = Math.round((new Date(o.timer_due_at) - new Date(o.timer_started_at)) / 60000);
+  ok('accepted bill goes straight to the pack timer', o.status === 'accepted' && o.timer_label.includes('pack') && packMin === 9, `${o.status}, ${packMin} min`);
   const list = await call('GET', `/orders/store/${shops[0].id}`, shops[0].token);
   ok('pharmacy order list carries the timer', !!list.find((x) => x.id === order.orderId)?.timer_due_at);
-  await call('POST', `/orders/${order.orderId}/accept`, shops[0].token);
-  o = await call('GET', `/orders/${order.orderId}`, cust.accessToken);
-  const packMin = Math.round((new Date(o.timer_due_at) - new Date(o.timer_started_at)) / 60000);
-  ok('accepted order: pack timer', o.timer_label.includes('pack') && packMin === 15, `${packMin} min`);
   await call('POST', `/orders/${order.orderId}/ready`, shops[0].token);
   o = await call('GET', `/orders/${order.orderId}`, cust.accessToken);
   ok('packed order: rider timer', o.status === 'ready_for_pickup' && o.timer_label.includes('rider') && !!o.timer_due_at, o.timer_label);

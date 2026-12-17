@@ -79,10 +79,10 @@ const Env = z.object({
   RX_ACCEPT_SEC: z.coerce.number().int().min(30).default(60),
   /** Minutes a pharmacy has, after accepting, to send its prices. */
   RX_QUOTE_MIN: z.coerce.number().int().min(1).default(10),
-  /** Minutes a pharmacy has to accept a placed order. */
+  /** Minutes a pharmacy has to accept a placed order (a shop order, or a medicine bill whose quantities the customer changed). */
   ORDER_ACCEPT_MIN: z.coerce.number().int().min(1).default(3),
-  /** Minutes to pack an accepted order. */
-  ORDER_PACK_MIN: z.coerce.number().int().min(1).default(15),
+  /** Minutes to pack an accepted order. A medicine bill the customer accepts goes straight to packing. */
+  ORDER_PACK_MIN: z.coerce.number().int().min(1).default(9),
   /** A refused / timed-out prescription order moves to the next pharmacy, which gets this many minutes to study it. */
   ORDER_HANDOVER_ACCEPT_MIN: z.coerce.number().int().min(1).default(8),
   /** How many times one order may move to another pharmacy before it is closed. */

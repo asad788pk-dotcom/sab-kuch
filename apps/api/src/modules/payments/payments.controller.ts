@@ -148,6 +148,7 @@ export class PaymentsController {
       for (const id of ids) {
         await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [id], c);
         await this.orders.transition(id, 'placed', null, 'payment received', c);
+        await this.orders.startPackingIfAgreed(c, id);   // a paid medicine bill goes straight to packing
         out.push(await this.db.one(
           `SELECT id, order_number, status, total_amount, store_id AS "storeId", order_flow AS flow FROM orders WHERE id = $1`, [id], c));
       }

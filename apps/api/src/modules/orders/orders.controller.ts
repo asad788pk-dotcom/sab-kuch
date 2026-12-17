@@ -161,7 +161,9 @@ export class OrdersController {
     await assertStoreKind(this.db, storeId, ['rx', 'shop']); // a plumber has jobs, not orders
     const r = await this.db.query(
       `SELECT id, order_number, status, order_flow, total_amount, subtotal, payment_method, delivery_mode, created_at,
-              handover_count, change_status, customer_changed, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop
+              handover_count, change_status, customer_changed, ${orderTimerSql('orders')}, group_id IS NOT NULL AS multi_shop,
+              rider_id IS NOT NULL AS has_rider,
+              EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = orders.id AND d.status = 'offered' AND d.expires_at > NOW()) AS rider_called
        FROM orders WHERE store_id = $1 AND ($2::order_status IS NULL OR status = $2::order_status)
        ORDER BY created_at DESC LIMIT 100`, [storeId, status ?? null]);
     return r.rows;

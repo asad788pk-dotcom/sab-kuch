@@ -23,7 +23,7 @@ On connect the server joins rooms from the JWT, so clients never choose their ow
 | `rx.request_closed` | store | `{ requestId, reason }` | accepted elsewhere / expired |
 | `rx.quotation_received` | user | `{ requestId, quotationId, storeName, distanceM, total, etaMinutes, validUntil }` | pharmacist sent a quote |
 | `rx.quotation_accepted` | store | `{ quotationId, orderId }` | customer chose this pharmacy |
-| `order.new` | store | `{ orderId, orderNumber, flow, total }` | order placed (COD) or paid (online) |
+| `order.new` | store | `{ orderId, orderNumber, flow, total, updated, packNow }` | order placed (COD) or paid (online). `packNow`: the customer took the pharmacy's own bill, so the order is already accepted and packing starts (no second accept) |
 | `order.status` | order + user | `{ orderId, status, at, note? }` | every status change |
 | `order.rider_location` | order | `{ orderId, lat, lng, heading?, at }` | rider GPS while assigned / picked up |
 | `order.eta` | order | `{ orderId, etaMinutes }` | optional, from Maps Distance Matrix |

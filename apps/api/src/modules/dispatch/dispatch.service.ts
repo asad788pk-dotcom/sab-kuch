@@ -56,7 +56,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Offer the order to ONE rider. Only one live offer per order at a time: callers (the sweeper, an
+   * Offer the order to ONE rider. A packed order (ready_for_pickup) is offered by itself; the pharmacy can also
+   * call a rider while it is still packing (accepted), so the rider travels while it packs.
+   * Only one live offer per order at a time: callers (the sweeper, an
    * expired or declined offer, the store's button) are serialised per order, so two riders are never
    * offered the same order together.
    */
@@ -79,7 +81,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
               (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts,
               EXISTS (SELECT 1 FROM dispatch_offers d WHERE d.order_id = o.id AND d.status = 'offered' AND d.expires_at > NOW()) AS live_offer
        FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = $1`, [orderId], c);
-    if (!o || o.status !== 'ready_for_pickup' || o.rider_id || o.live_offer) return null;
+    if (!o || !['accepted', 'ready_for_pickup'].includes(o.status) || o.rider_id || o.live_offer) return null;
     if (o.attempts > 0 && o.attempts % MAX_ATTEMPTS === 0 && !quiet) this.noRider(o);
 
     const cod = o.payment_method === 'COD' ? Number(o.total_amount) : 0;
@@ -137,7 +139,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         await this.db.query(`UPDATE dispatch_offers SET status='declined', responded_at=NOW() WHERE id=$1`, [offerId], c);
         return { orderId: off.order_id, accepted: false };
       }
-      if (off.order_status !== 'ready_for_pickup' || off.order_rider_id) throw new ConflictException(tt('Someone else got this order.', 'یہ آرڈر اب کسی اور کو مل گیا۔'));
+      if (!['accepted', 'ready_for_pickup'].includes(off.order_status) || off.order_rider_id) throw new ConflictException(tt('Someone else got this order.', 'یہ آرڈر اب کسی اور کو مل گیا۔'));
       await this.db.query(`UPDATE dispatch_offers SET status='accepted', responded_at=NOW() WHERE id=$1`, [offerId], c);
       // Only one rider may ever have it: close any other offer of this order that is still open.
       const others = await this.db.query<{ id: string; rider_id: string }>(
@@ -155,7 +157,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
          WHERE o.id = $1`, [off.order_id, riderId], c);
       await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
       const rider = await this.db.one(`SELECT user_id FROM riders WHERE id = $1`, [riderId], c);
-      await this.orders.transition(off.order_id, 'rider_assigned', rider.user_id, undefined, c);
+      if (off.order_status === 'ready_for_pickup') {
+        await this.orders.transition(off.order_id, 'rider_assigned', rider.user_id, undefined, c);
+      } else {
+        // Still packing: the rider is on the way; the order becomes "rider_assigned" once the pharmacy marks it packed.
+        await this.db.query(
+          `INSERT INTO order_status_history (order_id, from_status, to_status, actor_user_id, note) VALUES ($1,'accepted','accepted',$2,$3)`,
+          [off.order_id, rider.user_id, 'Rider aa raha hai, pharmacy pack kar rahi hai'], c);
+      }
       return { orderId: off.order_id, accepted: true };
     });
     await this.queue.remove(`ot-${offerId}`).catch(() => undefined);

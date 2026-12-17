@@ -5,7 +5,7 @@ import { tSql } from '../../common/i18n';
  * Live countdowns. Every app and panel gets the same two timestamps (timer_started_at, timer_due_at)
  * plus a short Roman Urdu label, and draws its own "mm:ss" from them, so all screens agree.
  *
- *  placed           -> pharmacy accepts the order      (ORDER_ACCEPT_MIN)
+ *  placed           -> pharmacy accepts the order      (ORDER_ACCEPT_MIN; a medicine bill the customer took as is skips this)
  *  accepted         -> pharmacy packs it                (ORDER_PACK_MIN)
  *  ready_for_pickup -> a rider is found and reaches it  (ORDER_PICKUP_MIN)
  *  rider_assigned   -> rider reaches the pharmacy       (ORDER_PICKUP_MIN)

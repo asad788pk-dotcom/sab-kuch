@@ -687,6 +687,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       [q.request_id, quotationId], c);
     await this.db.query(`DELETE FROM basket_quotations WHERE customer_id=$1 AND request_id=$2`, [customerId, q.request_id], c);
     const order = await this.orders.createFromQuotation(c, customerId, quotationId, paymentMethod, edits, group);
+    // The pharmacy already agreed to this bill: no second accept, packing starts now (cash orders; online ones once paid).
+    order.status = await this.orders.startPackingIfAgreed(c, order.id);
     const notQuoted = await this.db.query(
       `SELECT store_id FROM prescription_broadcasts WHERE request_id=$1 AND store_id<>$2`, [q.request_id, q.store_id], c);
     return { order, q, quotationId, closedStores: notQuoted.rows.map((x) => x.store_id as string) };
