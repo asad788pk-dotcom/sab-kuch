@@ -1,4 +1,9 @@
 @echo off
+rem Window khula rahe: koi ghalti ho to window band hone ke bajaye ghalti likhi hui nazar aaye.
+if /i not "%~1"=="/menu" (
+  cmd /k ""%~f0" /menu"
+  exit /b
+)
 setlocal
 rem  SAB-KUCH-CHALAEIN.bat = SAB KUCH test ki AIK file (master). Isi par double-click karein.
 rem  1 = ghar ka test, 2 = internet wala test: naya update ho to pehle khud le aate hain, phir test chalate hain.
@@ -63,7 +68,7 @@ if "%PICK%"=="3" goto links
 if "%PICK%"=="4" goto stopall
 if "%PICK%"=="5" goto aur
 if "%PICK%"=="6" goto testaccounts
-exit /b 0
+exit
 
 rem ================================================================== 1, 2 = update + test
 :ghar
@@ -201,7 +206,7 @@ if "%H%"=="7" start "" notepad "%LT%PANCH-PANCH-TEST.txt"
 goto menu
 
 rem ================================================================== 6 = test accounts page
-::testaccounts
+:testaccounts
 cls
 call :status
 if defined ONLINE_ON goto ta_online
@@ -211,10 +216,10 @@ echo  Abhi koi test nahi chal raha. Pehle 1 ya 2 dabayein, phir 6.
 echo.
 pause
 goto menu
-::ta_home
+:ta_home
 set "TA=http://localhost:3001/test/"
 goto ta_open
-::ta_online
+:ta_online
 set TA=
 for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "try { (Get-Content -Raw '%LT%online\runtime\links.json' | ConvertFrom-Json).pharmacy } catch { '' }"`) do set "TA=%%A/test/"
 if not defined TA (
@@ -224,7 +229,7 @@ if not defined TA (
   pause
   goto menu
 )
-::ta_open
+:ta_open
 echo.
 echo  Test accounts ka safha khul raha hai:  %TA%
 echo  Har "Kholein" button us account ko nayi tab mein khud login kar deta hai.
