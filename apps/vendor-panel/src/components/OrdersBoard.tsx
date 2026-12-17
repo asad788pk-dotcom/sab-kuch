@@ -161,6 +161,18 @@ export function OrdersBoard() {
                       <button disabled={busy === o.id} onClick={() => act(o.id, () => ordersApi.reject(o.id, 'Rejected by the store'))} className="rounded-xl border border-line px-4 py-2 font-semibold">{tx('Reject', 'منع کریں')}</button>
                     </>
                   )}
+                  {o.status === 'accepted' && o.delivery_mode === 'platform_rider' && (
+                    o.has_rider ? (
+                      <p className="w-full rounded-xl bg-ok/10 p-2.5 text-sm font-semibold text-ok">{tx('A rider is on the way. Finish packing.', 'رائیڈر آ رہا ہے۔ پیکنگ مکمل کریں۔')}</p>
+                    ) : o.rider_called ? (
+                      <p className="w-full rounded-xl bg-sky-50 p-2.5 text-sm font-semibold text-sky-800">{tx('Asking the nearest rider…', 'قریب ترین رائیڈر سے پوچھا جا رہا ہے…')}</p>
+                    ) : (
+                      <button disabled={busy === o.id} onClick={() => act(o.id, () => ordersApi.callRider(o.id))}
+                        className="rounded-xl border-2 border-brand px-4 py-2 font-semibold text-brand disabled:opacity-50">
+                        {tx('Call rider now (while packing)', 'ابھی رائیڈر بلائیں (پیکنگ کے دوران)')}
+                      </button>
+                    )
+                  )}
                   {o.status === 'accepted' && (
                     <PackChecklist order={o} detail={d} busy={busy === o.id} onPacked={() => act(o.id, () => ordersApi.ready(o.id))} />
                   )}
@@ -304,7 +316,7 @@ function PackChecklist({ order, detail, busy, onPacked }: { order: StoreOrder; d
         </div>
       )}
       <button disabled={busy || !all} onClick={onPacked} className="mt-2 rounded-xl bg-ok px-4 py-2 font-semibold text-white disabled:opacity-50">
-        {tx('Packed', 'پیک ہو گیا')}{order.delivery_mode === 'platform_rider' ? tx(', call a rider', '، رائیڈر بلائیں') : ''}
+        {tx('Packed', 'پیک ہو گیا')}{order.delivery_mode === 'platform_rider' && !order.has_rider && !order.rider_called ? tx(', call a rider', '، رائیڈر بلائیں') : ''}
       </button>
       {!all && <span className="ml-2 text-sm text-black/50">{tx('Tick everything first', 'پہلے سب ٹک کریں')}</span>}
     </div>

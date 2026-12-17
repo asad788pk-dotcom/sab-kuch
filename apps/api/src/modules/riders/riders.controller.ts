@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
@@ -65,8 +65,10 @@ export class RidersController {
 
   @Roles('rider') @Post('rider/orders/:id/picked-up')
   async pickedUp(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    const o = await this.db.one(`SELECT rider_id FROM orders WHERE id = $1`, [id]);
+    const o = await this.db.one(`SELECT rider_id, status FROM orders WHERE id = $1`, [id]);
     if (o?.rider_id !== u.riderId) throw new ForbiddenException();
+    // Called while the pharmacy was still packing: wait until it marks the pack ready.
+    if (o.status === 'accepted') throw new ConflictException(tt('The pharmacy is still packing. Wait until the pack is ready.', 'فارمیسی ابھی پیک کر رہی ہے۔ پیک تیار ہونے کا انتظار کریں۔'));
     return this.orders.transition(id, 'picked_up', u.sub);
   }
 

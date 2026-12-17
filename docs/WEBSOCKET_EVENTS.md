@@ -19,11 +19,11 @@ On connect the server joins rooms from the JWT, so clients never choose their ow
 | Event | Room | Payload | When |
 |---|---|---|---|
 | `rx.status` | user | `{ requestId, status, extraction? }` | OCR started / done / failed, broadcast, expired |
-| `rx.new_request` | store (each pharmacy in radius) | `{ requestId, distanceM, imageUrls, extraction, expiresAt }` | after OCR (or OCR failure) |
+| `rx.new_request` | store (one pharmacy at a time, nearest first; the next one only after it says no or its 1-min accept time runs out) | `{ requestId, distanceM, imageUrls, extraction, expiresAt }` | after OCR (or OCR failure) |
 | `rx.request_closed` | store | `{ requestId, reason }` | accepted elsewhere / expired |
 | `rx.quotation_received` | user | `{ requestId, quotationId, storeName, distanceM, total, etaMinutes, validUntil }` | pharmacist sent a quote |
 | `rx.quotation_accepted` | store | `{ quotationId, orderId }` | customer chose this pharmacy |
-| `order.new` | store | `{ orderId, orderNumber, flow, total }` | order placed (COD) or paid (online) |
+| `order.new` | store | `{ orderId, orderNumber, flow, total, updated, packNow }` | order placed (COD) or paid (online). `packNow`: the customer took the pharmacy's own bill, so the order is already accepted and packing starts (no second accept) |
 | `order.status` | order + user | `{ orderId, status, at, note? }` | every status change |
 | `order.rider_location` | order | `{ orderId, lat, lng, heading?, at }` | rider GPS while assigned / picked up |
 | `order.eta` | order | `{ orderId, etaMinutes }` | optional, from Maps Distance Matrix |

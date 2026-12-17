@@ -10,7 +10,7 @@ import { getSocket } from '@/lib/socket';
 import { ding, left, useNow, used } from '@/lib/timer';
 import { tx } from '@/lib/lang';
 
-type Item = { kind: 'rx'; row: InboxRow } | { kind: 'order'; row: StoreOrder } | { kind: 'booking'; row: Booking };
+type Item = { kind: 'rx'; row: InboxRow } | { kind: 'order'; row: StoreOrder } | { kind: 'pack'; row: StoreOrder } | { kind: 'booking'; row: Booking };
 
 /**
  * On every page: a popup opens the moment a nearby customer's prescription (or a new order) arrives,
@@ -47,6 +47,11 @@ export function NewWorkAlert() {
         ...orders.filter((o) => o.status === 'placed' && o.change_status !== 'pending'
             && !(((o.handover_count ?? 0) > 0 || o.customer_changed) && window.location.pathname.startsWith('/orders')))
           .map((row) => ({ kind: 'order' as const, row })),
+        // The customer took our medicine bill as it was: no second accept, it is already ours to pack.
+        ...orders.filter((o) => o.status === 'accepted' && o.order_flow === 'prescription_quote'
+            && !window.location.pathname.startsWith('/orders')
+            && !!o.timer_started_at && Date.now() - new Date(o.timer_started_at).getTime() < 3 * 60_000)
+          .map((row) => ({ kind: 'pack' as const, row })),
         ...inbox.filter((r) => !r.accepted_at && !r.my_quotation_id && left(r.accept_by, Date.now())).map((row) => ({ kind: 'rx' as const, row })),
         ...jobs.map((row) => ({ kind: 'booking' as const, row })),
       ].filter((i) => !dismissed.current.has(i.row.id));
@@ -88,6 +93,25 @@ export function NewWorkAlert() {
   }, [topOrderId]);
 
   if (!top || !s) return null;
+  if (top.kind === 'pack') {
+    const o = top.row;
+    const later = () => { dismissed.current.add(o.id); setItems((x) => x.slice(1)); };
+    return (
+      <div role="alertdialog" aria-modal="true" aria-labelledby="nwa-title" className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4">
+        <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl">
+          <div className="text-sm font-semibold uppercase tracking-wide text-brand">{tx('Customer accepted your bill', 'کسٹمر نے آپ کا بل مان لیا')}</div>
+          <h2 id="nwa-title" className="text-2xl font-extrabold">{o.order_number}</h2>
+          <p className="mt-2 text-[15px] text-black/70">{rupees(Number(o.total_amount))} · {o.payment_method === 'COD' ? tx('Cash on delivery', 'کیش آن ڈیلیوری') : o.payment_method}</p>
+          <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">{tx('The order is yours. Start packing now.', 'آرڈر آپ کا ہے۔ ابھی پیکنگ شروع کریں۔')}</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button onClick={later} className="h-12 rounded-xl border border-line font-semibold">{tx('Later', 'بعد میں')}</button>
+            <button autoFocus onClick={() => { dismissed.current.add(o.id); window.location.href = '/orders/'; }} className="h-12 rounded-xl bg-brand font-bold text-white">{tx('Start packing', 'پیکنگ شروع کریں')}</button>
+          </div>
+          {items.length > 1 && <p className="mt-3 text-center text-sm text-black/50">{tx('Aur', 'مزید')} {items.length - 1} {tx('waiting', 'انتظار میں')}</p>}
+        </div>
+      </div>
+    );
+  }
   if (top.kind === 'booking') {
     const b = top.row;
     const later = () => { dismissed.current.add(b.id); setItems((x) => x.slice(1)); };

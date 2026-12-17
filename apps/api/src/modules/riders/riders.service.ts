@@ -16,7 +16,7 @@ export class RidersService {
          UPDATE riders SET current_location = ST_SetSRID(ST_MakePoint($2,$3),4326)::geography, location_updated_at = NOW()
          WHERE id = $1 RETURNING id)
        SELECT o.id FROM orders o, upd
-       WHERE o.rider_id = upd.id AND o.status IN ('rider_assigned','picked_up') AND ($4::uuid IS NULL OR o.id = $4)
+       WHERE o.rider_id = upd.id AND o.status IN ('accepted','rider_assigned','picked_up') AND ($4::uuid IS NULL OR o.id = $4)
        ORDER BY o.updated_at DESC LIMIT 1`, [riderId, lng, lat, orderId ?? null]);
     if (r) {
       await this.db.query(
@@ -41,7 +41,7 @@ export class RidersService {
          WHERE id = $1 AND (location_updated_at IS NULL OR location_updated_at < $4) RETURNING id`,
         [riderId, last.lng, last.lat, last.at], c);
       const o = await this.db.one(
-        `SELECT id FROM orders WHERE rider_id = $1 AND status IN ('rider_assigned','picked_up')
+        `SELECT id FROM orders WHERE rider_id = $1 AND status IN ('accepted','rider_assigned','picked_up')
          ORDER BY updated_at DESC LIMIT 1`, [riderId], c);
       if (o) {
         await this.db.query(
@@ -71,7 +71,7 @@ export class RidersService {
               (SELECT COALESCE(sum(i.quantity), 0)::int FROM order_items i WHERE i.order_id = o.id) AS item_count,
               ${orderTimerSql('o')}
        FROM orders o JOIN stores s ON s.id = o.store_id JOIN users cu ON cu.id = o.customer_id
-       WHERE o.rider_id = $1 AND o.status IN ('rider_assigned','picked_up') ORDER BY o.updated_at`, [riderId]);
+       WHERE o.rider_id = $1 AND o.status IN ('accepted','rider_assigned','picked_up') ORDER BY o.updated_at`, [riderId]);
     return r.rows;
   }
 }
