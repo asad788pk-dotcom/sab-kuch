@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
@@ -45,6 +46,7 @@ export class RxChatController {
   @Roles('vendor') @Get('pharmacy/:storeId/rx-requests/:id/chat')
   async storeRead(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     await this.thread(id, storeId, {});
     return this.list(id, storeId, 'store');
   }
@@ -54,6 +56,7 @@ export class RxChatController {
   async storeSend(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('id', ParseUUIDPipe) id: string,
                   @Body() b: { body?: string; audioSec?: string }, @UploadedFiles() f: ChatFiles, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, storeId);
+    await assertStoreKind(this.db, storeId, ['rx']);
     const t = await this.thread(id, storeId, {});
     return this.send(t, 'store', u.sub, b, f?.audio?.[0], f?.photo?.[0]);
   }

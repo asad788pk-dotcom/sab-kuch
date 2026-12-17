@@ -65,8 +65,8 @@ export default function BusinessRegisterPage() {
       const res = await fetch(BASE + '/register/business', { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}`, 'x-lang': lang() }, body: fd });
       const body = await res.json();
       if (!res.ok) throw new ApiError(res.status, body);
-      setSession({ ...s, accessToken: body.accessToken, refreshToken: body.refreshToken, storeId: body.storeId, isPharmacist: false });
-      localStorage.setItem('sab_vendor_kind', t.kind);
+      setSession({ ...s, accessToken: body.accessToken, refreshToken: body.refreshToken, storeId: body.storeId, isPharmacist: false,
+        kind: t.kind, storeName: undefined, typeName: undefined });
       window.location.href = '/register/';
     } catch (e) {
       const b = (e as ApiError).body as { message?: string; field?: string } | undefined;

@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Param, ParseUUIDPipe, Post, Uplo
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
+import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
@@ -54,6 +55,7 @@ export class ProductImportController {
   async read(@Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: Express.Multer.File[] | undefined,
              @Body() body: Record<string, unknown>, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
+    await assertStoreKind(this.db, id, ['rx', 'shop']);
     if (!files?.length) throw new BadRequestException(tt('Choose a file.', 'فائل چنیں۔'));
     const mode = body?.mode === 'photo' ? 'photo' : 'list';
     const kinds = files.map(kindOf);
@@ -99,6 +101,7 @@ export class ProductImportController {
   @Roles('vendor') @Post('my/businesses/:id/products/bulk')
   async bulk(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     assertStoreAccess(u, id);
+    await assertStoreKind(this.db, id, ['rx', 'shop']);
     const parsed = Bulk.safeParse(body);
     if (!parsed.success) throw new BadRequestException(tt('The list has a mistake: every item needs a name (more than 2 letters) and a valid price.', 'لسٹ میں غلطی ہے: ہر سامان کا نام (2 حروف سے زیادہ) اور درست قیمت ہو۔'));
     const b = parsed.data;

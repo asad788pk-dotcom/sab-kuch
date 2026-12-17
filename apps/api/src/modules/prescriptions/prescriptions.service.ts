@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import type { PoolClient } from 'pg';
-import type { PaymentMethod, PrescriptionExtraction, VerifiedLine } from '@sab/shared';
+import { rxBill, rxIsOtherMedicine, type PaymentMethod, type PrescriptionExtraction, type VerifiedLine } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService, type GroupPart } from '../orders/orders.service';
 import { quoteDelivery, round2 } from '../orders/pricing';
@@ -410,12 +410,19 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         let unitPrice = l.unit_price;
         if (l.variant_id) {
           const v = await this.db.one(
-            `SELECT COALESCE(v.discount_price, v.price) AS price, mp.is_controlled
+            `SELECT COALESCE(v.discount_price, v.price) AS price, mp.is_controlled, p.name AS product_name
              FROM product_variants v JOIN products p ON p.id = v.product_id
              LEFT JOIN master_products mp ON mp.id = p.master_product_id
              WHERE v.id = $1 AND p.store_id = $2`, [l.variant_id, storeId], c);
           if (!v) throw new BadRequestException(`Variant ${l.variant_id} is not in your catalog`);
           if (v.is_controlled) throw new BadRequestException(tt(`${l.medicine_name}: this is a controlled (narcotic) medicine and cannot be delivered.`, `${l.medicine_name}: یہ کنٹرولڈ (نشہ آور) دوا ہے، ڈیلیوری نہیں ہو سکتی۔`));
+          // A line linked to one catalog item but named as another medicine (a substitute typed over a
+          // catalog line): the bill would carry the old item's price and its stock. Refuse it plainly.
+          if (l.medicine_name && rxIsOtherMedicine([v.product_name], l.medicine_name)) {
+            throw new BadRequestException({ code: 'NAME_NOT_CATALOG', message: tt(
+              `${l.medicine_name}: the name does not match the catalog item (${v.product_name}). Choose it again from the catalog, or "Without catalog" and type the price.`,
+              `${l.medicine_name}: نام کیٹلاگ والی دوائی (${v.product_name}) سے نہیں ملتا۔ کیٹلاگ سے دوبارہ چنیں، یا "کیٹلاگ کے بغیر" چن کر قیمت لکھیں۔`) });
+          }
           unitPrice = Number(v.price);
         } else if (l.is_available !== false && l.medicine_name) {
           // A typed name is checked against the controlled-medicine list too, so typing it by hand can't skip the rule.
@@ -425,11 +432,15 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
           if (m) throw new BadRequestException(tt(`${l.medicine_name}: this is a controlled (narcotic) medicine and cannot be delivered.`, `${l.medicine_name}: یہ کنٹرولڈ (نشہ آور) دوا ہے، ڈیلیوری نہیں ہو سکتی۔`));
         }
         if (!(unitPrice >= 0) || l.quantity < 1) throw new BadRequestException(`Invalid price/qty for ${l.medicine_name}`);
+        // A medicine given needs a price; one marked "not available" costs nothing and needs none.
+        if (l.is_available !== false && !(unitPrice > 0)) {
+          throw new BadRequestException(tt(`${l.medicine_name}: enter its price, or mark it "Not available".`, `${l.medicine_name}: قیمت لکھیں، یا "نہیں ہے" لگائیں۔`));
+        }
         const lineTotal = round2(unitPrice * l.quantity);
-        if (l.is_available !== false) subtotal += lineTotal;
         priced.push({ ...l, unit_price: unitPrice, line_total: lineTotal });
       }
-      subtotal = round2(subtotal);
+      // Same sum as the partner panel shows (packages/shared rx-bill): not-available lines add nothing.
+      subtotal = rxBill(priced).subtotal;
       const d = await quoteDelivery(this.db, storeId, r.lng, r.lat, opts.deliveryMode, c);
 
       const verified = { lines, reviewed_at: new Date().toISOString(), pharmacist_user_id: pharmacistUserId };
