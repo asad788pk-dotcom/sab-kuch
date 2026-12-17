@@ -1,7 +1,8 @@
 @echo off
 title SAB KUCH - naya code lena
-rem  UPDATE.bat = GitHub se naya code. SAB-KUCH-CHALAEIN.bat ke menu mein 7 bhi yehi chalata hai.
-rem  Jo test chal raha ho, update ke baad wohi naye code se dobara chalta hai. Phir menu khud khul jata hai.
+rem  UPDATE.bat = GitHub se naya code. SAB-KUCH-CHALAEIN.bat ke menu mein 1 bhi yehi chalata hai (--start ke saath).
+rem  Jo test chal raha ho, update ke baad wohi naye code se dobara chalta hai. Koi na chal raha ho aur --start ho,
+rem  to wohi test chalta hai jo menu mein chuna tha. Phir menu khud khul jata hai. Data kabhi nahi mitta.
 rem  "--after-update" = sirf update ke baad wala hissa (purani UPDATE.bat ke baad START.bat isay chalati hai).
 if /i "%~1"=="--after-update" (
   set "HERE=%~dp0."
@@ -10,10 +11,11 @@ if /i "%~1"=="--after-update" (
 rem This file is replaced by the update itself, so it runs from a temporary copy.
 if /i not "%~1"=="--copy" (
   copy /y "%~f0" "%TEMP%\sabkuch-update.bat" >nul
-  call "%TEMP%\sabkuch-update.bat" --copy "%~dp0."
+  call "%TEMP%\sabkuch-update.bat" --copy "%~dp0." %1
   exit /b
 )
 set "HERE=%~f2"
+set "THEN=%~3"
 cd /d "%HERE%\.."
 rem Branch with the latest tested work. (This file updates itself, so this line can change later.)
 set BRANCH=main
@@ -92,7 +94,33 @@ if defined HOME_ON (
   start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
   exit /b 0
 )
-echo  Update mukammal. Ab SAB KUCH ka menu khul raha hai: wahan se test chalayein.
+rem Menu 1 (--start): nothing was running, so start the test the owner chose in the menu.
+if /i not "%THEN%"=="--start" goto menu_only
+set MODE=
+if exist "%HERE%\online\runtime\TEST-MODE.txt" set /p MODE=<"%HERE%\online\runtime\TEST-MODE.txt"
+if "%MODE%"=="online" (
+  echo  Ab internet wala test naye code se chal raha hai...
+  echo.
+  call "%HERE%\2-ONLINE-INTERNET\1-ONLINE-START.bat"
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
+  exit /b 0
+)
+if "%MODE%"=="wifi" (
+  echo  Ab ghar ka test ^(Wi-Fi phones ke saath^) naye code se chal raha hai...
+  echo.
+  call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat" wifi
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
+  exit /b 0
+)
+if "%MODE%"=="ghar" (
+  echo  Ab ghar ka test naye code se chal raha hai...
+  echo.
+  call "%HERE%\1-GHAR-OFFLINE\1-GHAR-START.bat"
+  start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
+  exit /b 0
+)
+:menu_only
+echo  Update mukammal. Ab SAB KUCH ka menu khul raha hai: wahan 1 dabayein.
 timeout /t 3 /nobreak >nul
 start "" "%HERE%\SAB-KUCH-CHALAEIN.bat"
 exit /b 0

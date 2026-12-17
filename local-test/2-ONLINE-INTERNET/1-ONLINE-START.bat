@@ -90,13 +90,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\system\online-links
 if errorlevel 1 goto failed
 echo.
 echo  Admin panel (owner): SMS code ki zaroorat nahi. Pehli dafa, ya password bhool jayein to,
-echo  SAB-KUCH-CHALAEIN.bat mein 5 daba kar apna number aur password banayein.
-echo  (Owner ke banaye hue doosre staff ke pehli dafa wale codes menu ke 4 mein aate hain.)
+echo  SAB-KUCH-CHALAEIN.bat mein 4 phir 2 daba kar apna number aur password banayein.
+echo  (Owner ke banaye hue doosre staff ke pehli dafa wale codes menu ke 2 mein aate hain.)
 for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /b /c:"Testers ka page" "local-test\online\runtime\LINKS.txt"`) do set MAINLINK=%%B
 if defined MAINLINK start "" %MAINLINK%
 echo.
-echo  Link dobara dekhna ho: SAB-KUCH-CHALAEIN.bat mein 4
-echo  Band karna ho: SAB-KUCH-CHALAEIN.bat mein 6  (data mehfooz rehta hai)
+echo  Link dobara dekhna ho: SAB-KUCH-CHALAEIN.bat mein 2
+echo  Band karna ho: SAB-KUCH-CHALAEIN.bat mein 3  (data mehfooz rehta hai)
 echo.
 pause
 exit /b 0
@@ -116,6 +116,6 @@ goto build_again
 :failed
 echo.
 echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
-echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein 3 dobara dabayein, jo ban chuka hai woh dobara nahi banega.)
+echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein 1 dobara dabayein, jo ban chuka hai woh dobara nahi banega.)
 pause
 exit /b 1

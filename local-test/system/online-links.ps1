@@ -22,7 +22,7 @@ for ($i = 0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 3
 }
 if (-not ($urls['tunnel-main'] -and $urls['tunnel-pharmacy'] -and $urls['tunnel-admin'])) {
-  Write-Host '  Cloudflare ke raaste 3 minute mein nahi bane. Internet check karein aur SAB-KUCH-CHALAEIN.bat mein 3 dobara dabayein.' -ForegroundColor Red
+  Write-Host '  Cloudflare ke raaste 3 minute mein nahi bane. Internet check karein aur SAB-KUCH-CHALAEIN.bat mein 1 dobara dabayein.' -ForegroundColor Red
   exit 1
 }
 
@@ -68,5 +68,5 @@ Write-Host '  ==================================================================
 if ($ok) { Write-Host '  Internet se check: server chal raha hai.' -ForegroundColor Green }
 else { Write-Host '  Internet se abhi jawab nahi aaya. 2 minute baad link browser mein khol kar dekhein.' -ForegroundColor Yellow }
 Write-Host '  Yeh computer aur Docker Desktop on rahein: band hote hi testers ke liye server band.'
-Write-Host '  Computer restart ho to SAB-KUCH-CHALAEIN.bat mein 3 dobara dabayein: link NAYA banega, woh dobara bhejein.'
+Write-Host '  Computer restart ho to SAB-KUCH-CHALAEIN.bat mein 1 dobara dabayein: link NAYA banega, woh dobara bhejein.'
 try { Set-Clipboard -Value "SAB KUCH test: $($links.main)" } catch { }

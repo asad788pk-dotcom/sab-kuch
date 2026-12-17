@@ -1,6 +1,7 @@
 @echo off
 setlocal
-rem  SAB-KUCH-CHALAEIN.bat = SAB KUCH test ki AIK file (master). Isi par double-click karein, menu se number dabayein.
+rem  SAB-KUCH-CHALAEIN.bat = SAB KUCH test ki AIK file (master). Isi par double-click karein.
+rem  Roz ka kaam sirf 1: naya update ho to le leti hai, phir wohi test chala deti hai jo aap ne pehle chuna tha.
 rem  Baqi files (1-GHAR-OFFLINE, 2-ONLINE-INTERNET waghera) chhupay hue madadgaar hain: yeh file khud unhein chalati hai.
 title SAB KUCH - test chalayein
 set "LT=%~dp0"
@@ -8,6 +9,8 @@ cd /d "%LT%.."
 rem Helper folders stay out of sight, so only the master file and the guides show. (Git does not care.)
 for %%F in (1-GHAR-OFFLINE 2-ONLINE-INTERNET apk online signing system web) do if exist "%LT%%%F" attrib +h "%LT%%%F" >nul 2>&1
 set "PHONE=-f docker-compose.yml -f local-test/system/docker-compose.phone.yml"
+rem Which test 1 starts (ghar / wifi / online). Kept on this computer only, never on GitHub, never reset by an update.
+set "MODEFILE=%LT%online\runtime\TEST-MODE.txt"
 
 rem ---- Naya code GitHub par hai? (sirf dekhna, kuch badalta nahi)
 set UPD=
@@ -30,6 +33,7 @@ if not "%CUR%"=="%NEW%" set UPD=1
 :menu
 title SAB KUCH - test chalayein
 call :status
+call :readmode
 cls
 echo.
 echo  ==================================================================
@@ -38,82 +42,69 @@ echo  ==================================================================
 echo.
 if not defined UPD goto menu_now
 echo   ******************************************************************
-echo   *  NAYA UPDATE AAYA HAI.  7 dabayein  ^(ya UPDATE.bat chalayein^)   *
+echo   *  NAYA UPDATE AAYA HAI.  1 dabayein: update bhi, test bhi.      *
 echo   ******************************************************************
 echo.
 :menu_now
 echo   Abhi:  %NOW%
 echo.
-echo   1   Ghar ka test       sirf yeh computer
-echo   2   Ghar ka test       computer + isi Wi-Fi par phones
-echo   3   Internet wala test bahar ke testers ke liye, link banega
+echo   1   CHALAYEIN     naya update + test, sab aik button se
+echo                     ^(test: %MODENAME%^)
 echo.
-echo   4   Links aur login codes dobara dekhein
-echo   5   Admin panel ka password banayein  ^(apna^)
-echo   6   Sab band karein  ^(data mehfooz rehta hai^)
-echo   7   Update karein  ^(GitHub se naya code^)
-echo   8   Madad, test numbers, check list
+echo   2   Links aur login codes
+echo   3   Band karein   ^(data mehfooz rehta hai^)
+echo   4   Aur           ^(test badlein, admin password, madad^)
 echo   0   Bahar
 echo.
-choice /c 123456780 /n /m "  Number dabayein: "
+choice /c 12340 /n /m "  Number dabayein: "
 set PICK=%errorlevel%
-if "%PICK%"=="1" goto ghar
-if "%PICK%"=="2" goto ghar_wifi
-if "%PICK%"=="3" goto online
-if "%PICK%"=="4" goto links
-if "%PICK%"=="5" goto adminpw
-if "%PICK%"=="6" goto stopall
-if "%PICK%"=="7" goto update
-if "%PICK%"=="8" goto help
+if "%PICK%"=="1" goto chalayein
+if "%PICK%"=="2" goto links
+if "%PICK%"=="3" goto stopall
+if "%PICK%"=="4" goto aur
 exit /b 0
 
-rem ================================================================== 1, 2
-:ghar
-set GMODE=
-goto ghar_go
-:ghar_wifi
-set GMODE=wifi
-:ghar_go
+rem ================================================================== 1 = update + test
+:chalayein
 cls
 call :docker_up
 if errorlevel 1 goto menu
 call :status
-if not defined ONLINE_ON goto ghar_run
-echo.
-echo  Internet wala test abhi chal raha hai. Dono aik saath nahi chalte.
-echo  Usay band kar ke ghar wala chalayein? Testers ka link band ho jayega, data mehfooz rahega.
-choice /c HN /n /m "  H = haan,  N = nahi: "
-if errorlevel 2 goto menu
-call "%LT%2-ONLINE-INTERNET\3-ONLINE-STOP.bat" nopause
-:ghar_run
-call "%LT%1-GHAR-OFFLINE\1-GHAR-START.bat" %GMODE%
-goto menu
-
-rem ================================================================== 3
-:online
-cls
-call :docker_up
+call :readmode
+rem The test that is already running wins over the remembered one.
+set RUNMODE=
+if defined HOME_ON set RUNMODE=ghar
+if defined WIFI_ON set RUNMODE=wifi
+if defined ONLINE_ON set RUNMODE=online
+if defined RUNMODE set "MODE=%RUNMODE%"
+if defined MODE goto go_mode
+call :ask_mode
 if errorlevel 1 goto menu
-call :status
-if not defined HOME_ON goto online_run
+:go_mode
+call :savemode
+if not defined UPD goto no_update
+rem UPDATE.bat may replace this very file, so this window closes and UPDATE.bat takes over:
+rem it brings the new code, starts the test, then opens this menu again by itself.
+start "SAB KUCH - update" "%LT%UPDATE.bat" --start
+exit
+:no_update
+if not "%RUNMODE%"=="%MODE%" goto start_it
 echo.
-echo  Ghar ka test abhi chal raha hai. Dono aik saath nahi chalte.
-echo  Usay band kar ke internet wala chalayein? Ghar wale test ka data mehfooz rahega.
-choice /c HN /n /m "  H = haan,  N = nahi: "
-if errorlevel 2 goto menu
-call "%LT%1-GHAR-OFFLINE\3-GHAR-STOP.bat" nopause
-:online_run
-call "%LT%2-ONLINE-INTERNET\1-ONLINE-START.bat"
+echo  Test pehle se chal raha hai aur code sab se naya hai. Links dikha raha hun...
+timeout /t 3 /nobreak >nul
+goto links
+:start_it
+call :start_mode
 goto menu
 
-rem ================================================================== 4
+rem ================================================================== 2 = links
 :links
 cls
 call :status
 if defined ONLINE_ON goto links_online
 if defined HOME_ON goto links_home
 echo.
-echo  Abhi koi test nahi chal raha. Pehle 1, 2 ya 3 dabayein.
+echo  Abhi koi test nahi chal raha. Pehle 1 dabayein.
 echo.
 pause
 goto menu
@@ -142,26 +133,7 @@ echo.
 pause
 goto menu
 
-rem ================================================================== 5
-:adminpw
-cls
-call :status
-if defined ONLINE_ON (
-  call "%LT%2-ONLINE-INTERNET\ADMIN-PASSWORD.bat"
-  goto menu
-)
-if defined HOME_ON (
-  call "%LT%1-GHAR-OFFLINE\ADMIN-PASSWORD.bat"
-  goto menu
-)
-echo.
-echo  Abhi koi test nahi chal raha. Pehle 1, 2 ya 3 dabayein, phir 5.
-echo  Ghar aur internet wale test ka password alag alag hai: jis test mein kaam karna hai usi mein banayein.
-echo.
-pause
-goto menu
-
-rem ================================================================== 6
+rem ================================================================== 3 = stop
 :stopall
 cls
 call :status
@@ -180,32 +152,122 @@ echo.
 pause
 goto menu
 
-rem ================================================================== 7
-:update
-rem UPDATE.bat may replace this very file, so this window closes and UPDATE.bat takes over.
-rem When it finishes, it opens this menu again by itself.
-start "SAB KUCH - update" "%LT%UPDATE.bat"
-exit
-
-rem ================================================================== 8
-:help
+rem ================================================================== 4 = aur
+:aur
+call :readmode
 cls
 echo.
-echo   1   Madad: yeh sab kaise chalta hai
-echo   2   Test numbers aur password
-echo   3   Nayi tabdeelian check karne ki list
-echo   4   Har karobar ki jaanch (kai dukanein ek screen par)
+echo   Aur kaam  ^(kabhi kabhi^)
+echo.
+echo   1   Test badlein   ^(abhi: %MODENAME%^)
+echo   2   Admin panel ka password banayein ya badlein
+echo   3   Madad: yeh sab kaise chalta hai
+echo   4   Test numbers aur password
+echo   5   Nayi tabdeelian check karne ki list
+echo   6   Har karobar ki jaanch ^(kai dukanein ek screen par^)
 echo   0   Wapas
 echo.
-choice /c 12340 /n /m "  Number dabayein: "
+choice /c 1234560 /n /m "  Number dabayein: "
 set H=%errorlevel%
-if "%H%"=="1" start "" notepad "%LT%00-PEHLE-YEH-PARHEIN.txt"
-if "%H%"=="2" start "" notepad "%LT%TEST-ACCOUNTS.txt"
-if "%H%"=="3" start "" notepad "%LT%01-NAYI-TABDEELIAN-CHECK.txt"
-if "%H%"=="4" start "" notepad "%LT%MODULE-TEST-PARHEIN.txt"
+if "%H%"=="1" goto switch_mode
+if "%H%"=="2" goto adminpw
+if "%H%"=="3" start "" notepad "%LT%00-PEHLE-YEH-PARHEIN.txt"
+if "%H%"=="4" start "" notepad "%LT%TEST-ACCOUNTS.txt"
+if "%H%"=="5" start "" notepad "%LT%01-NAYI-TABDEELIAN-CHECK.txt"
+if "%H%"=="6" start "" notepad "%LT%MODULE-TEST-PARHEIN.txt"
+goto menu
+
+:switch_mode
+cls
+call :ask_mode
+if errorlevel 1 goto menu
+call :docker_up
+if errorlevel 1 goto menu
+call :status
+if "%MODE%"=="online" (
+  if defined HOME_ON goto switch_ask
+) else (
+  if defined ONLINE_ON goto switch_ask
+)
+goto switch_go
+:switch_ask
+echo.
+echo  Doosra test abhi chal raha hai. Dono aik saath nahi chalte.
+echo  Usay band kar ke yeh wala chalayein? Data dono ka mehfooz rahega.
+choice /c HN /n /m "  H = haan,  N = nahi: "
+if errorlevel 2 goto menu
+:switch_go
+call :savemode
+call :start_mode
+goto menu
+
+:adminpw
+cls
+call :status
+if defined ONLINE_ON (
+  call "%LT%2-ONLINE-INTERNET\ADMIN-PASSWORD.bat"
+  goto menu
+)
+if defined HOME_ON (
+  call "%LT%1-GHAR-OFFLINE\ADMIN-PASSWORD.bat"
+  goto menu
+)
+echo.
+echo  Abhi koi test nahi chal raha. Pehle 1 dabayein, phir 4 aur 2.
+echo  Ghar aur internet wale test ka password alag alag hai: jis test mein kaam karna hai usi mein banayein.
+echo.
+pause
 goto menu
 
 rem ================================================================== madadgaar
+:start_mode
+rem Stops the other kind of test first (never both at once), then starts MODE. Data stays.
+if "%MODE%"=="online" goto start_online
+if defined ONLINE_ON call "%LT%2-ONLINE-INTERNET\3-ONLINE-STOP.bat" nopause
+if "%MODE%"=="wifi" (
+  call "%LT%1-GHAR-OFFLINE\1-GHAR-START.bat" wifi
+) else (
+  call "%LT%1-GHAR-OFFLINE\1-GHAR-START.bat"
+)
+exit /b 0
+:start_online
+if defined HOME_ON call "%LT%1-GHAR-OFFLINE\3-GHAR-STOP.bat" nopause
+call "%LT%2-ONLINE-INTERNET\1-ONLINE-START.bat"
+exit /b 0
+
+:ask_mode
+rem Sets MODE. errorlevel 1 = back to the menu.
+echo.
+echo  Kaunsa test chalana hai? Aap ka jawab yaad rahega, agli dafa 1 seedha yehi chalayega.
+echo.
+echo   1   Ghar ka test         sirf yeh computer
+echo   2   Ghar ka test         computer + isi Wi-Fi par phones
+echo   3   Internet wala test   bahar ke testers ke liye, link banega
+echo   0   Wapas
+echo.
+choice /c 1230 /n /m "  Number dabayein: "
+set A=%errorlevel%
+if "%A%"=="1" set MODE=ghar
+if "%A%"=="2" set MODE=wifi
+if "%A%"=="3" set MODE=online
+if "%A%"=="4" exit /b 1
+exit /b 0
+
+:readmode
+set MODE=
+if exist "%MODEFILE%" set /p MODE=<"%MODEFILE%"
+if not "%MODE%"=="ghar" if not "%MODE%"=="wifi" if not "%MODE%"=="online" set MODE=
+set "MODENAME=abhi chuna nahi, 1 dabane par poochega"
+if "%MODE%"=="ghar" set "MODENAME=ghar ka test, sirf yeh computer"
+if "%MODE%"=="wifi" set "MODENAME=ghar ka test, computer + Wi-Fi phones"
+if "%MODE%"=="online" set "MODENAME=internet wala test, bahar ke testers"
+exit /b 0
+
+:savemode
+if not exist "%LT%online\runtime" mkdir "%LT%online\runtime" >nul 2>&1
+>"%MODEFILE%" echo %MODE%
+exit /b 0
+
 :status
 set ONLINE_ON=
 set HOME_ON=
@@ -213,7 +275,7 @@ set WIFI_ON=
 set "NOW=koi test nahi chal raha"
 docker info >nul 2>&1
 if errorlevel 1 (
-  set "NOW=Docker Desktop band hai, number dabane par khud chal jayega"
+  set "NOW=Docker Desktop band hai, 1 dabane par khud chal jayega"
   exit /b 0
 )
 for /f %%i in ('docker ps -q --filter "label=com.docker.compose.project=sabkuch-online" 2^>nul') do set ONLINE_ON=1
@@ -242,7 +304,7 @@ set /a dw+=1
 if %dw% lss 60 goto docker_wait
 echo.
 echo  Docker Desktop 5 minute mein tayyar nahi hua.
-echo  Start menu se "Docker Desktop" khud kholein, neeche "Engine running" aa jaye to dobara number dabayein.
+echo  Start menu se "Docker Desktop" khud kholein, neeche "Engine running" aa jaye to dobara 1 dabayein.
 echo.
 pause
 exit /b 1
