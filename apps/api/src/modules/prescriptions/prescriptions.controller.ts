@@ -1,7 +1,7 @@
 import {
-  BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
+  BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFile, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guard';
 import { assertStoreKind } from '../../common/auth/store-kind';
@@ -30,6 +30,13 @@ const CreateRx = z.object({
   /** How many days of medicine the customer wants (1-365). Empty / 'full' = the full course on the prescription. */
   supplyDays: z.preprocess((v) => (v === '' || v === null || v === 'full' ? undefined : v),
     z.coerce.number().int().min(1).max(SUPPLY_MAX_DAYS).optional()),
+  /** Photos already checked with POST /prescriptions/check (JSON array of their ids, in order). */
+  checkIds: z.preprocess((v) => { if (typeof v !== 'string' || !v.trim()) return v; try { return JSON.parse(v); } catch { return 'bad'; } },
+    z.array(z.string().uuid()).max(5).optional()),
+});
+
+const CheckPhoto = z.object({
+  kind: z.enum(['prescription', 'medicine_photo']).default('prescription'),
 });
 
 const VerifiedLineSchema = z.object({
@@ -70,6 +77,16 @@ export class PrescriptionsController {
   @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 8 * 1024 * 1024 } }))
   create(@UploadedFiles() files: Express.Multer.File[], @Body() body: unknown, @CurrentUser() u: AuthUser) {
     return this.rx.create(u.sub, files ?? [], CreateRx.parse(body));
+  }
+
+  /**
+   * multipart/form-data: image (one photo) + kind. The AI reads it at once and says whether it can be read;
+   * a bad photo comes back with simple advice to take it again. Send its checkId with the request.
+   */
+  @Roles('customer') @Post('prescriptions/check')
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  checkPhoto(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    return this.rx.checkPhoto(u.sub, file, CheckPhoto.parse(body ?? {}).kind);
   }
 
   /** The customer's recent prescriptions (last 7 days), so an unanswered or quoted one can be reopened later. */

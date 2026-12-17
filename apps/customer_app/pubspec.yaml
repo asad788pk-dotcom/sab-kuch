@@ -37,3 +37,5 @@ flutter:
   assets:
     # The bell that rings while a pharmacy's bill waits for the customer's answer (answer_bell.dart).
     - assets/sounds/sk_bell.wav
+    # How to take a prescription photo (light from above, page flat, phone straight above it).
+    - assets/images/rx_photo_guide.png
