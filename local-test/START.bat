@@ -9,9 +9,9 @@ echo   Naya code aa gaya. Ab test ke liye SIRF AIK FILE hai:
 echo.
 echo       SAB-KUCH-CHALAEIN.bat   ^(local-test folder mein^)
 echo.
-echo   Us par double-click karein, menu aayega, number dabayein:
-echo     1 = ghar ka test,  2 = ghar + Wi-Fi phones,  3 = internet wala test,
-echo     6 = sab band,  7 = update.   Baqi sab woh khud karti hai.
+echo   Us par double-click karein:  1 = ghar ka test,  2 = internet wala test  ^(update bhi khud^).
+echo     3 = links,  4 = sab band,  5 = aur ^(Wi-Fi phones, admin password, madad^).
+echo   Baqi sab woh khud karti hai.
 echo   Poori baat: 00-PEHLE-YEH-PARHEIN.txt ^(abhi khul rahi hai^)
 echo  ==================================================================
 echo.
