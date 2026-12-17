@@ -53,6 +53,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  @override
+  void initState() {
+    super.initState();
+    // Test pages only: opened from the "Test accounts" page as ...?test=03000001003, log in by itself.
+    final p = takeTestLaunchPhone();
+    if (p != null && !demoMode) {
+      _phone.text = p;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoTestLogin());
+    }
+  }
+
+  Future<void> _autoTestLogin() async {
+    await _send();
+    if (!mounted || _sentTo == null) return;
+    final s = await testLoginSecret(apiBase, _sentTo!, usesPassword: _usesPassword);
+    if (!mounted || s == null) return;
+    _code.text = s;
+    await _verify();
+  }
+
   Future<void> _send() => _run(() async {
         if (askServer) {
           final typed = _server.text.trim();

@@ -25,7 +25,10 @@ export function BusinessTypes({ city }: { city: number }) {
   const [confirm, setConfirm] = useState<TypeRow | null>(null);
   const [form, setForm] = useState<{ edit: TypeRow | null; v: TypeInput } | null>(null);
   const [catFor, setCatFor] = useState<TypeRow | null>(null);
+  const [testServer, setTestServer] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
+  useEffect(() => { platformApi.isTestServer().then(setTestServer); }, []);
   const load = () => platformApi.types(city).then(setRows).catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, [city]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,6 +59,7 @@ export function BusinessTypes({ city }: { city: number }) {
         <button className={btnMain} onClick={() => { setErr(null); setForm({ edit: null, v: { ...EMPTY, cityId: city } }); }}>{tx('+ New type', '+ نئی قسم بنائیں')}</button>
       </div>
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
+      {note && <p className="rounded-xl bg-green-50 p-3 text-green-800">{note} · {tx('Password / code as for other test numbers. The partner panel page /test/ opens them.', 'پاس ورڈ / کوڈ باقی ٹیسٹ نمبروں والا۔ پارٹنر پینل کا صفحہ /test/ انہیں کھولتا ہے۔')}</p>}
       {!rows && !err && <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p>}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(290px,1fr))]">
         {(rows ?? []).map((t) => (
@@ -93,6 +97,12 @@ export function BusinessTypes({ city }: { city: number }) {
             <div className="mt-4 flex flex-wrap gap-2">
               <button className={btn} disabled={busy === t.id} onClick={() => openEdit(t)}>{tx('Edit', 'بدلیں')}</button>
               {t.kind !== 'rx' && <button className={btn} disabled={busy === t.id} onClick={() => setCatFor(t)}>{tx('Categories (', 'قسمیں (')}{t.categories.length})</button>}
+              {testServer && (
+                <button className={btn} disabled={busy === t.id} title={tx('Test server only', 'صرف ٹیسٹ سرور پر')}
+                  onClick={() => { setNote(null); void run(t.id, async () => setNote((await platformApi.testAccounts(t.id)).message)); }}>
+                  {tx('5 test accounts', '5 ٹیسٹ اکاؤنٹ')}
+                </button>
+              )}
             </div>
           </Panel>
         ))}

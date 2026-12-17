@@ -22,7 +22,10 @@ class App extends ConsumerWidget {
   const App({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-        title: 'SAB KUCH',
+        // Test tabs (...?tab=3 from the "Test accounts" page): the browser tab shows whose login it is.
+        title: testTabName.isEmpty
+            ? 'SAB KUCH'
+            : 'Customer ${ref.watch(sessionProvider)?.phone ?? testTabName} · SAB KUCH',
         theme: skTheme(),
         routerConfig: ref.watch(routerProvider),
         debugShowCheckedModeBanner: false,
