@@ -49,7 +49,7 @@ rem ---- Wi-Fi mode: find this computer's address on the home Wi-Fi.
 set IP=
 for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Docker|Loopback|VirtualBox|VMware' } | Sort-Object { $_.InterfaceAlias -notmatch 'Wi-?Fi|WLAN' } | Select-Object -First 1).IPAddress"`) do set IP=%%A
 if "%IP%"=="" (
-  echo  Computer kisi Wi-Fi se juda nahi lagta. Wi-Fi on karke menu mein 1 dobara dabayein.
+  echo  Computer kisi Wi-Fi se juda nahi lagta. Wi-Fi on karke menu mein 5 phir 1 dobara dabayein.
   pause
   exit /b 1
 )
@@ -84,7 +84,7 @@ goto build_again
 :failed
 echo.
 echo  Kuch masla aaya. Is window ka screenshot Claude ko bhej dein.
-echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein 1 dobara dabayein, jo ban chuka hai woh dobara nahi banega.)
+echo  (Aksar internet ki wajah se hota hai: SAB-KUCH-CHALAEIN.bat mein 1 dobara dabayein ^(Wi-Fi phones wala ho to 5 phir 1^), jo ban chuka hai woh dobara nahi banega.)
 pause
 exit /b 1
 
@@ -113,7 +113,7 @@ echo    Customer app ........ http://localhost:8081
 echo    Rider app ........... http://localhost:8082
 echo.
 echo  Login codes ki window bhi khul rahi hai: usay khula rakhein.
-echo  Kaam khatam ho to: SAB-KUCH-CHALAEIN.bat mein 3. Links dobara: 2.
+echo  Kaam khatam ho to: SAB-KUCH-CHALAEIN.bat mein 4. Links dobara: 3.
 start "" "%~dp02-LOGIN-CODES.bat"
 start "" http://localhost:3001
 start "" http://localhost:3002
@@ -137,8 +137,8 @@ echo     App ke login par "Server ka address" mein likhein:   %IP%
 echo.
 echo  ==================================================================
 echo.
-echo  Phone par na khule to 00-PEHLE-YEH-PARHEIN.txt mein "Wi-Fi" wala hissa dekhein (menu mein 4, phir 3).
-echo  Kaam khatam: SAB-KUCH-CHALAEIN.bat mein 3. Yeh address dobara: 2.
+echo  Phone par na khule to 00-PEHLE-YEH-PARHEIN.txt mein "Wi-Fi" wala hissa dekhein (menu mein 5, phir 3).
+echo  Kaam khatam: SAB-KUCH-CHALAEIN.bat mein 4. Yeh address dobara: 3.
 echo.
 pause
 exit /b 0

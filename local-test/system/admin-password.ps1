@@ -23,9 +23,9 @@ $homeArgs = @('compose')
 if (($Mode -ne 'online') -and (Running $homeArgs)) { $targets += ,@('ghar ka test (1-GHAR-OFFLINE)', $homeArgs) }
 if ($targets.Count -eq 0) {
   Write-Host ''
-  if ($Mode -eq 'ghar') { Write-Host ' Ghar ka test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 dabayein, phir 4 aur 2.' }
-  elseif ($Mode -eq 'online') { Write-Host ' Internet wala test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 dabayein, jab link aa jaye tab 4 aur 2.' }
-  else { Write-Host ' Server chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 dabayein, phir 4 aur 2.' }
+  if ($Mode -eq 'ghar') { Write-Host ' Ghar ka test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 dabayein, phir 5 aur 2.' }
+  elseif ($Mode -eq 'online') { Write-Host ' Internet wala test chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 2 dabayein, jab link aa jaye tab 5 aur 2.' }
+  else { Write-Host ' Server chal nahi raha. Pehle SAB-KUCH-CHALAEIN.bat mein 1 ya 2 dabayein, phir 5 aur 2.' }
   exit 1
 }
 
@@ -73,7 +73,7 @@ while ($true) {
   if ($p1 -ne $p2) { $problem = 'Dono password ek jaise nahi.' } else { $problem = PasswordProblem $p1 }
   if (-not $problem) { break }
   Write-Host (' ' + $problem) -ForegroundColor Yellow
-  if ($tries -ge 3) { Write-Host ' Teen dafa theek nahi hua. Yeh window band kar ke menu mein 4 aur 2 dobara dabayein.'; exit 1 }
+  if ($tries -ge 3) { Write-Host ' Teen dafa theek nahi hua. Yeh window band kar ke menu mein 5 aur 2 dobara dabayein.'; exit 1 }
   Write-Host ' Dobara likhein.'
 }
 Write-Host ''

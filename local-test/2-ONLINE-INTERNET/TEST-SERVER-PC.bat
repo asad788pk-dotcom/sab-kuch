@@ -25,7 +25,7 @@ echo  Aik kaam aap ne khud karna hai: Docker Desktop kholein, Settings ^(gear^) 
 echo  "Start Docker Desktop when you sign in to your computer" par tick lagayein, phir Apply.
 echo.
 echo  Yaad rahe: har baar computer on hone par test ka link badal jata hai.
-echo  Naya link dekhne ke liye SAB-KUCH-CHALAEIN.bat mein 2 dabayein aur testers ko bhej dein.
+echo  Naya link dekhne ke liye SAB-KUCH-CHALAEIN.bat mein 3 dabayein aur testers ko bhej dein.
 echo.
 pause
 exit /b 0
@@ -34,7 +34,7 @@ exit /b 0
 if exist "%LNK%" del "%LNK%"
 powercfg /change standby-timeout-ac 30
 echo  Wapas normal: 1-ONLINE-START.bat ab khud nahi chalega, aur computer 30 minute baad sleep karega.
-echo  Server band karna ho to SAB-KUCH-CHALAEIN.bat mein 3 dabayein.
+echo  Server band karna ho to SAB-KUCH-CHALAEIN.bat mein 4 dabayein.
 echo.
 pause
 exit /b 0
