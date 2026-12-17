@@ -9,9 +9,9 @@ type Account = { phone: string; name: string; role: string; business: string | n
 type Group = { key: string; title: string; who: 'customer' | 'rider' | 'business'; accounts: Account[] };
 
 /**
- * Test servers only (home test and internet test): every test account in one list, grouped as customers, riders,
- * pharmacies, each kind of shop and each kind of service. "Open" logs that account in by itself in a new tab, so
- * five pharmacies (or five riders, or five customers) can work side by side in one browser, each in its own tab.
+ * Test servers only (home test and internet test). Pick a module at the top (pharmacy, a shop type or a service)
+ * and its 5 test shops open, each logged in by itself in its own tab; the same 5 customers and 5 riders serve every
+ * module, so orders can be placed, refused and passed on between the 5 shops side by side in one browser.
  * The server answers 404 on a real server, so this page then only says so.
  */
 export default function TestAccountsPage() {
@@ -40,30 +40,38 @@ export default function TestAccountsPage() {
       .catch(() => setApps(home));
   }, []);
 
-  const groups = useMemo<Group[]>(() => {
-    if (!data) return [];
-    const out: Group[] = [];
-    const add = (key: string, title: string, who: Group['who'], a: Account) => {
-      let g = out.find((x) => x.key === key);
-      if (!g) out.push((g = { key, title, who, accounts: [] }));
-      if (!g.accounts.some((x) => x.phone === a.phone)) g.accounts.push(a);
-    };
-    for (const a of data.accounts) {
-      if (a.role === 'customer') add('customer', tx('Customers', 'کسٹمر'), 'customer', a);
-      else if (a.role === 'rider') add('rider', tx('Riders', 'رائیڈر'), 'rider', a);
-      else if (a.business) {
-        const t = a.kind === 'service' && a.categories ? a.categories : a.type ?? tx('Business', 'کاروبار');
-        add('b:' + t, t, 'business', a);
-      }
+  // Number pattern of the ready 5: 0300000 + 3-digit group + 1..5. The group says which module it belongs to.
+  const groupOf = (phone: string) => (/^0300000(\d{3})[1-5]$/.exec(phone)?.[1] ?? null);
+
+  /** Modules (pharmacy, each shop type, each service) with their 5 test shops; plus the shared riders and customers. */
+  const { modules, riders, customers, older } = useMemo(() => {
+    const modules: Group[] = [];
+    const older: Account[] = [];
+    const riders: Account[] = [];
+    const customers: Account[] = [];
+    for (const a of data?.accounts ?? []) {
+      const g = groupOf(a.phone);
+      if (a.role === 'customer') { if (g === '100') customers.push(a); else older.push(a); continue; }
+      if (a.role === 'rider') { if (g === '200') riders.push(a); else older.push(a); continue; }
+      if (!a.business) continue;
+      if (!g || Number(g) < 300) { if (!older.some((x) => x.phone === a.phone && x.business === a.business)) older.push(a); continue; }
+      const title = a.kind === 'service' && a.categories ? a.categories : a.type ?? tx('Business', 'کاروبار');
+      let m = modules.find((x) => x.key === g);
+      if (!m) modules.push((m = { key: g, title, who: 'business', accounts: [] }));
+      if (!m.accounts.some((x) => x.phone === a.phone)) m.accounts.push(a);
     }
-    const order = (g: Group) => (g.who === 'customer' ? 0 : g.who === 'rider' ? 1 : g.key === 'b:Pharmacy' ? 2 : 3);
-    return out.sort((x, y) => order(x) - order(y) || x.title.localeCompare(y.title));
+    modules.sort((x, y) => Number(x.key) - Number(y.key));
+    return { modules, riders, customers, older };
   }, [data]);
 
-  function linkFor(g: Group, a: Account, n: number): string | null {
-    if (g.who === 'business') return `/login/?test=${a.phone}`;
+  const [picked, setPicked] = useState<string | null>(null);
+  const mod = modules.find((m) => m.key === picked) ?? null;
+  const shared = (who: 'customer' | 'rider', list: Account[]): Group => ({ key: who, title: '', who, accounts: list });
+
+  function linkFor(who: Group['who'], a: Account, n: number): string | null {
+    if (who === 'business') return `/login/?test=${a.phone}`;
     if (!apps) return null;
-    const base = g.who === 'customer' ? apps.customer : apps.rider;
+    const base = who === 'customer' ? apps.customer : apps.rider;
     // ?tab= keeps this tab's login apart from the other tabs; ?test= logs the number in by itself.
     return `${base}?tab=${a.phone.slice(-5)}${n}&test=${a.phone}`;
   }
@@ -71,14 +79,44 @@ export default function TestAccountsPage() {
   function open(g: Group, list: Account[]) {
     let stopped = false;
     list.forEach((a, i) => {
-      const url = linkFor(g, a, i + 1);
+      const url = linkFor(g.who, a, i + 1);
       if (!url || stopped) return;
       if (!window.open(url, '_blank')) stopped = true;
     });
     setBlocked(stopped);
   }
 
-  const fives = (g: Group) => g.accounts.filter((a) => /^0300000\d{3}[1-5]$/.test(a.phone)).slice(0, 5);
+  function pickModule(m: Group) {
+    setPicked(m.key);
+    open(m, m.accounts.slice(0, 5)); // the click itself opens its 5 shops
+  }
+
+  const row = (g: Group, a: Account, i: number) => (
+    <li key={a.phone + (a.business ?? '')} className="flex items-center justify-between gap-2 py-1.5">
+      <div className="min-w-0">
+        <div className="truncate text-sm font-semibold">{a.business ?? a.name}</div>
+        <div className="text-xs text-black/60" dir="ltr">{a.phone}</div>
+      </div>
+      <button type="button" disabled={!linkFor(g.who, a, i + 1)} className="min-h-9 shrink-0 rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-40" onClick={() => open(g, [a])}>
+        {tx('Open', 'کھولیں')}
+      </button>
+    </li>
+  );
+
+  const box = (g: Group, title: string, note: string) => (
+    <section className="rounded-xl border border-line bg-white p-3">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h2 className="font-bold">{title}</h2>
+        {g.accounts.length > 1 && (
+          <button type="button" className="min-h-9 rounded-lg bg-brand px-3 text-sm font-semibold text-white" onClick={() => open(g, g.accounts.slice(0, 5))}>
+            {tx(`Open all ${Math.min(5, g.accounts.length)}`, `سب ${Math.min(5, g.accounts.length)} کھولیں`)}
+          </button>
+        )}
+      </div>
+      <p className="mb-1 text-xs text-black/55">{note}</p>
+      <ul className="divide-y divide-line">{g.accounts.map((a, i) => row(g, a, i))}</ul>
+    </section>
+  );
 
   return (
     <main className="mx-auto max-w-5xl p-4">
@@ -86,10 +124,12 @@ export default function TestAccountsPage() {
         <h1 className="text-2xl font-bold">{tx('Test accounts', 'ٹیسٹ اکاؤنٹ')}</h1>
         <LangSwitch />
       </div>
-      <p className="mb-2 text-sm text-black/70">
-        {tx('Each "Open" logs that account in by itself in a new tab. Every tab keeps its own login, so you can work as 5 pharmacies, 5 riders and 5 customers side by side.',
-          'ہر "کھولیں" اُس اکاؤنٹ کو نئی ٹیب میں خود لاگ اِن کر دیتا ہے۔ ہر ٹیب کا اپنا لاگ اِن رہتا ہے، اس لیے 5 فارمیسی، 5 رائیڈر اور 5 کسٹمر ساتھ ساتھ چلا سکتے ہیں۔')}
-      </p>
+      <ol className="mb-3 list-decimal space-y-0.5 ps-5 text-sm text-black/70">
+        <li>{tx('Pick a module at the top: its 5 test shops open, each in its own tab, logged in by itself.', 'اوپر سے ماڈیول چنیں: اس کی 5 ٹیسٹ دکانیں کھل جائیں گی، ہر ایک اپنی ٹیب میں، خود لاگ اِن۔')}</li>
+        <li>{tx('Open a customer (the same 5 customers for every module) and place an order in that module.', 'کسٹمر کھولیں (ہر ماڈیول کے لیے وہی 5 کسٹمر) اور اسی ماڈیول میں آرڈر دیں۔')}</li>
+        <li>{tx('In the shop tabs, accept or refuse and watch the order move to the next shop; then the riders (the same 5).', 'دکانوں کی ٹیبوں میں قبول یا منع کریں اور دیکھیں آرڈر اگلی دکان کو کیسے جاتا ہے؛ پھر رائیڈر (وہی 5)۔')}</li>
+        <li>{tx('To check another module, just pick it at the top.', 'دوسرا ماڈیول جانچنا ہو تو بس اوپر سے اسے چنیں۔')}</li>
+      </ol>
       {data && (
         <p className="mb-3 text-sm text-black/60">
           {data.login === 'password'
@@ -105,39 +145,37 @@ export default function TestAccountsPage() {
       )}
       {err && <p className="rounded-lg bg-red-50 p-3 text-red-800">{err}</p>}
       {!data && !err && <p>{tx('Loading...', 'لوڈ ہو رہا ہے...')}</p>}
-      <div className="grid gap-3 md:grid-cols-2">
-        {groups.map((g) => {
-          const five = fives(g);
-          return (
-            <section key={g.key} className="rounded-xl border border-line bg-white p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="font-bold">{g.title} <span className="text-sm font-normal text-black/50">({g.accounts.length})</span></h2>
-                {five.length > 1 && (
-                  <button type="button" className="min-h-9 rounded-lg bg-brand px-3 text-sm font-semibold text-white" onClick={() => open(g, five)}>
-                    {tx(`Open all ${five.length}`, `سب ${five.length} کھولیں`)}
-                  </button>
-                )}
-              </div>
-              <ul className="divide-y divide-line">
-                {g.accounts.map((a, i) => {
-                  const url = linkFor(g, a, i + 1);
-                  return (
-                    <li key={a.phone + (a.business ?? '')} className="flex items-center justify-between gap-2 py-1.5">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold">{a.business ?? a.name}</div>
-                        <div className="text-xs text-black/60" dir="ltr">{a.phone}</div>
-                      </div>
-                      <button type="button" disabled={!url} className="min-h-9 shrink-0 rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-40" onClick={() => open(g, [a])}>
-                        {tx('Open', 'کھولیں')}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
+
+      {modules.length > 0 && (
+        <section className="mb-4 rounded-xl border border-line bg-white p-3">
+          <h2 className="mb-2 font-bold">{tx('1. Pick a module', '1. ماڈیول چنیں')}</h2>
+          <div className="flex flex-wrap gap-2">
+            {modules.map((m) => (
+              <button key={m.key} type="button" aria-pressed={picked === m.key} onClick={() => pickModule(m)}
+                className={`min-h-10 rounded-full border px-4 text-sm font-semibold ${picked === m.key ? 'border-brand bg-brand text-white' : 'border-line bg-white'}`}>
+                {m.title}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="grid gap-3 md:grid-cols-3">
+        {mod
+          ? box(mod, tx(`${mod.title}: 5 shops`, `${mod.title}: 5 دکانیں`), tx('Opened when you picked the module. Open one again if you closed it.', 'ماڈیول چنتے ہی کھل گئیں۔ کوئی بند ہو گئی ہو تو یہاں سے دوبارہ کھولیں۔'))
+          : data && <section className="rounded-xl border border-dashed border-line p-3 text-sm text-black/55">{tx('Pick a module above to see its 5 shops.', 'اوپر سے ماڈیول چنیں، اس کی 5 دکانیں یہاں آئیں گی۔')}</section>}
+        {customers.length > 0 && box(shared('customer', customers), tx('Customers (same 5 for every module)', 'کسٹمر (ہر ماڈیول کے لیے وہی 5)'), tx('Each in its own tab, each with its own orders.', 'ہر ایک اپنی ٹیب میں، اپنے آرڈروں کے ساتھ۔'))}
+        {riders.length > 0 && box(shared('rider', riders), tx('Riders (same 5 for every module)', 'رائیڈر (ہر ماڈیول کے لیے وہی 5)'), tx('Turn each one online; allow location when the browser asks.', 'ہر ایک کو آن لائن کریں؛ براؤزر جگہ پوچھے تو اجازت دیں۔'))}
       </div>
+
+      {older.length > 0 && (
+        <details className="mt-4 rounded-xl border border-line bg-white p-3">
+          <summary className="cursor-pointer font-semibold">{tx(`Older test accounts (${older.length})`, `پرانے ٹیسٹ اکاؤنٹ (${older.length})`)}</summary>
+          <ul className="mt-2 divide-y divide-line">
+            {older.map((a, i) => row({ key: 'old', title: '', who: a.role === 'customer' ? 'customer' : a.role === 'rider' ? 'rider' : 'business', accounts: [] }, a, 10 + i))}
+          </ul>
+        </details>
+      )}
     </main>
   );
 }
