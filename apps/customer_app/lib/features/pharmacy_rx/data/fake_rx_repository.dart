@@ -11,10 +11,18 @@ class FakeRxRepository implements RxRepository {
   String? _acceptedId;
   final _rejected = <String>{};
 
+  /// Demo: every photo reads fine after a short wait.
+  @override
+  Future<PhotoCheck> checkPhoto(RxPhoto photo, RxKind kind) async {
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    return PhotoCheck(checkId: 'demo-check-${DateTime.now().microsecondsSinceEpoch}', ok: true, checked: true);
+  }
+
   @override
   Future<String> upload(List<RxPhoto> photos,
       {required double lat, required double lng, required String addressText, String? note,
-      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const [], int? supplyDays}) async {
+      RxKind kind = RxKind.prescription, List<TypedMedicine> items = const [], int? supplyDays,
+      List<String> checkIds = const []}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     final id = 'demo-${DateTime.now().millisecondsSinceEpoch}';
     _started[id] = DateTime.now();

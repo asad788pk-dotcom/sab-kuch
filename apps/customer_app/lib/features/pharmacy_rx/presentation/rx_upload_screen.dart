@@ -26,7 +26,10 @@ class RxUploadScreen extends ConsumerStatefulWidget {
 
 class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
   static const maxPhotos = 5;
-  final _photos = <RxPhoto>[];
+  final _photos = <_Shot>[];
+  /// Photos the AI said can't be read, this visit. After two, the customer may keep one anyway.
+  int _badCount = 0;
+  bool _guideSeen = false;
   final _note = TextEditingController();
   late RxKind _kind = widget.initialKind;
   final _rows = <_MedRow>[_MedRow()];
@@ -82,16 +85,107 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
       };
 
   Future<void> _pick(ImageSource src) async {
+    // Before the first camera photo: show how to take it (light from above, page flat, phone straight above).
+    if (src == ImageSource.camera && !_guideSeen && _photos.isEmpty) {
+      final go = await _showGuide(withCamera: true);
+      if (go != true || !mounted) return;
+    }
     final picker = ImagePicker();
     final files = src == ImageSource.camera
         ? [if (await picker.pickImage(source: src, imageQuality: 85, maxWidth: 2000) case final f?) f]
         : await picker.pickMultiImage(imageQuality: 85, maxWidth: 2000, limit: maxPhotos - _photos.length);
+    final added = <_Shot>[];
     for (final f in files.take(maxPhotos - _photos.length)) {
       final bytes = await f.readAsBytes();
-      _photos.add(RxPhoto(f.name, bytes, f.mimeType ?? 'image/jpeg'));
+      added.add(_Shot(RxPhoto(f.name, bytes, f.mimeType ?? 'image/jpeg')));
     }
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      _photos.addAll(added);
+      _error = null;
+    });
+    for (final s in added) {
+      _check(s);
+    }
   }
+
+  /// The AI reads the photo now. A blurred, dark or cut-off photo is shown in red with how to take it again.
+  Future<void> _check(_Shot s) async {
+    final kind = _kind;
+    setState(() {
+      s.checking = true;
+      s.kind = kind;
+    });
+    try {
+      final c = await ref.read(rxRepositoryProvider).checkPhoto(s.photo, kind);
+      if (!mounted || !_photos.contains(s)) return;
+      setState(() {
+        s.checkId = c.checkId;
+        s.ok = c.ok;
+        s.message = c.message;
+        if (!c.ok) _badCount++;
+      });
+    } catch (_) {
+      // No answer (network): the photo is sent as it is and the pharmacy reads it.
+      if (!mounted || !_photos.contains(s)) return;
+      setState(() {
+        s.checkId = null;
+        s.ok = true;
+      });
+    } finally {
+      if (mounted) setState(() => s.checking = false);
+    }
+  }
+
+  /// Take this one again: remove it and open the camera.
+  Future<void> _retake(_Shot s) async {
+    setState(() => _photos.remove(s));
+    await _pick(ImageSource.camera);
+  }
+
+  Future<bool?> _showGuide({bool withCamera = false}) {
+    _guideSeen = true;
+    final t = Theme.of(context).textTheme;
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tx('How to take a clear photo', 'صاف تصویر کیسے لیں')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset('assets/images/rx_photo_guide.png', fit: BoxFit.contain),
+            ),
+            const SizedBox(height: 12),
+            for (final (icon, line) in _guideLines) _guideLine(icon, line, t),
+          ]),
+        ),
+        actions: [
+          if (withCamera) TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tx('Back', 'واپس'))),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(withCamera ? tx('OK, open camera', 'ٹھیک ہے، کیمرہ کھولیں') : tx('OK', 'ٹھیک ہے')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static List<(IconData, String)> get _guideLines => [
+        (Icons.wb_sunny_outlined, tx('Light from above, in daylight or under a bulb.', 'روشنی اوپر سے ہو، دن کی روشنی یا بلب کے نیچے۔')),
+        (Icons.description_outlined, tx('Lay the prescription flat on a table, straight in front of you.', 'نسخہ میز پر سیدھا اور ہموار رکھیں۔')),
+        (Icons.smartphone, tx('Hold the phone straight above it, not tilted. Keep your shadow off the paper.', 'فون کاغذ کے بالکل اوپر سیدھا رکھیں، ترچھا نہیں۔ اپنا سایہ کاغذ پر نہ پڑے۔')),
+        (Icons.crop_free, tx('The whole page must be inside the photo. Hold still, then take it.', 'پورا کاغذ تصویر کے اندر ہو۔ فون ہلائے بغیر تصویر لیں۔')),
+      ];
+
+  Widget _guideLine(IconData icon, String line, TextTheme t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 20, color: SkColors.brand),
+          const SizedBox(width: 8),
+          Expanded(child: Text(line, style: t.bodyMedium)),
+        ]),
+      );
 
   Future<void> _send() async {
     final items = [
@@ -103,6 +197,10 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
       if (items.any((i) => i.name.length < 2)) return setState(() => _error = tx('Write the full medicine name.', 'دوائی کا نام پورا لکھیں۔'));
     } else if (_photos.isEmpty) {
       return setState(() => _error = _kind == RxKind.prescription ? tx('Add at least 1 photo.', 'کم از کم 1 تصویر لگائیں۔') : tx('Add a photo of the medicine box or strip.', 'دوائی کے ڈبے یا پتے کی تصویر لگائیں۔'));
+    } else if (_photos.any((s) => s.checking)) {
+      return setState(() => _error = tx('Please wait, the photo is being checked.', 'ذرا رکیں، تصویر چیک ہو رہی ہے۔'));
+    } else if (_photos.any((s) => s.ok == false && !s.keepAnyway)) {
+      return setState(() => _error = tx('A photo can\'t be read. Take it again (see the red photo).', 'ایک تصویر پڑھی نہیں جا رہی۔ لال نشان والی تصویر دوبارہ لیں۔'));
     }
     final address = ref.read(deliveryAddressProvider);
     if (address == null) return setState(() => _error = tx('Choose the delivery location on the map.', 'نقشے پر ڈیلیوری کی جگہ چنیں۔'));
@@ -111,7 +209,12 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
       _error = null;
     });
     try {
-      final id = await ref.read(rxRepositoryProvider).upload(_photos,
+      final photos = _photos;
+      // Checked photos go by id (the pharmacy gets their reading at once); the rest go as photos.
+      final byId = [for (final s in photos) if (s.checkId != null && s.kind == _kind) s.checkId!];
+      final asFiles = [for (final s in photos) if (s.checkId == null || s.kind != _kind) s.photo];
+      final id = await ref.read(rxRepositoryProvider).upload(asFiles,
+          checkIds: byId,
           lat: address.point.latitude, lng: address.point.longitude, addressText: address.text, note: _note.text.trim(),
           kind: _kind, items: _kind == RxKind.medicineList ? items : const [],
           supplyDays: _kind == RxKind.prescription ? _supplyDays : null);
@@ -137,10 +240,20 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             ButtonSegment(value: RxKind.medicinePhoto, icon: Icon(Icons.medication_outlined), label: Text(tx('Box/strip', 'ڈبہ/پتہ'))),
           ],
           selected: {_kind},
-          onSelectionChanged: _busy ? null : (s) => setState(() {
-                _kind = s.first;
-                _error = null;
-              }),
+          onSelectionChanged: _busy
+              ? null
+              : (sel) {
+                  setState(() {
+                    _kind = sel.first;
+                    _error = null;
+                  });
+                  // A photo checked as a prescription is read again as a box/strip (and the other way).
+                  if (_kind != RxKind.medicineList) {
+                    for (final s in _photos) {
+                      if (!s.checking && s.kind != _kind) _check(s);
+                    }
+                  }
+                },
         ),
         const SizedBox(height: 12),
         Text(switch (_kind) {
@@ -160,7 +273,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
             ),
           ),
         ] else ...[
-        if (_photos.isEmpty)
+        if (_photos.isEmpty && _kind != RxKind.prescription)
           Container(
             height: 180,
             alignment: Alignment.center,
@@ -174,28 +287,49 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
               SizedBox(height: 8),
               Text(tx('No photo yet', 'ابھی کوئی تصویر نہیں'), style: TextStyle(color: Colors.black54)),
             ]),
-          )
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (var i = 0; i < _photos.length; i++)
-              Stack(children: [
+          ),
+        if (_kind == RxKind.prescription && _photos.isEmpty) ...[
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _showGuide,
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8EC),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF2D9A8)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tx('How to take the photo', 'تصویر ایسے لیں'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(_photos[i].bytes, width: 104, height: 130, fit: BoxFit.cover),
+                  child: Image.asset('assets/images/rx_photo_guide.png', height: 150, width: double.infinity, fit: BoxFit.contain),
                 ),
-                Positioned(
-                  right: 2,
-                  top: 2,
-                  child: IconButton.filled(
-                    tooltip: tx('Remove', 'ہٹائیں'),
-                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                    iconSize: 18,
-                    onPressed: () => setState(() => _photos.removeAt(i)),
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
+                const SizedBox(height: 8),
+                for (final (icon, line) in _guideLines) _guideLine(icon, line, t),
               ]),
+            ),
+          ),
+        ]
+        else
+        if (_photos.isNotEmpty) ...[
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in _photos) _thumb(s),
           ]),
+          for (final s in _photos)
+            if (s.ok == false && !s.keepAnyway) _badPhotoCard(s, t),
+          if (_kind == RxKind.prescription)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _showGuide,
+                icon: const Icon(Icons.lightbulb_outline, size: 18),
+                label: Text(tx('How to take a clear photo', 'صاف تصویر کیسے لیں')),
+              ),
+            ),
+        ],
         const SizedBox(height: 12),
         Row(children: [
           Expanded(
@@ -264,7 +398,7 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 8),
         FilledButton(
-          onPressed: _busy ? null : _send,
+          onPressed: _busy || _photos.any((s) => s.checking) && _kind != RxKind.medicineList ? null : _send,
           child: _busy
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
               : Text(tx('Send', 'بھیجیں')),
@@ -272,6 +406,94 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
       ]),
     );
   }
+
+  Widget _thumb(_Shot s) {
+    final bad = s.ok == false && !s.keepAnyway;
+    return Stack(children: [
+      Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(width: 3, color: bad ? Colors.red : s.ok == true ? SkColors.ok : Colors.transparent),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Image.memory(s.photo.bytes, width: 104, height: 130, fit: BoxFit.cover),
+        ),
+      ),
+      if (s.checking)
+        Positioned.fill(
+          child: Container(
+            decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(14)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white)),
+              const SizedBox(height: 6),
+              Text(tx('Checking…', 'چیک ہو رہی ہے…'), style: const TextStyle(color: Colors.white, fontSize: 12)),
+            ]),
+          ),
+        ),
+      if (!s.checking && s.ok != null)
+        PositionedDirectional(
+          start: 6,
+          bottom: 6,
+          child: CircleAvatar(
+            radius: 13,
+            backgroundColor: bad ? Colors.red : SkColors.ok,
+            child: Icon(bad ? Icons.close : Icons.check, size: 18, color: Colors.white),
+          ),
+        ),
+      Positioned(
+        right: 2,
+        top: 2,
+        child: IconButton.filled(
+          tooltip: tx('Remove', 'ہٹائیں'),
+          style: IconButton.styleFrom(backgroundColor: Colors.black54),
+          iconSize: 18,
+          onPressed: _busy ? null : () => setState(() => _photos.remove(s)),
+          icon: const Icon(Icons.close),
+        ),
+      ),
+    ]);
+  }
+
+  /// A photo the AI can't read: why, in simple words, and one tap to take it again.
+  Widget _badPhotoCard(_Shot s, TextTheme t) => Card(
+        margin: const EdgeInsets.only(top: 10),
+        color: const Color(0xFFFFEBEE),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(s.photo.bytes, width: 44, height: 56, fit: BoxFit.cover),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tx('This photo can\'t be read', 'یہ تصویر پڑھی نہیں جا رہی'),
+                      style: t.titleSmall?.copyWith(color: Colors.red.shade800, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(s.message ?? tx('Take it again in good light, straight from above.', 'اچھی روشنی میں اوپر سے سیدھی دوبارہ تصویر لیں۔'), style: t.bodyMedium),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _retake(s),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: Text(tx('Take again', 'دوبارہ تصویر لیں')),
+              ),
+              // After two unreadable photos the customer is not stuck: the pharmacist can still try.
+              if (_badCount >= 2)
+                TextButton(
+                  onPressed: _busy ? null : () => setState(() => s.keepAnyway = true),
+                  child: Text(tx('Send this one anyway', 'پھر بھی یہی بھیجیں')),
+                ),
+            ]),
+          ]),
+        ),
+      );
 
   /// One tap: 1 / 3 / 7 days, 1 / 2 months, the full course, or any number of days.
   /// The pharmacy is told the choice and cannot bill more medicine than that.
@@ -386,6 +608,20 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
       ),
     );
   }
+}
+
+/// One photo on the send screen and what the AI said about it.
+class _Shot {
+  _Shot(this.photo);
+  final RxPhoto photo;
+  /// The kind it was checked as (a prescription and a box/strip are read differently).
+  RxKind? kind;
+  String? checkId;
+  bool checking = false;
+  /// null = not checked yet, false = can't be read, true = fine (or checked without AI).
+  bool? ok;
+  String? message;
+  bool keepAnyway = false;
 }
 
 class _MedRow {

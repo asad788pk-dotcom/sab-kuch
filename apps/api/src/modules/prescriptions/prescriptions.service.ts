@@ -1,6 +1,6 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException,
   OnModuleDestroy, OnModuleInit,
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
@@ -36,6 +36,24 @@ import { t as tt } from '../../common/i18n';
  */
 const LATE_OFFER_EVERY_MS = 5_000;
 const MAX_STORES_PER_REQUEST = 25;
+/** "Nuskha dobara parhein": AI re-reads per pharmacy per request. */
+const REREAD_LIMIT = 3;
+/** Customer photo checks per hour (each one is an AI call). */
+const PHOTO_CHECKS_PER_HOUR = 40;
+
+/** What to tell the customer when a photo can't be read well, so they can take it again. */
+function photoAdvice(problem: string): string {
+  switch (problem) {
+    case 'blurry': return tt('The photo is blurred. Hold the phone still and take it again.', 'تصویر دھندلی ہے۔ فون کو ہلائے بغیر دوبارہ تصویر لیں۔');
+    case 'dark': return tt('The photo is too dark. Take it again in good light, without your shadow on the paper.', 'تصویر بہت اندھیری ہے۔ اچھی روشنی میں دوبارہ لیں، کاغذ پر اپنا سایہ نہ پڑنے دیں۔');
+    case 'glare': return tt('A light reflection hides the writing. Tilt the phone a little and take it again.', 'روشنی کی چمک سے لکھائی چھپ گئی ہے۔ فون تھوڑا ترچھا کر کے دوبارہ لیں۔');
+    case 'cut_off': return tt('Part of the page is cut off. Keep the whole page inside the photo.', 'کاغذ کا کچھ حصہ تصویر سے باہر ہے۔ پورا کاغذ تصویر کے اندر رکھیں۔');
+    case 'too_far': return tt('The writing is too small. Bring the phone closer so the page fills the photo.', 'لکھائی بہت چھوٹی ہے۔ فون قریب کریں تاکہ کاغذ پوری تصویر میں آئے۔');
+    case 'no_medicine': return tt('No medicine names could be read in this photo. Take a clear photo of the prescription.', 'اس تصویر میں دوا کے نام نہیں پڑھے جا سکے۔ نسخے کی صاف تصویر لیں۔');
+    case 'no_pack': return tt('No medicine name could be read. Take the photo of the side where the name is printed.', 'دوا کا نام نہیں پڑھا جا سکا۔ ڈبے کی وہ طرف دکھائیں جہاں نام چھپا ہے۔');
+    default: return tt('The writing can\'t be read. Take the photo again in good light, straight from above.', 'لکھائی نہیں پڑھی جا سکی۔ اچھی روشنی میں اوپر سے سیدھی دوبارہ تصویر لیں۔');
+  }
+}
 
 @Injectable()
 export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
@@ -60,23 +78,72 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     @InjectQueue('ocr') private ocrQueue: Queue,
   ) {}
 
+  /**
+   * The customer added a photo: read it with the AI now. A blurred, dark or cut-off photo comes back with
+   * simple advice to take it again; a good one is kept with its reading, so Send needs no second AI wait.
+   * If the AI can't be reached the photo is accepted unchecked (the customer is never stuck).
+   */
+  async checkPhoto(customerId: string, file: { buffer: Buffer; mimetype: string } | undefined,
+                   kind: 'prescription' | 'medicine_photo') {
+    if (!file) throw new BadRequestException(tt('Add a photo.', 'تصویر لگائیں۔'));
+    this.assertPhoto(file);
+    const recent = await this.db.one(
+      `SELECT COUNT(*)::int AS n FROM rx_photo_checks WHERE customer_id=$1 AND created_at > NOW() - INTERVAL '1 hour'`, [customerId]);
+    const key = await this.storage.put(`rx/${customerId}`, file.buffer, file.mimetype);
+    let ok = true;
+    let problem: string | null = null;
+    let model: string | null = null;
+    let extraction: PrescriptionExtraction | null = null;
+    if (recent.n < PHOTO_CHECKS_PER_HOUR) {
+      try {
+        // The customer waits on this screen: past 45 s the photo is accepted unchecked (pharmacies read it later).
+        let timer: NodeJS.Timeout | undefined;
+        const tooSlow = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('photo check took too long')), 45_000); });
+        try {
+          ({ model, extraction } = await Promise.race([this.ocr.extract([key], kind === 'prescription' ? 'prescription' : 'pack'), tooSlow]));
+        } finally { clearTimeout(timer); }
+        const photo = extraction.flags.find((f) => f.startsWith('photo_'))?.slice(6) ?? null;
+        if (photo) problem = photo;
+        else if (extraction.legibility === 'illegible') problem = 'illegible';
+        else if (!extraction.medicines.length) problem = kind === 'prescription' ? 'no_medicine' : 'no_pack';
+        ok = !problem;
+      } catch (e: any) {
+        this.log.warn(`photo check failed for ${customerId}: ${e.message}`);
+      }
+    }
+    const row = await this.db.one(
+      `INSERT INTO rx_photo_checks (customer_id, image_key, kind, ok, problem, model, extraction)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [customerId, key, kind, ok, problem, model, extraction]);
+    return {
+      checkId: row.id, ok, checked: !!model, problem,
+      message: ok ? null : photoAdvice(problem!),
+      medicines: extraction?.medicines.length ?? 0,
+    };
+  }
+
+  private assertPhoto(f: { buffer: Buffer; mimetype: string }) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException(tt('Only photos (JPG/PNG).', 'صرف تصویر (JPG/PNG) لگائیں۔'));
+    if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException(tt('Photo is too large (must be under 8 MB).', 'تصویر بہت بڑی ہے (8 MB سے کم ہونی چاہیے)۔'));
+  }
+
   async create(customerId: string, files: { buffer: Buffer; mimetype: string }[],
                inp: { lat: number; lng: number; addressText: string; addressId?: string; note?: string;
                       kind: 'prescription' | 'medicine_list' | 'medicine_photo';
-                      items?: { name: string; quantity: number; unit?: string }[]; supplyDays?: number }) {
+                      items?: { name: string; quantity: number; unit?: string }[]; supplyDays?: number;
+                      checkIds?: string[] }) {
     const items = inp.items ?? [];
+    // Photos the customer already sent for checking come by id (their reading is ready), new ones as files.
+    const checkIds = [...new Set(inp.checkIds ?? [])];
+    const photoCount = files.length + checkIds.length;
     // A typed list already says how many of each: the days choice is for photos (prescription / packs).
     const supplyDays = inp.kind === 'medicine_list' ? null : inp.supplyDays ?? null;
-    if (files.length > 5) throw new BadRequestException(tt('Add at most 5 photos.', 'زیادہ سے زیادہ 5 تصویریں لگائیں۔'));
+    if (photoCount > 5) throw new BadRequestException(tt('Add at most 5 photos.', 'زیادہ سے زیادہ 5 تصویریں لگائیں۔'));
     if (inp.kind === 'medicine_list') {
       if (!items.length) throw new BadRequestException(tt('Write at least one medicine name and quantity.', 'کم از کم ایک دوا کا نام اور تعداد لکھیں۔'));
-    } else if (!files.length) {
+    } else if (!photoCount) {
       throw new BadRequestException(inp.kind === 'medicine_photo' ? tt('Add a photo of the medicine box or strip.', 'دوا کے ڈبے یا پتّے کی تصویر لگائیں۔') : tt('Add 1 to 5 photos.', '1 سے 5 تصویریں لگائیں۔'));
     }
-    for (const f of files) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.mimetype)) throw new BadRequestException(tt('Only photos (JPG/PNG).', 'صرف تصویر (JPG/PNG) لگائیں۔'));
-      if (f.buffer.length > 8 * 1024 * 1024) throw new BadRequestException(tt('Photo is too large (must be under 8 MB).', 'تصویر بہت بڑی ہے (8 MB سے کم ہونی چاہیے)۔'));
-    }
+    for (const f of files) this.assertPhoto(f);
     const city = await this.db.one(
       `SELECT c.id, cv.search_radius_m FROM cities c
        JOIN verticals v ON v.slug = 'pharmacy' AND v.is_active
@@ -85,7 +152,19 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
        ORDER BY c.center <-> ST_SetSRID(ST_MakePoint($1,$2),4326)::geography LIMIT 1`, [inp.lng, inp.lat]);
     if (!city) throw new BadRequestException(tt('Medicine delivery has not started in your area yet.', 'آپ کے علاقے میں دوا کی ڈیلیوری ابھی شروع نہیں ہوئی۔'));
 
-    const keys = await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)));
+    // Claim the checked photos (once only), in the order the customer added them.
+    const claimed = checkIds.length ? (await this.db.query(
+      `UPDATE rx_photo_checks SET used_at=NOW()
+       WHERE customer_id=$1 AND id = ANY($2::uuid[]) AND used_at IS NULL AND created_at > NOW() - INTERVAL '2 hours'
+       RETURNING id, image_key, model, extraction`, [customerId, checkIds])).rows : [];
+    if (claimed.length !== checkIds.length) {
+      if (claimed.length) await this.db.query(`UPDATE rx_photo_checks SET used_at=NULL WHERE id = ANY($1::uuid[])`, [claimed.map((c) => c.id)]);
+      throw new BadRequestException(tt('A photo has expired. Remove it and add it again.', 'ایک تصویر پرانی ہو گئی ہے۔ اسے ہٹا کر دوبارہ لگائیں۔'));
+    }
+    const byId = new Map(claimed.map((c) => [c.id, c]));
+    const checked = checkIds.map((id) => byId.get(id)!);
+    const keys: string[] = [...checked.map((c) => c.image_key as string),
+      ...await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)))];
     const req = await this.db.one(
       `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
           image_urls, customer_note, broadcast_radius_m, kind, customer_items, supply_days)
@@ -101,6 +180,22 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
            status='ocr_done', updated_at=NOW() WHERE id=$1`, [req.id, extraction, extraction.flags]);
       await this.broadcast(req.id, extraction);
       return { ...req, status: 'broadcasted' };
+    }
+    // One photo, already read while the customer was on the send screen: pharmacies get the reading at once.
+    const ready = !files.length && checked.length === 1 && checked[0].model && checked[0].extraction ? checked[0] : null;
+    if (ready) {
+      const extraction: PrescriptionExtraction = ready.extraction;
+      if (items.length) extraction.medicines.push(...this.typedExtraction(items, extraction.medicines.length).medicines);
+      if (inp.kind === 'prescription' && !extraction.is_prescription && !extraction.flags.includes('not_a_prescription')) {
+        extraction.flags.push('not_a_prescription');
+      }
+      await this.db.query(
+        `UPDATE prescription_requests SET ai_model=$2, ai_extracted_data=$3, ai_overall_confidence=$4, ai_flags=$5, ai_error=$6,
+           status='ocr_done', updated_at=NOW() WHERE id=$1`,
+        [req.id, ready.model, extraction, extraction.overall_confidence, extraction.flags,
+         extraction.flags.includes('not_a_prescription') ? 'not_a_prescription' : null]);
+      const sent = await this.broadcast(req.id, extraction);
+      return { ...req, status: sent ? 'broadcasted' : 'expired' };
     }
     // Photos go to nearby pharmacies at once (they see the photo and can start), and the AI reading
     // is added to their screen a few seconds later. Nobody waits for the AI.
@@ -358,7 +453,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const r = await this.db.one(
       `SELECT id, status, kind, supply_days, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at
        FROM prescription_requests WHERE id=$1`, [requestId]);
-    const extraction: PrescriptionExtraction | null = r.ai_extracted_data;
+    // A pharmacy that pressed "Nuskha dobara parhein" works from its own new reading.
+    const extraction: PrescriptionExtraction | null = b.ai_reread ?? r.ai_extracted_data;
     const suggestions: Record<number, unknown[]> = {};
     for (const m of extraction?.medicines ?? []) {
       const q = [m.brand_name ?? m.generic_name ?? m.raw_text, m.strength].filter(Boolean).join(' ');
@@ -382,7 +478,54 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       if (hit) memory[m.line_index] = { unit_label: hit.unit_label, unit_price: hit.unit_price };
     });
     const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
-    return { ...r, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory };
+    return { ...r, ai_extracted_data: extraction, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory,
+      rereads_left: Math.max(0, REREAD_LIMIT - (b.reread_count ?? 0)) };
+  }
+
+  /**
+   * "Nuskha dobara parhein": the AI reads this request's photos again for this pharmacy only. The new
+   * reading is kept on the pharmacy's own broadcast row (the customer and other pharmacies keep theirs),
+   * and its bill is checked against it. A few tries per request, so a stuck button can't run up AI costs.
+   * With no photo (a typed list) there is nothing to read again: the panel just starts the lines over.
+   */
+  async reread(storeId: string, requestId: string) {
+    const r = await this.db.one(
+      `SELECT r.id, r.status, r.kind, r.image_urls, r.customer_items, r.expires_at, b.declined_at, b.reread_count
+       FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
+       WHERE r.id = $1`, [requestId, storeId]);
+    if (!r || r.declined_at) throw new ForbiddenException();
+    if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
+      throw new ConflictException(tt('This prescription is closed.', 'یہ نسخہ بند ہو چکا۔'));
+    }
+    if (!r.image_urls?.length) return this.pharmacistView(storeId, requestId);
+    if ((r.reread_count ?? 0) >= REREAD_LIMIT) {
+      throw new ConflictException(tt(`The AI has already read this prescription again ${REREAD_LIMIT} times.`,
+        `AI یہ نسخہ پہلے ہی ${REREAD_LIMIT} دفعہ دوبارہ پڑھ چکا ہے۔`));
+    }
+    // Count the try first, so two quick presses can't go past the limit.
+    const ok = await this.db.query(
+      `UPDATE prescription_broadcasts SET reread_count = reread_count + 1
+       WHERE request_id=$1 AND store_id=$2 AND reread_count < $3`, [requestId, storeId, REREAD_LIMIT]);
+    if (!ok.rowCount) throw new ConflictException(tt('Please wait, the AI is already reading it.', 'ذرا رکیں، AI پہلے ہی پڑھ رہا ہے۔'));
+    let extraction: PrescriptionExtraction;
+    try {
+      extraction = (await this.ocr.extract(r.image_urls, r.kind === 'prescription' ? 'prescription' : 'pack')).extraction;
+    } catch (e: any) {
+      this.log.error(`Re-read failed for ${requestId} (${storeId}): ${e.message}`);
+      // A failed read doesn't use up a try.
+      await this.db.query(`UPDATE prescription_broadcasts SET reread_count = GREATEST(0, reread_count - 1)
+        WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]).catch(() => undefined);
+      throw new ServiceUnavailableException(tt('The AI could not read it just now. Please try again in a moment.',
+        'AI ابھی نہیں پڑھ سکا۔ تھوڑی دیر بعد دوبارہ دبائیں۔'));
+    }
+    const typed: { name: string; quantity: number; unit?: string }[] = r.customer_items ?? [];
+    if (typed.length) extraction.medicines.push(...this.typedExtraction(typed, extraction.medicines.length).medicines);
+    if (r.kind === 'prescription' && !extraction.is_prescription && !extraction.flags.includes('not_a_prescription')) {
+      extraction.flags.push('not_a_prescription');
+    }
+    await this.db.query(`UPDATE prescription_broadcasts SET ai_reread = $3 WHERE request_id=$1 AND store_id=$2`,
+      [requestId, storeId, extraction]);
+    return this.pharmacistView(storeId, requestId);
   }
 
   /** Medicines this pharmacy priced before, matching what the pharmacist is typing. */
@@ -403,10 +546,12 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
                         lines: VerifiedLine[], opts: { deliveryMode: 'store_rider' | 'platform_rider'; etaMinutes?: number; note?: string }) {
     const out = await this.db.tx(async (c) => {
       const r = await this.db.one(
-        `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat
+        `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat, b.ai_reread AS store_reading
          FROM prescription_requests r JOIN prescription_broadcasts b ON b.request_id = r.id AND b.store_id = $2
          WHERE r.id = $1 FOR UPDATE OF r`, [requestId, storeId], c);
       if (!r) throw new NotFoundException();
+      // The reading this pharmacy priced from: its own re-read if it asked for one.
+      const reading: PrescriptionExtraction | null = r.store_reading ?? r.ai_extracted_data;
       if (!['broadcasted', 'quoted', 'ocr_failed', 'ocr_done'].includes(r.status) || new Date(r.expires_at) < new Date()) {
         throw new ConflictException(tt('This prescription is closed.', 'یہ نسخہ بند ہو چکا۔'));
       }
@@ -425,7 +570,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
         await this.db.query(`UPDATE prescription_broadcasts SET accepted_at = NOW() WHERE request_id=$1 AND store_id=$2`, [requestId, storeId], c);
       }
 
-      const aiLines: number[] = (r.ai_extracted_data?.medicines ?? []).map((m: any) => m.line_index);
+      const aiLines: number[] = (reading?.medicines ?? []).map((m: any) => m.line_index);
       const answered = new Set(lines.filter((l) => l.ai_line_index !== null).map((l) => l.ai_line_index));
       const missing = aiLines.filter((i) => !answered.has(i));
       if (missing.length) throw new BadRequestException({ code: 'UNREVIEWED_LINES', lines: missing });
@@ -508,7 +653,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
            days && l.per_day && l.per_unit ? maxUnits(days, l.per_day, l.per_unit) : null], c);
       }
       // Correction log: AI accuracy dashboard + prompt tuning data
-      const aiByIndex = new Map((r.ai_extracted_data?.medicines ?? []).map((m: any) => [m.line_index, m]));
+      const aiByIndex = new Map((reading?.medicines ?? []).map((m: any) => [m.line_index, m]));
       for (const l of lines) {
         await this.db.query(
           `INSERT INTO ocr_corrections (request_id, quotation_id, pharmacist_user_id, ai_line_index, action, ai_value, corrected_value)

@@ -56,6 +56,8 @@ export interface RxDetail {
   suggestions: Record<string, CatalogSuggestion[]>;
   /** This pharmacy's last price for the medicine on each AI line (by line_index). */
   memory?: Record<string, { unit_label: string; unit_price: number }>;
+  /** How many more times this pharmacy can press "Nuskha dobara parhein" on this request. */
+  rereads_left?: number;
 }
 
 export interface PriceMemory { name: string; unit_label: string; unit_price: number }
@@ -75,6 +77,9 @@ export const rxApi = {
     DEMO ? demo.inbox() : api(`/pharmacy/${storeId}/rx-requests`),
   view: (storeId: string, id: string): Promise<RxDetail> =>
     DEMO ? demo.view(id) : api(`/pharmacy/${storeId}/rx-requests/${id}`),
+  /** "Nuskha dobara parhein": the AI reads the photo again for this pharmacy; returns the new view. */
+  reread: (storeId: string, id: string): Promise<RxDetail> =>
+    DEMO ? demo.view(id) : api(`/pharmacy/${storeId}/rx-requests/${id}/reread`, { method: 'POST' }),
   quote: (storeId: string, id: string, q: QuoteInput): Promise<{ quotationId: string; total: number }> =>
     DEMO ? demo.quote(id, q) : api(`/pharmacy/${storeId}/rx-requests/${id}/quotation`, { method: 'POST', body: JSON.stringify(q) }),
   /** Search this pharmacy's own catalog (for medicines the pharmacist adds by hand). */
