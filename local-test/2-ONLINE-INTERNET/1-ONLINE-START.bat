@@ -60,7 +60,7 @@ if not exist "local-test\online\runtime\secrets.env" (
 )
 set ONL=docker compose -p sabkuch-online --env-file .env --env-file local-test\online\runtime\secrets.env -f docker-compose.yml -f local-test\system\docker-compose.online.yml
 
-echo  Server aur panels tayyar ho rahe hain. Pehli baar 10 se 20 minute lag sakte hain...
+echo  Server aur panels tayyar ho rahe hain. Pehli baar 10 se 20 minute lag sakte hain. Baad mein sirf badle hue hisse bante hain.
 echo.
 for %%S in (api pharmacy admin) do (
   call :build %%S

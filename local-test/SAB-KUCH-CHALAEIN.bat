@@ -2,7 +2,7 @@
 rem Window khula rahe: koi ghalti ho to window band hone ke bajaye ghalti likhi hui nazar aaye.
 if /i not "%~1"=="/menu" (
   cmd /k ""%~f0" /menu"
-  exit /b
+  exit
 )
 setlocal
 rem  SAB-KUCH-CHALAEIN.bat = SAB KUCH test ki AIK file (master). Isi par double-click karein.

@@ -58,7 +58,7 @@ set PUBLIC_API_URL=http://%IP%:4000
 set COMPOSE=docker compose -f docker-compose.yml -f local-test/system/docker-compose.phone.yml
 :compose_ready
 
-echo  Server aur apps tayyar ho rahi hain. Pehli baar 10 se 20 minute lag sakte hain...
+echo  Server aur apps tayyar ho rahi hain. Pehli baar 10 se 20 minute lag sakte hain. Baad mein sirf badle hue hisse bante hain.
 echo.
 rem One part at a time, each tried up to 3 times, so a slow or shaky internet doesn't stop everything.
 for %%S in (api pharmacy admin) do (

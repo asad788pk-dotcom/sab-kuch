@@ -14,3 +14,10 @@ packages/flutter_core
 .env.*
 !.env.example
 *.zip
+# Not used by any image (the Dockerfiles copy only apps/api, apps/<panel>, packages/shared, packages/db).
+# Leaving them out keeps each build from first sending ~200 MB of test APKs and web builds to Docker.
+local-test
+docs
+deploy
+apps/partner_app
+.github
