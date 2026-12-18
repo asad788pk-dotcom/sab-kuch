@@ -23,6 +23,7 @@ import {
 } from './platform.util';
 import { t as tt } from '../../common/i18n';
 import { releaseUnverifiedLogin } from '../auth/release-unverified';
+import { TermsAcceptance, acceptAtSignup } from './terms.controller';
 
 const cnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().trim()
   .regex(/^\d{5}-?\d{7}-?\d$/, tt('CNIC must have 13 digits (12345-1234567-1)', 'شناختی کارڈ نمبر 13 ہندسوں کا ہونا چاہیے (12345-1234567-1)'))
@@ -109,6 +110,7 @@ export class BusinessesController {
   @UseInterceptors(docsInterceptor)
   async apply(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(Business, body);
+    const terms = parse(TermsAcceptance, body);
     if (u.role === 'rider') throw new ConflictException(tt('This number is a rider account. Use a different number for the business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
     const pending = await this.db.one(`SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
     if (pending) throw new ConflictException(tt('Your application has already been submitted. Wait for the admin\'s decision.', 'آپ کی درخواست پہلے سے جمع ہے۔ ایڈمن کے فیصلے کا انتظار کریں۔'));
@@ -134,6 +136,7 @@ export class BusinessesController {
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic ?? null, city, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const id = await this.insert(c, u.sub, city, t, a, docs, false);
+      await acceptAtSignup(this.db, c, id, u.sub, terms);
       if (bank) await this.bank.save(c, 'store', id, bank, u.sub);
       await this.audit(c, u.sub, 'business.apply', id, null, { ...a, docs: docs.length });
       return { id, city };
@@ -148,7 +151,7 @@ export class BusinessesController {
     const r = await this.db.query(
       `SELECT s.id, s.store_name, s.address, s.phone AS business_phone, s.is_verified, s.is_open, s.kyc_status, s.applied_at,
               s.description, s.visit_fee, s.website_url, s.public_code, s.category_ids, s.commission_rate, s.rx_discount_pct::float AS rx_discount_pct, s.service_radius_m,
-              s.has_own_riders, s.created_at,
+              s.has_own_riders, s.created_at, s.terms_version, s.terms_accepted_at,
               v.id AS type_id, v.slug AS type_slug, v.name AS type_name, v.kind, v.color, v.icon,
               u.id AS owner_id, u.full_name AS owner_name, u.phone AS owner_phone,
               (SELECT array_agg(c.name ORDER BY c.display_order) FROM categories c WHERE c.id = ANY (s.category_ids)) AS category_names,

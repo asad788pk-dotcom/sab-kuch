@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { hasPerm } from '@/lib/api';
 import { rupees } from '@/lib/admin';
-import { daysAgo, downloadSheet, office, pkTime, today, type Row } from '@/lib/office';
+import { addMonths, daysAgo, downloadSheet, office, pkTime, today, type Row } from '@/lib/office';
+import { TermsPanel } from './Terms';
 import { btn, btnMain, Field, inputCls, Panel, Pill, Table, td } from './ui';
 import { tx } from '@/lib/lang';
 
@@ -37,10 +38,31 @@ export function Commission() {
     void load();
     office.stores({ from: today(), to: today() }).then((r) => setBusinesses(r.stores ?? [])).catch(() => {});
   }, []);
-  /** Fills the form with "0% for every business, from now, until turned off" (the launch offer). */
-  const launchZero = () => {
+  const [launch, setLaunch] = useState({ months: '6', later: '' });
+  const launchEnd = addMonths(today(), Math.max(1, Math.min(24, Number(launch.months) || 6)));
+  /**
+   * Launch offer in one press: 0% for every business from now until the end date, and (if a rate is written) that
+   * rate for every business from the end date on. Two plain rules, so they show in the list and can be ended like any other.
+   */
+  const launchOffer = async () => {
     setErr(null); setMsg(null);
-    setF({ ...f, scope: 'all', commissionType: 'percent', rate: '0', fixedAmount: '', minAmount: '', maxAmount: '', validFrom: '', validTo: '', note: tx('Launch: no commission', 'لانچ: کوئی کمیشن نہیں') });
+    const months = Math.max(1, Math.min(24, Number(launch.months) || 6));
+    const later = launch.later.trim() === '' ? null : Number(launch.later);
+    if (later != null && !(later >= 0 && later < 100)) { setErr(tx('Write the later commission as a percent, e.g. 5.', 'بعد کا کمیشن فیصد میں لکھیں، جیسے 5۔')); return; }
+    const ask = later == null
+      ? tx(`0% commission for all businesses until ${launchEnd}. After that each type's normal commission applies. Add?`, `${launchEnd} تک سب کاروباروں پر 0% کمیشن۔ اس کے بعد ہر قسم کا عام کمیشن لگے گا۔ لگائیں؟`)
+      : tx(`0% commission for all businesses until ${launchEnd}, then ${later}% from ${launchEnd}. Add?`, `${launchEnd} تک سب کاروباروں پر 0% کمیشن، پھر ${launchEnd} سے ${later}%۔ لگائیں؟`);
+    if (!window.confirm(ask)) return;
+    try {
+      await office.addPlan({ scope: 'all', cityId: null, commissionType: 'percent', rate: 0, fixedAmount: 0, minAmount: null, maxAmount: null,
+        validTo: launchEnd, note: tx(`Launch offer: 0% for ${months} months`, `لانچ آفر: ${months} مہینے 0%`) });
+      if (later != null) {
+        await office.addPlan({ scope: 'all', cityId: null, commissionType: 'percent', rate: later, fixedAmount: 0, minAmount: null, maxAmount: null,
+          validFrom: launchEnd, validTo: null, note: tx(`After the launch offer: ${later}%`, `لانچ آفر کے بعد: ${later}%`) });
+      }
+      setMsg(tx('Launch offer added. You can see both rules in the list below.', 'لانچ آفر لگ گئی۔ نیچے فہرست میں اصول دیکھ سکتے ہیں۔'));
+    } catch (e) { setErr((e as Error).message); }
+    void load();
   };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -69,8 +91,22 @@ export function Commission() {
       {msg && <p className="rounded-xl bg-okbg p-3 text-ok">{msg}</p>}
 
       {canEdit && (
-        <Panel title={tx('New commission rule', 'نیا کمیشن اصول')}
-          right={<button className={btn} onClick={launchZero}>{tx('Launch: 0% for all businesses', 'لانچ: سب کاروباروں پر 0%')}</button>}>
+        <Panel title={tx('Launch offer: 0% commission', 'لانچ آفر: 0% کمیشن')}>
+          <p className="mb-3 max-w-3xl text-sm text-black/55">
+            {tx('No commission for every business for the months you choose, starting now. Write a later % to start it by itself when the offer ends; leave it empty and each business type\'s normal commission applies then. Tell businesses the date well before it.',
+              'آپ کے چنے ہوئے مہینوں تک ہر کاروبار پر کوئی کمیشن نہیں، ابھی سے۔ بعد کا % لکھیں تو آفر ختم ہوتے ہی خود لگ جائے گا؛ خالی چھوڑیں تو اس وقت ہر قسم کا عام کمیشن لگے گا۔ کاروباروں کو یہ تاریخ کافی پہلے بتا دیں۔')}
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label={tx('Months', 'کتنے مہینے')}><input className={inputCls} inputMode="numeric" value={launch.months} onChange={(e) => setLaunch({ ...launch, months: e.target.value })} aria-label={tx('Months', 'کتنے مہینے')} /></Field>
+            <Field label={tx('Commission after it (%)', 'اس کے بعد کمیشن (%)')} hint={tx('Empty = type\'s normal commission', 'خالی = قسم کا عام کمیشن')}><input className={inputCls} inputMode="decimal" value={launch.later} onChange={(e) => setLaunch({ ...launch, later: e.target.value })} placeholder="5" aria-label={tx('Commission after', 'بعد کا کمیشن')} /></Field>
+            <div className="pb-2 text-sm text-black/60">{tx(`0% until ${launchEnd}`, `${launchEnd} تک 0%`)}</div>
+            <button className={btnMain} onClick={launchOffer}>{tx('Add launch offer', 'لانچ آفر لگائیں')}</button>
+          </div>
+        </Panel>
+      )}
+
+      {canEdit && (
+        <Panel title={tx('New commission rule', 'نیا کمیشن اصول')}>
           <p className="mb-3 text-sm text-black/55">
             {tx('To start commission later, add another rule with a later "From" date (for example 5% from 1 March). The 0% rule then needs an end date of that same day, or end it with "End now" when the time comes.',
               'بعد میں کمیشن شروع کرنا ہو تو ایک اور اصول بعد کی "کب سے" تاریخ کے ساتھ لگائیں (جیسے 1 مارچ سے 5%)۔ 0% والے اصول کی "کب تک" اسی دن کی رکھیں، یا وقت آنے پر "ابھی ختم" دبا دیں۔')}
@@ -196,6 +232,8 @@ export function Commission() {
           </>
         ) : <p className="text-black/50">{tx('Pick dates and press "Show".', 'تاریخیں چن کر "دکھائیں" دبائیں۔')}</p>}
       </Panel>
+
+      <TermsPanel canEdit={hasPerm('settings.manage')} />
     </div>
   );
 }

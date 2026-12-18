@@ -28,7 +28,7 @@ export interface TypeInput {
 export interface BusinessRow {
   id: string; store_name: string; address: string; business_phone: string | null; is_verified: boolean; is_open: boolean; kyc_status: string;
   description: string | null; visit_fee: string | number | null; website_url: string | null; public_code: string | null; category_ids: number[] | null;
-  commission_rate: string | number | null; rx_discount_pct?: number | null; service_radius_m: number; type_id: number; type_slug: string; type_name: string; kind: Kind;
+  commission_rate: string | number | null; rx_discount_pct?: number | null; terms_version?: number | null; terms_accepted_at?: string | null; service_radius_m: number; type_id: number; type_slug: string; type_name: string; kind: Kind;
   color: string | null; icon: string; owner_name: string | null; owner_phone: string; category_names: string[] | null;
   website_keys: number; website_orders: number; created_at: string;
 }

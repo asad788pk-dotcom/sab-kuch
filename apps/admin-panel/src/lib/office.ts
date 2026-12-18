@@ -38,6 +38,8 @@ export const office = {
   addPlan: (b: Row) => post('/admin/commission/plans', b),
   endPlan: (id: number, action: 'end_now' | 'switch_off') => patch(`/admin/commission/plans/${id}`, { action }),
   commissionReport: (p: Period): Promise<Row> => api(`/admin/commission/report${qs({ ...p })}`),
+  terms: (): Promise<Row> => (DEMO ? empty({ versions: [], businesses: 0, on_current: 0 }) : api('/admin/terms')),
+  publishTerms: (b: { title: string; bodyUr: string; bodyEn: string; note?: string }) => post('/admin/terms', b),
   commissionReportPath: (p: Period) => `/admin/commission/report${qs({ ...p, format: 'csv' })}`,
 
   // Ledgers
@@ -74,4 +76,10 @@ export const office = {
 export const pkTime = (v?: string | null) =>
   v ? new Date(v).toLocaleString('en-PK', { timeZone: 'Asia/Karachi', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 export const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+/** The same day n months after a YYYY-MM-DD date (31 Aug + 6 months = 28 Feb). */
+export const addMonths = (d: string, n: number) => {
+  const [y, m, day] = d.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(day, last))).toISOString().slice(0, 10);
+};
 export const daysAgo = (n: number) => new Date(Date.now() + 5 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);

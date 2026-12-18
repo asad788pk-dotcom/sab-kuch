@@ -52,6 +52,7 @@ export function Businesses({ city }: { city: number }) {
               <td className={td}>
                 <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: b.color ?? '#999' }} />{b.type_name}</span>
                 <div className="mt-1">{b.kyc_status === 'approved' ? <Pill tone="ok">{tx('Approved', 'منظور')}</Pill> : <Pill tone="warn">{b.kyc_status}</Pill>}</div>
+                <div className="mt-1 text-sm text-black/55">{b.terms_version ? tx(`Terms v${b.terms_version} accepted`, `شرائط v${b.terms_version} منظور`) : tx('Terms not accepted yet', 'شرائط ابھی منظور نہیں')}</div>
               </td>
               <td className={td}>{b.owner_name ?? '—'}<div className="text-sm text-black/55">{b.owner_phone}</div></td>
               <td className={td}>
