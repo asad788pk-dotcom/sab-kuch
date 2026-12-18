@@ -40,9 +40,18 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('GPS not found. Turn on location, or move the map yourself.', 'GPS نہیں ملا۔ لوکیشن آن کریں، یا نقشہ خود کھسکائیں۔'))));
       return;
     }
-    setState(() => _center = here);
+    if (!inServiceArea(here)) {
+      // Abroad or in another city: the delivery is in Multan, so stay on the Multan map.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('You are outside Multan. Pick an area below or move the map to the delivery address in Multan.', 'آپ ملتان سے باہر ہیں۔ نیچے سے علاقہ چنیں یا نقشہ کھسکا کر ملتان میں ڈیلیوری کا پتہ لگائیں۔'))));
+      return;
+    }
+    _jump(here, 17);
+  }
+
+  void _jump(LatLng p, double zoom) {
+    setState(() => _center = p);
     try {
-      _map.move(here, 17);
+      _map.move(p, zoom);
     } catch (_) {/* map not drawn yet: initialCenter is used */}
   }
 
@@ -100,6 +109,18 @@ class _AddressPickerScreenState extends State<AddressPickerScreen> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // Areas: anyone (even abroad) can jump to the right part of Multan, then fine-tune the pin.
+                SizedBox(
+                  height: 40,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final (name, point) in multanAreas)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ActionChip(label: Text(name), onPressed: () => _jump(point, 16)),
+                      ),
+                  ]),
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _text,
                   decoration: InputDecoration(labelText: tx('House no., street, area', 'گھر نمبر، گلی، محلہ'), hintText: 'House 12, Street 4, Gulgasht Colony', errorText: _error),
