@@ -11,10 +11,13 @@ exec 9>/var/lock/sabkuch-update.lock
 flock -n 9 || exit 0   # an update is already running
 
 git fetch -q origin main
+# Phone apps come from the GitHub release (not from the code); only when a newer one exists.
+bash deploy/server/get-apks.sh || true
 if [ "${1:-}" != "--force" ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then exit 0; fi
 echo "$(date -Is) updating $(git rev-parse --short HEAD) -> $(git rev-parse --short origin/main)"
 # The server never edits tracked files (its settings and secrets are git-ignored), so take main as it is.
 git checkout -q -B main origin/main
+bash deploy/server/get-apks.sh || true
 # Updates of this script take effect from the next run.
 
 DC=(docker compose -p sabkuch --env-file "$ENVF" -f docker-compose.yml -f deploy/server/docker-compose.server.yml --profile full)

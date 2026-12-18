@@ -61,6 +61,11 @@ set COMPOSE=docker compose -f docker-compose.yml -f local-test/system/docker-com
 echo  Server aur apps tayyar ho rahi hain. Pehli baar 10 se 20 minute lag sakte hain. Baad mein sirf badle hue hisse bante hain.
 echo.
 rem One part at a time, each tried up to 3 times, so a slow or shaky internet doesn't stop everything.
+rem A part whose code has not changed since its last build is not built again (see :same_code).
+set PROJ=
+for /f "tokens=2" %%p in ('docker compose config 2^>nul ^| findstr /b /c:"name:"') do if not defined PROJ set PROJ=%%p
+set HASH_EXTRA=
+if not exist "local-test\.built" mkdir "local-test\.built" >nul 2>&1
 for %%S in (api pharmacy admin) do (
   call :build %%S
   if errorlevel 1 goto failed
@@ -70,16 +75,47 @@ if errorlevel 1 goto failed
 goto started
 
 :build
+call :same_code %1
+if defined SAME_CODE (
+  echo  [%1] pehle se tayyar hai: is mein koi tabdeeli nahi, dobara nahi banega.
+  exit /b 0
+)
 set /a n=0
 :build_again
 set /a n+=1
 echo  [%1] tayyar ho raha hai (koshish %n% / 3)...
 docker compose --profile full build %1
-if not errorlevel 1 exit /b 0
+if not errorlevel 1 goto build_ok
 if %n% geq 3 exit /b 1
 echo  [%1] internet ka masla lagta hai, 20 second baad dobara koshish...
 timeout /t 20 /nobreak >nul
 goto build_again
+:build_ok
+if defined CODE_HASH if defined PROJ >"local-test\.built\%PROJ%-%1.txt" echo %CODE_HASH%
+exit /b 0
+
+rem ---- Was this part already built from exactly this code? Then it is not built again. Starting used to
+rem run all three builds every time: each one first asks Docker Hub about the base image (internet) and
+rem checks every step, minutes on a slow line, for nothing when the code had not changed.
+rem The check needs no internet: git gives one fingerprint for the files that go into the part.
+:same_code
+set SAME_CODE=
+set CODE_HASH=
+where git >nul 2>&1
+if errorlevel 1 exit /b 0
+if not exist ".git" exit /b 0
+set "SRC=apps/api packages/shared packages/db"
+if /i "%1"=="pharmacy" set "SRC=apps/vendor-panel apps/panel.Dockerfile packages/shared"
+if /i "%1"=="admin" set "SRC=apps/admin-panel apps/panel.Dockerfile packages/shared"
+for /f %%h in ('git ls-tree HEAD -- %SRC% package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .dockerignore docker-compose.yml %HASH_EXTRA% 2^>nul ^| git hash-object --stdin 2^>nul') do set CODE_HASH=%%h
+if not defined CODE_HASH exit /b 0
+if not defined PROJ exit /b 0
+docker image inspect %PROJ%-%1 >nul 2>&1
+if errorlevel 1 exit /b 0
+set OLDH=
+if exist "local-test\.built\%PROJ%-%1.txt" set /p OLDH=<"local-test\.built\%PROJ%-%1.txt"
+if "%OLDH%"=="%CODE_HASH%" set SAME_CODE=1
+exit /b 0
 
 :failed
 echo.
@@ -96,13 +132,13 @@ set /a tries=0
 set /a tries+=1
 curl -s -f http://localhost:4000/v1/health >nul 2>&1
 if not errorlevel 1 goto ready
-if %tries% geq 60 (
+if %tries% geq 150 (
   echo  Server 5 minute mein nahi jaga. Is command ka screenshot bhejein:
   echo  docker compose logs api
   pause
   exit /b 1
 )
-timeout /t 5 /nobreak >nul
+timeout /t 2 /nobreak >nul
 goto wait
 :ready
 echo.
@@ -125,6 +161,8 @@ pause
 exit /b 0
 
 :wifi_info
+rem Phone apps (APKs) come from GitHub's release in their own window, only when a newer one exists.
+start "SAB KUCH - phone apps" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\system\get-apks.ps1" -Dir "%CD%\local-test\apk"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\system\wifi-check.ps1" -Ip %IP%
 echo.
 echo  ==================================================================
@@ -137,6 +175,7 @@ echo     App ke login par "Server ka address" mein likhein:   %IP%
 echo.
 echo  ==================================================================
 echo.
+echo  Android apps ^(APK^) alag window mein aa rahi hain: woh window "tayyar" likh kar band ho jaye, phir phone par download karein.
 echo  Phone par na khule to 00-PEHLE-YEH-PARHEIN.txt mein "Wi-Fi" wala hissa dekhein (menu mein 5, phir 3).
 echo  Kaam khatam: SAB-KUCH-CHALAEIN.bat mein 4. Yeh address dobara: 3.
 echo.
