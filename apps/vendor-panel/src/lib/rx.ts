@@ -58,6 +58,8 @@ export interface RxDetail {
   memory?: Record<string, { unit_label: string; unit_price: number }>;
   /** How many more times this pharmacy can press "Nuskha dobara parhein" on this request. */
   rereads_left?: number;
+  /** The discount box: the minimum percent agreed with the admin, and this customer's delivery fee by our rider. */
+  discount?: { min_pct: number; delivery_fee: number | null };
 }
 
 export interface PriceMemory { name: string; unit_label: string; unit_price: number }
@@ -68,6 +70,8 @@ export interface QuoteInput {
   deliveryMode: 'store_rider' | 'platform_rider';
   etaMinutes?: number;
   note?: string;
+  /** Percent off the full medicine rate, shown to the customer as its own line. */
+  discountPct?: number;
 }
 
 export type { ExtractedMedicine, VerifiedLine };

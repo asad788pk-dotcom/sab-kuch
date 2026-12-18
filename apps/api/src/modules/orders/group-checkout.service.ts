@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import type { DeliveryMode, PaymentMethod } from '@sab/shared';
+import { rxDiscount, type DeliveryMode, type PaymentMethod } from '@sab/shared';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { PrescriptionsService } from '../prescriptions/prescriptions.service';
@@ -35,6 +35,8 @@ export interface BasketPart {
   validUntil?: string;
   items: { variantId?: string | null; itemId?: string; name: string; label: string; quantity: number; quotedQuantity?: number; unitPrice: number; lineTotal: number; inStock: boolean }[];
   subtotal: number;
+  /** The pharmacy's discount off the medicines (its own bill line); 0 for a shop's cart. */
+  discount: number;
   deliveryMode: DeliveryMode;
   deliveryFeeNormal: number | null;    // the fee on its own (null until an address is chosen)
   deliveryFee: number | null;          // what this shop's delivery costs inside the one order
@@ -51,6 +53,7 @@ export interface Basket {
   parts: BasketPart[];
   shopCount: number;
   subtotal: number;
+  discount: number;
   deliveryFee: number | null;
   deliverySaving: number;
   total: number | null;
@@ -117,7 +120,7 @@ export class GroupCheckoutService {
       else if (subtotal < Number(s.min_order)) problem = tt(`Buy at least Rs ${Number(s.min_order)} from this shop.`, `اس دکان سے کم از کم Rs ${Number(s.min_order)} کا سامان لیں۔`);
       parts.push({
         key: `shop:${storeId}`, kind: 'shop', storeId, storeName: s.store_name, typeName: s.type_name, typeSlug: s.type_slug, color: s.color,
-        items, subtotal, deliveryMode: s.has_own_riders ? 'store_rider' : 'platform_rider',
+        items, subtotal, discount: 0, deliveryMode: s.has_own_riders ? 'store_rider' : 'platform_rider',
         deliveryFeeNormal: null, deliveryFee: null, total: null, problem, _citySlug: s.city_slug, _cityId: s.city_id,
         _lines: rs.map((r) => ({
           variantId: r.variant_id, productName: r.name, variantLabel: r.label, unitType: r.unit_type,
@@ -129,6 +132,7 @@ export class GroupCheckoutService {
     // 2. Prescription bills the customer put in the cart (pharmacist-approved; a changed quantity is shown to the pharmacist as an update)
     const qs = await this.db.query(
       `SELECT bq.quotation_id, bq.request_id, bq.items AS edits, q.store_id, q.status, q.valid_until, q.delivery_fee, q.delivery_mode,
+              q.discount_pct,
               r.status AS r_status, partner_alias(q.store_id) AS store_name, v.name AS type_name, v.slug AS type_slug, v.color,
               ci.slug AS city_slug, s.city_id, s.is_open,
               ${at ? 'ST_Distance(r.delivery_location, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography)::int' : 'NULL::int'} AS away_m
@@ -154,11 +158,12 @@ export class GroupCheckoutService {
       else if (!q.is_open) problem = tt('The pharmacy is closed right now.', 'فارمیسی ابھی بند ہے۔');
       else if (!items.length) problem = tt('Keep at least one medicine.', 'کم از کم ایک دوا رکھیں۔');
       else if (q.away_m != null && q.away_m > 2000) problem = tt('This prescription\'s address differs from the address you chose.', 'اس نسخے کا پتہ آپ کے چنے ہوئے پتے سے الگ ہے۔');
+      const rxSub = round2(items.reduce((t, i) => t + i.lineTotal, 0));
       parts.push({
         key: `rx:${q.quotation_id}`, kind: 'rx', storeId: q.store_id, storeName: q.store_name, typeName: q.type_name,
         typeSlug: q.type_slug, color: q.color, quotationId: q.quotation_id, requestId: q.request_id,
         validUntil: new Date(q.valid_until).toISOString(), items,
-        subtotal: round2(items.reduce((t, i) => t + i.lineTotal, 0)), deliveryMode: q.delivery_mode,
+        subtotal: rxSub, discount: rxDiscount(rxSub, Number(q.discount_pct ?? 0)), deliveryMode: q.delivery_mode,
         deliveryFeeNormal: Number(q.delivery_fee), deliveryFee: null, total: null, problem,
         _edits: edits, _citySlug: q.city_slug, _cityId: q.city_id,
       });
@@ -176,18 +181,19 @@ export class GroupCheckoutService {
         env.MULTI_SHOP_STOP_FEE);
       for (const p of parts) {
         p.deliveryFee = fees.get(p.key) ?? p.deliveryFeeNormal;
-        p.total = round2(p.subtotal + (p.deliveryFee ?? 0));
+        p.total = round2(p.subtotal - p.discount + (p.deliveryFee ?? 0));
       }
     }
 
     const ok = parts.filter((p) => !p.problem);
     const subtotal = round2(ok.reduce((t, p) => t + p.subtotal, 0));
+    const discount = round2(ok.reduce((t, p) => t + p.discount, 0));
     const deliveryFee = at ? round2(ok.reduce((t, p) => t + (p.deliveryFee ?? 0), 0)) : null;
     const normal = at ? round2(ok.reduce((t, p) => t + (p.deliveryFeeNormal ?? 0), 0)) : 0;
     return {
-      parts, shopCount: parts.length, subtotal, deliveryFee,
+      parts, shopCount: parts.length, subtotal, discount, deliveryFee,
       deliverySaving: at && deliveryFee != null ? round2(normal - deliveryFee) : 0,
-      total: deliveryFee == null ? null : round2(subtotal + deliveryFee),
+      total: deliveryFee == null ? null : round2(subtotal - discount + deliveryFee),
       canOrder: ok.length > 0 && ok.length <= env.MULTI_SHOP_MAX_SHOPS,
       stopFee: env.MULTI_SHOP_STOP_FEE, maxShops: env.MULTI_SHOP_MAX_SHOPS,
     };
@@ -325,7 +331,7 @@ export class GroupCheckoutService {
     if (g.customer_id !== customerId) throw new ForbiddenException();
     delete g.customer_id;
     const os = await this.db.query(
-      `SELECT o.id, o.order_number, o.status, o.order_flow, o.subtotal, o.delivery_fee, o.total_amount, o.delivery_mode,
+      `SELECT o.id, o.order_number, o.status, o.order_flow, o.subtotal, o.discount_amount, o.delivery_fee, o.total_amount, o.delivery_mode,
               partner_alias(COALESCE(o.original_store_id, o.store_id)) AS store_name, v.name AS type_name, v.color,
               CASE WHEN o.status IN ('rider_assigned','picked_up','ready_for_pickup') THEN o.delivery_otp END AS delivery_otp,
               o.rider_id IS NOT NULL AS has_rider,
@@ -338,10 +344,11 @@ export class GroupCheckoutService {
     const due = live.reduce((t, o) => t + Number(o.total_amount), 0);
     return {
       ...g, subtotal: Number(g.subtotal), delivery_fee: Number(g.delivery_fee), delivery_saving: Number(g.delivery_saving),
+      discount: round2(os.rows.reduce((t, o) => t + Number(o.discount_amount ?? 0), 0)),
       total_amount: Number(g.total_amount), amount_due: round2(due),
       status: groupStatus(os.rows.map((o) => o.status)),
       orders: os.rows.map((o) => ({
-        ...o, subtotal: Number(o.subtotal), delivery_fee: Number(o.delivery_fee), total_amount: Number(o.total_amount),
+        ...o, subtotal: Number(o.subtotal), discount_amount: Number(o.discount_amount ?? 0), delivery_fee: Number(o.delivery_fee), total_amount: Number(o.total_amount),
         items: (o.items ?? []).map((i: any) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
       })),
     };

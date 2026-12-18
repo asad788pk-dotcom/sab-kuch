@@ -60,6 +60,7 @@ class OrderDetail {
         status = OrderStatus.parse(j['status'] as String),
         total = _num(j['total_amount']),
         deliveryFee = _num(j['delivery_fee']),
+        discount = _num(j['discount_amount']),
         paymentMethod = '${j['payment_method']}',
         otp = j['delivery_otp'] as String?,
         storeName = j['store_name'] as String? ?? tx('Shop', 'دکان'),
@@ -94,6 +95,8 @@ class OrderDetail {
   final bool isMedicine;
   final OrderStatus status;
   final double total, deliveryFee;
+  /// The pharmacy's discount off the full medicine rate (0 = none).
+  final double discount;
   final String? otp, storePhone, riderName, riderPhone, riderVehicle;
   final LatLng? drop, store, rider;
   final List<OrderItem> items;
@@ -157,6 +160,7 @@ class BillChange {
         note = j['note'] as String?,
         oldTotal = _num(j['old_total']),
         newTotal = _num(j['new_total']),
+        newSubtotal = _num(j['new_subtotal']),
         oldItems = [
           for (final i in (j['old_items'] as List? ?? const []))
             BillLine.fromJson(Map<String, dynamic>.from(i as Map))
@@ -167,6 +171,6 @@ class BillChange {
         ];
   final String id;
   final String? note;
-  final double oldTotal, newTotal;
+  final double oldTotal, newTotal, newSubtotal;
   final List<BillLine> oldItems, newItems;
 }

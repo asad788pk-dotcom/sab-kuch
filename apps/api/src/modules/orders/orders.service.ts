@@ -2,7 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import { ORDER_TRANSITIONS, type OrderStatus, type PaymentMethod, type DeliveryMode } from '@sab/shared';
+import { ORDER_TRANSITIONS, rxDiscount, type OrderStatus, type PaymentMethod, type DeliveryMode } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { LedgerService } from '../wallet/ledger.service';
@@ -127,7 +127,7 @@ export class OrdersService {
     const order = await this.insertOrder(c, {
       customerId, store, flow: 'prescription_quote', lines, quotationId, requestId: q.request_id,
       deliveryMode: q.delivery_mode,
-      quotedDeliveryFee: Number(q.delivery_fee), group, customerChanged: changed,
+      quotedDeliveryFee: Number(q.delivery_fee), group, customerChanged: changed, discountPct: Number(q.discount_pct ?? 0),
       inp: { storeId: q.store_id, addressText: q.delivery_address, lat: q.lat, lng: q.lng, paymentMethod },
     });
     return order;
@@ -177,6 +177,8 @@ export class OrdersService {
     customerId: string; store: any; flow: 'direct_cart' | 'prescription_quote'; lines: LineIn[];
     inp: CheckoutInput; deliveryMode: DeliveryMode; quotationId?: string; requestId?: string; quotedDeliveryFee?: number;
     source?: 'app' | 'website' | 'widget'; externalRef?: string | null; group?: GroupPart; customerChanged?: boolean;
+    /** The pharmacy's percent off the medicines (from its bill); the same percent holds if quantities change. */
+    discountPct?: number;
   }) {
     // 1. Stock: conditional decrement, fails if anyone else bought the last unit first.
     for (const l of a.lines) {
@@ -199,8 +201,12 @@ export class OrdersService {
     const riderFee = platform ? riderShare(deliveryFee) : 0;
     // Multi-shop order: a rider who carries only this shop's pack (no other stop of the group) earns the full fee.
     const riderFeeSolo = platform && a.group ? riderShare(a.group.deliveryFeeNormal) : null;
-    const { rate, amount: commission, base: commissionBase, source: commissionSource } = await resolveCommission(this.db, a.store.id, subtotal, c);
-    const total = round2(subtotal + deliveryFee);
+    // The pharmacy's discount is its own bill line; commission is on what the pharmacy actually charges.
+    const discountPct = Number(a.discountPct ?? 0);
+    const discount = rxDiscount(subtotal, discountPct);
+    const { rate, amount: commission, base: commissionBase, source: commissionSource } =
+      await resolveCommission(this.db, a.store.id, subtotal, c, discount);
+    const total = round2(subtotal - discount + deliveryFee);
     const status: OrderStatus = a.inp.paymentMethod === 'COD' ? 'placed' : 'pending_payment';
 
     // 3. Order
@@ -208,16 +214,18 @@ export class OrdersService {
       `INSERT INTO orders (order_number, customer_id, store_id, vertical_id, city_id, zone_id, order_flow,
           prescription_request_id, quotation_id, delivery_address, delivery_location, delivery_distance_m, delivery_mode,
           status, subtotal, delivery_fee, total_amount, commission_rate, commission_amount, rider_fee, payment_method, customer_note,
-          source, external_ref, commission_base, commission_source, group_id, rider_fee_solo, delivery_fee_normal, customer_changed)
+          source, external_ref, commission_base, commission_source, group_id, rider_fee_solo, delivery_fee_normal, customer_changed,
+          discount_pct, discount_amount)
        VALUES (next_order_number($1), $2, $3, $4, $5, $6, $7, $8, $9, $10,
           ST_SetSRID(ST_MakePoint($11,$12),4326)::geography, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27,
-          $28, $29, $30, $31)
+          $28, $29, $30, $31, $32, $33)
        RETURNING id, order_number, status, total_amount, delivery_otp, customer_changed`,
       [a.store.city_slug, a.customerId, a.store.id, a.store.vertical_id, a.store.city_id, d.zoneId, a.flow,
        a.requestId ?? null, a.quotationId ?? null, a.inp.addressText, a.inp.lng, a.inp.lat, d.distanceM, a.deliveryMode,
        status, subtotal, deliveryFee, total, rate, commission, riderFee, a.inp.paymentMethod, a.inp.note ?? null,
        a.source ?? 'app', a.externalRef ?? null, commissionBase, commissionSource,
-       a.group?.groupId ?? null, riderFeeSolo, a.group ? a.group.deliveryFeeNormal : null, !!a.customerChanged], c);
+       a.group?.groupId ?? null, riderFeeSolo, a.group ? a.group.deliveryFeeNormal : null, !!a.customerChanged,
+       discountPct, discount], c);
 
     for (const l of a.lines) {
       await this.db.query(
@@ -235,7 +243,7 @@ export class OrdersService {
     await this.db.query(
       `INSERT INTO order_status_history (order_id, to_status, actor_user_id) VALUES ($1, $2, $3)`,
       [order.id, status, a.customerId], c);
-    return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow, subtotal, deliveryFee };
+    return { ...order, storeId: a.store.id, customerId: a.customerId, flow: a.flow, subtotal, discount, deliveryFee };
   }
 
   /**
@@ -383,15 +391,17 @@ export class OrdersService {
         const tr = trims.find((x) => String(x.itemId) === String(i.id));
         return t + Number(i.unit_price) * (tr ? Number(tr.quantity) : Number(i.quantity));
       }, 0));
-      const cut = round2(Number(o.subtotal) - sub);
+      // The pharmacy's discount stays the same percent of the new medicine total.
+      const disc = Number(o.discount_pct ?? 0) > 0 ? rxDiscount(sub, Number(o.discount_pct)) : Number(o.discount_amount ?? 0);
+      const newTotal = round2(sub - disc + Number(o.delivery_fee));
       const terms = await commissionTerms(this.db, o.store_id, c);
-      const base = round2(sub - Number(o.discount_amount ?? 0));
+      const base = round2(sub - disc);
       const comm = applyCommission(terms, base);
-      note = lines.join('\n') + `\nNew bill: Rs ${round2(Number(o.total_amount) - cut)}.`;
+      note = lines.join('\n') + `\nNew bill: Rs ${newTotal}.`;
       await this.db.query(
-        `UPDATE orders SET subtotal = $2, total_amount = total_amount - $3, commission_rate = $4, commission_amount = $5,
+        `UPDATE orders SET subtotal = $2, discount_amount = $9, total_amount = $3, commission_rate = $4, commission_amount = $5,
            commission_base = $6, commission_source = $7, customer_notice = $8, updated_at = NOW()
-         WHERE id = $1`, [orderId, sub, cut, comm.rate, comm.amount, base, terms.source, note], c);
+         WHERE id = $1`, [orderId, sub, newTotal, comm.rate, comm.amount, base, terms.source, note, disc], c);
       if (o.group_id) {
         await this.db.query(
           `UPDATE order_groups g SET subtotal = x.sub, total_amount = x.total, updated_at = NOW()

@@ -34,6 +34,18 @@ export function rxBill(lines: RxBillLine[]): RxBill {
   return { subtotal: rxRound2(subtotal), given, notGiven, removed };
 }
 
+/** Most a pharmacy may take off a bill, in percent. */
+export const RX_DISCOUNT_MAX_PCT = 50;
+
+/**
+ * The pharmacy's discount on the medicines, in whole rupees (cash can't carry paisa), rounded down so the
+ * customer never sees more off than the percent says: Rs 1,234 at 10% -> Rs 123.
+ */
+export function rxDiscount(subtotal: number, pct: number): number {
+  const p = Math.min(RX_DISCOUNT_MAX_PCT, Math.max(0, Number(pct) || 0));
+  return Math.floor(Math.max(0, Number(subtotal) || 0) * p / 100 + 1e-9);
+}
+
 /** Words of a medicine name, lower case, without strength numbers or units: "Risek 20mg Cap" -> ["risek", "cap"]. */
 const words = (s: string) => s.toLowerCase().replace(/[^a-z؀-ۿ]+/g, ' ').split(' ').filter((w) => w.length >= 3 && !/^(mg|ml|tab|tabs|tablet|tablets|cap|caps|capsule|capsules|syp|syrup|inj|injection|drops|cream|gel)$/.test(w));
 

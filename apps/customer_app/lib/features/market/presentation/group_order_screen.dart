@@ -82,6 +82,7 @@ class GroupOrderScreen extends ConsumerWidget {
                   Text(o.address, style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
                   const Divider(),
                   _row(tx('Items', 'سامان'), rs(o.subtotal)),
+                  if (o.discount > 0) _row(tx('Pharmacy discount', 'فارمیسی ڈسکاؤنٹ'), '- ${rs(o.discount)}'),
                   _row(tx('Delivery', 'ڈیلیوری'), rs(o.deliveryFee)),
                   if (o.deliverySaving > 0) _row(tx('Delivery saving', 'ڈیلیوری میں بچت'), rs(o.deliverySaving)),
                   _row(tx('Cash to pay the rider', 'رائیڈر کو کیش دینا ہے'), rs(o.amountDue), bold: true),
@@ -126,6 +127,7 @@ class GroupOrderScreen extends ConsumerWidget {
               Text(rs(i.lineTotal)),
             ]),
           const Divider(height: 14),
+          if (b.discount > 0) _row(tx('Pharmacy discount', 'فارمیسی ڈسکاؤنٹ'), '- ${rs(b.discount)}'),
           _row(tx('Delivery', 'ڈیلیوری'), rs(b.deliveryFee)),
           _row(tx("This shop's bill", 'اس دکان کا بل'), rs(b.total), bold: true),
           if (b.deliveryCode != null)

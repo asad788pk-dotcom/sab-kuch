@@ -170,6 +170,8 @@ class Quotation {
         rating = j['rating_avg'] == null ? null : _num(j['rating_avg']),
         distanceM = _num(j['distance_m']),
         subtotal = _num(j['subtotal']),
+        discountPct = _num(j['discount_pct']),
+        discountAmount = _num(j['discount_amount']),
         deliveryFee = _num(j['delivery_fee']),
         total = _num(j['total_amount']),
         etaMinutes = _int(j['eta_minutes']),
@@ -183,10 +185,19 @@ class Quotation {
   final int? supplyDays;
   final double? rating;
   final double distanceM, subtotal, deliveryFee, total;
+  /// The pharmacy's discount off the full medicine rate: its percent and the rupees on the bill as sent.
+  final double discountPct, discountAmount;
   final int? etaMinutes;
   final String? note;
   final DateTime? validUntil;
   final List<QuotationItem> items;
+
+  /// The discount on a medicine total the customer changed (same percent; whole rupees, rounded down, as the server).
+  double discountFor(double medicines) {
+    final p = discountPct.clamp(0, 50);
+    if (p <= 0 || medicines <= 0) return 0;
+    return (medicines * p / 100 + 1e-9).floorToDouble();
+  }
 
   bool get hasSubstitute => items.any((i) => i.isSubstitute);
   int get missing => items.where((i) => !i.isAvailable).length;

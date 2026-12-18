@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { rxDiscount } from '@sab/shared';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -149,7 +150,10 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
         }
       }
       const subtotal = round2(clean.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
-      const total = round2(subtotal - Number(o.discount_amount) + Number(o.delivery_fee));
+      // The order's discount stays the same percent of the new medicine total (never more than the medicines).
+      const disc = Number(o.discount_pct ?? 0) > 0 ? rxDiscount(subtotal, Number(o.discount_pct))
+        : Math.min(subtotal, Number(o.discount_amount));
+      const total = round2(subtotal - disc + Number(o.delivery_fee));
       // Paid online already: the new bill may not cost more than the customer paid, because nothing collects the
       // difference and settlement would credit the shop with money never received.
       if (o.payment_status === 'paid' && total > Number(o.total_amount)) {
@@ -191,14 +195,16 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
             [orderId, l.product_name, l.variant_label || '', l.quantity, l.unit_price, round2(l.unit_price * l.quantity)], c);
         }
         // Same rule as when the order was placed, on the new bill after discount.
-        const cur = await this.db.one(`SELECT store_id, discount_amount FROM orders WHERE id = $1`, [orderId], c);
+        // The discount is what the change bill took off: new medicines + delivery − new total.
+        const cur = await this.db.one(`SELECT store_id, delivery_fee FROM orders WHERE id = $1`, [orderId], c);
+        const disc = round2(Number(cr.new_subtotal) + Number(cur.delivery_fee) - Number(cr.new_total));
         const terms = await commissionTerms(this.db, cur.store_id, c);
-        const base = round2(Number(cr.new_subtotal) - Number(cur.discount_amount));
+        const base = round2(Number(cr.new_subtotal) - disc);
         const comm = applyCommission(terms, base);
         await this.db.query(
           `UPDATE orders SET subtotal = $2, total_amount = $3, commission_rate = $4, commission_amount = $5, commission_base = $6,
-             commission_source = $7, customer_changed = FALSE, updated_at = NOW()
-           WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total, comm.rate, comm.amount, base, terms.source], c);
+             commission_source = $7, discount_amount = $8, customer_changed = FALSE, updated_at = NOW()
+           WHERE id = $1`, [orderId, cr.new_subtotal, cr.new_total, comm.rate, comm.amount, base, terms.source, disc], c);
         await this.orders.transition(orderId, 'accepted', cr.requested_by, 'Customer ne naya bill maan liya', c);
       } else {
         await this.orders.transition(orderId, 'cancelled', customerId, 'Customer did not accept the bill change', c);

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { rxBill, rxIsOtherMedicine, type ExtractedMedicine, type VerifiedLine } from '@sab/shared';
+import { RX_DISCOUNT_MAX_PCT, rxBill, rxDiscount, rxIsOtherMedicine, type ExtractedMedicine, type VerifiedLine } from '@sab/shared';
 import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
 import { fileUrl } from '@/lib/api';
@@ -115,6 +115,9 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
   const [mode, setMode] = useState<'platform_rider' | 'store_rider'>('platform_rider');
   const [eta, setEta] = useState(35);
   const [note, setNote] = useState('');
+  // Discount off the full medicine rate: starts at the minimum agreed with the admin; may go higher, not lower.
+  const minPct = Number(rx.discount?.min_pct ?? 0);
+  const [pctText, setPctText] = useState(String(minPct));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -124,8 +127,13 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
   // Same sum as the server (packages/shared rx-bill): not-available lines cost nothing, removed ones are off the bill.
   const subtotal = rxBill(billable.map((l) => ({ action: l.decision, quantity: l.quantity, unit_price: l.unitPrice, is_available: l.isAvailable }))).subtotal;
   const km = rx.distance_m / 1000;
-  // Same zone formula as the API (pricing.ts): Rs 100 for the first 2 km, then Rs 20 per km.
-  const deliveryEst = 100 + Math.max(0, km - 2) * 20;
+  // The server's own fee for this customer when it sent one; otherwise the zone formula (pricing.ts).
+  const deliveryEst = rx.discount?.delivery_fee ?? Math.ceil(100 + Math.max(0, km - 2) * 20 - 1e-9);
+  const pct = pctText.trim() === '' ? 0 : Number(pctText);
+  const pctBad = !(pct >= 0) || pct > RX_DISCOUNT_MAX_PCT || pct + 1e-9 < minPct;
+  const discount = pctBad ? 0 : rxDiscount(subtotal, pct);
+  // The percent that would roughly pay for the customer's delivery (rounded up to half a percent).
+  const coverPct = subtotal > 0 ? Math.min(RX_DISCOUNT_MAX_PCT, Math.max(minPct, Math.ceil((deliveryEst / subtotal) * 200) / 2)) : null;
   const left = Math.max(0, Math.round((new Date(rx.expires_at).getTime() - now) / 60_000));
   // A medicine marked "not available" is not billed, so it needs only its name (no price or quantity work).
   const incomplete = billable.some((l) => !l.name.trim() || (l.isAvailable && (l.quantity < 1 || !(l.unitPrice > 0) || !l.unitLabel.trim())));
@@ -133,14 +141,17 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
   // Limited days: every medicine being sent needs its dose filled in, and no more units than the days allow.
   const noDose = days ? billable.filter((l) => l.isAvailable && lineMax(l, days) == null).length : 0;
   const overDays = days ? billable.some((l) => l.isAvailable && l.quantity > (lineMax(l, days) ?? Infinity)) : false;
-  const canSend = session.isPharmacist && pending === 0 && billable.length > 0 && !incomplete && !noDose && !overDays && !busy;
+  const canSend = session.isPharmacist && pending === 0 && billable.length > 0 && !incomplete && !noDose && !overDays && !pctBad && !busy;
 
   const blockReason = !session.isPharmacist ? tx('Only a registered pharmacist can send a price.', 'صرف رجسٹرڈ فارماسسٹ قیمت بھیج سکتا ہے۔')
     : pending ? tx(`${pending} medicines still need a decision.`, `${pending} دوائی پر ابھی فیصلہ باقی ہے۔`)
     : !billable.length ? tx('There must be at least one medicine.', 'کم از کم ایک دوائی ہونی چاہیے۔')
     : incomplete ? tx('Fill in the name, quantity and price of every medicine being given (a medicine marked "Not available" needs no price).', 'جو دوائی دے رہے ہیں اس کا نام، مقدار اور قیمت بھریں ("نہیں ہے" والی دوائی کی قیمت نہیں چاہیے)۔')
     : noDose ? tx(`Fill in "per day" and "per unit" for ${noDose} medicines (the customer asked for only ${supplyLabel(days)}).`, `${noDose} دوائی کا "روزانہ کتنی" اور "ایک یونٹ میں کتنی" لکھیں (کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے)۔`)
-    : overDays ? tx(`The customer asked for only ${supplyLabel(days)}: the quantity is over the limit.`, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے: تعداد حد سے زیادہ ہے۔`) : null;
+    : overDays ? tx(`The customer asked for only ${supplyLabel(days)}: the quantity is over the limit.`, `کسٹمر نے صرف ${supplyLabel(days)} مانگی ہے: تعداد حد سے زیادہ ہے۔`)
+    : pctBad ? (pct + 1e-9 < minPct
+      ? tx(`The discount agreed for your pharmacy is at least ${minPct}%.`, `آپ کی فارمیسی کا طے شدہ ڈسکاؤنٹ کم از کم ${minPct}% ہے۔`)
+      : tx(`Discount: enter between ${minPct} and ${RX_DISCOUNT_MAX_PCT}%.`, `ڈسکاؤنٹ: ${minPct} سے ${RX_DISCOUNT_MAX_PCT}% کے درمیان لکھیں۔`)) : null;
 
   async function send() {
     setBusy(true);
@@ -162,7 +173,7 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
       ...(days && l.perDay && l.perUnit ? { per_day: l.perDay, per_unit: l.perUnit } : {}),
     }));
     try {
-      const r = await rxApi.quote(session.storeId, rx.id, { lines: out, deliveryMode: mode, etaMinutes: eta, ...(note.trim() ? { note: note.trim() } : {}) });
+      const r = await rxApi.quote(session.storeId, rx.id, { lines: out, deliveryMode: mode, etaMinutes: eta, discountPct: pct, ...(note.trim() ? { note: note.trim() } : {}) });
       onSent(r.total);
     } catch (e) {
       setErr((e as Error).message);
@@ -325,11 +336,27 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
           <label className="mt-3 block text-sm font-semibold">{tx('Note for the customer (optional)', 'کسٹمر کے لیے نوٹ (اختیاری)')}
             <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={tx('e.g. Omeprazole instead of Risek, same medicine', 'مثلاً: Risek کی جگہ Omeprazole، وہی دوائی ہے')} className="mt-1 h-11 w-full rounded-xl border border-line px-3 text-base font-normal" />
           </label>
+          <label className="mt-3 block text-sm font-semibold">{tx('Discount on medicines (%)', 'دوائی پر ڈسکاؤنٹ (%)')}
+            <input type="number" min={minPct} max={RX_DISCOUNT_MAX_PCT} step={0.5} inputMode="decimal" value={pctText} onChange={(e) => setPctText(e.target.value)}
+              className="mt-1 h-11 w-full rounded-xl border border-line px-3 text-base font-normal sm:w-40" />
+          </label>
+          <p className="mt-1 text-sm text-black/60">
+            {minPct > 0 && tx(`Agreed minimum: ${minPct}%. `, `طے شدہ کم از کم: ${minPct}%۔ `)}
+            {coverPct != null && tx(`Delivery for this customer is ${rupees(deliveryEst)}: about ${coverPct}% discount makes the delivery free for them.`,
+              `اس کسٹمر کی ڈیلیوری ${rupees(deliveryEst)} ہے: تقریباً ${coverPct}% ڈسکاؤنٹ سے ڈیلیوری ان کے لیے مفت ہو جاتی ہے۔`)}
+            {coverPct != null && coverPct !== pct && (
+              <button type="button" onClick={() => setPctText(String(coverPct))} className="ms-2 rounded-lg border border-line px-2 py-0.5 font-semibold text-black/80">
+                {tx(`Use ${coverPct}%`, `${coverPct}% لگائیں`)}
+              </button>
+            )}
+          </p>
           <dl className="mt-4 space-y-1 text-[15px]">
             <div className="flex justify-between"><dt>{tx('Medicines (', 'دوائیاں (')}{billable.filter((l) => l.isAvailable).length})</dt><dd className="font-semibold tabular-nums">{rupees(subtotal)}</dd></div>
             {notGiven > 0 && <div className="flex justify-between text-black/60"><dt>{tx('Not available (not in the bill)', 'نہیں ہے (بل میں شامل نہیں)')}</dt><dd className="tabular-nums">{notGiven}</dd></div>}
+            {discount > 0 && <div className="flex justify-between text-ok"><dt>{tx(`Discount (${pct}%)`, `ڈسکاؤنٹ (${pct}%)`)}</dt><dd className="font-semibold tabular-nums">−{rupees(discount)}</dd></div>}
             <div className="flex justify-between text-black/60"><dt>{tx('Delivery (estimate, the server confirms)', 'ڈیلیوری (اندازہ، سرور پکا کرے گا)')}</dt><dd className="tabular-nums">{rupees(deliveryEst)}</dd></div>
-            <div className="flex justify-between border-t border-line pt-2 text-lg font-extrabold"><dt>{tx('Total for the customer', 'کسٹمر کو کل')}</dt><dd className="tabular-nums">{rupees(subtotal + deliveryEst)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-lg font-extrabold"><dt>{tx('Total for the customer', 'کسٹمر کو کل')}</dt><dd className="tabular-nums">{rupees(subtotal - discount + deliveryEst)}</dd></div>
+            {discount > 0 && <div className="flex justify-between text-sm text-black/55"><dt>{tx('Your pharmacy receives for the medicines', 'آپ کی فارمیسی کو دوائی کے')}</dt><dd className="tabular-nums">{rupees(subtotal - discount)}</dd></div>}
           </dl>
           {err && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
           {blockReason && <p className="mt-3 text-sm font-semibold text-warn">{blockReason}</p>}
