@@ -7,6 +7,7 @@ import { getSocket } from '@/lib/socket';
 import { BANK_EMPTY, BankSection, OWNER_EMPTY, OwnerMore, type Form } from '@/components/RegFields';
 import { lang, tx } from '@/lib/lang';
 import { LangSwitch } from '@/components/Lang';
+import { TermsBox } from '@/components/Terms';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 
@@ -37,6 +38,7 @@ export default function RegisterPage() {
   const [err, setErr] = useState<{ msg: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [termsV, setTermsV] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try { setMe(await getMe()); } catch (e) { setErr({ msg: (e as Error).message }); }
@@ -74,10 +76,13 @@ export default function RegisterPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!f.lat || !f.lng) return setErr({ msg: tx('Choose the store\'s location (area or GPS).', 'اسٹور کی جگہ چنیں (علاقہ یا GPS)۔'), field: 'lat' });
+    if (!termsV) return setErr({ msg: tx('Read the terms and tick the box to accept them.', 'شرائط پڑھیں اور منظوری کے خانے پر نشان لگائیں۔'), field: 'acceptTerms' });
     setBusy(true); setErr(null);
     try {
       const fd = new FormData();
       for (const [k, v] of Object.entries(f)) fd.append(k, String(v));
+      fd.append('acceptTerms', 'true');
+      fd.append('termsVersion', String(termsV));
       files.slice(0, 4).forEach((file) => fd.append('docs', file));
       const s = getSession()!;
       const res = await fetch(BASE + '/register/store', { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}`, 'x-lang': lang() }, body: fd });
@@ -181,8 +186,9 @@ export default function RegisterPage() {
             <label className="block text-sm font-semibold">{tx('Documents (license, CNIC both sides, shop photo) — up to 4', 'کاغذات (لائسنس، شناختی کارڈ دونوں طرف، دکان کی تصویر) — 4 تک')}
               <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-sm" />
             </label>
+            <TermsBox onChange={setTermsV} />
             {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{err.msg}</p>}
-            <button disabled={busy} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Send application', 'درخواست بھیجیں')}</button>
+            <button disabled={busy || !termsV} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Send application', 'درخواست بھیجیں')}</button>
           </form>
         )}
         {!formVisible && err && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err.msg}</p>}

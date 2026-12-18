@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Shell } from '@/components/Shell';
 import { DEMO } from '@/lib/api';
 import { requireApprovedStore } from '@/lib/me';
-import { accountApi, type Account } from '@/lib/orders';
+import { accountApi, type Account, type CommissionRule } from '@/lib/orders';
 import { rupees } from '@/lib/rx';
 import { getSession, setSession, type Session } from '@/lib/session';
 import { HelpBox, PeriodLedger } from '@/components/Ledger';
@@ -11,6 +11,14 @@ import { StoreBankCard } from '@/components/RegFields';
 import { tx } from '@/lib/lang';
 
 const WHERE: Record<string, string> = { rider: tx('With the rider', 'رائیڈر کے پاس'), company: tx('With the company', 'کمپنی کے پاس'), shop: tx('With you (own rider)', 'آپ کے پاس (اپنا رائیڈر)') };
+
+/** "0%", "5%", "Rs 50 per order", with any minimum / maximum. */
+function ruleText(r: CommissionRule) {
+  const main = r.type === 'fixed' ? tx(`${rupees(r.fixed)} per order`, `ہر آرڈر پر ${rupees(r.fixed)}`) : `${r.rate}%`;
+  const lim = [r.min != null ? tx(`min ${rupees(r.min)}`, `کم از کم ${rupees(r.min)}`) : '', r.max != null ? tx(`max ${rupees(r.max)}`, `زیادہ سے زیادہ ${rupees(r.max)}`) : ''].filter(Boolean).join(' · ');
+  return lim ? `${main} (${lim})` : main;
+}
+const pkDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Hisaab: per delivered order, the pharmacy's own share (bill minus commission), where the cash is, what is still to be paid. */
 export default function WalletPage() {
@@ -41,6 +49,13 @@ export default function WalletPage() {
         <h1 className="text-2xl font-extrabold tracking-tight">{tx('Accounts', 'حساب')}</h1>
         <p className="text-sm text-black/55">{tx('Delivered orders only. Delivery charges belong to the SAB KUCH rider and are not part of your account.', 'صرف ڈیلیور ہو چکے آرڈر۔ ڈیلیوری چارجز SAB KUCH رائیڈر کے ہیں، آپ کے حساب میں نہیں آتے۔')}</p>
         {error && <p className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {a?.commission && (
+          <p className="mt-3 rounded-xl bg-black/[.04] p-3 text-sm">
+            {tx('Your commission now:', 'آپ کا کمیشن ابھی:')} <b>{ruleText(a.commission.now)}</b>
+            {a.commission.now.type === 'percent' && a.commission.now.rate === 0 && a.commission.now.min == null && <> {tx('(no commission: the whole bill is yours)', '(کوئی کمیشن نہیں: پورا بل آپ کا)')}</>}
+            {a.commission.next && <>{' · '}{tx(`From ${pkDate(a.commission.next.from)}:`, `${pkDate(a.commission.next.from)} سے:`)} <b>{ruleText(a.commission.next)}</b></>}
+          </p>
+        )}
         {s && (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Fig label={tx('Due to you (pending)', 'آپ کو ملنا ہے (باقی)')} value={rupees(Math.max(0, s.pendingPayout))} strong

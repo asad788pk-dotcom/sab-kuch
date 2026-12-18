@@ -5,13 +5,13 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { can } from '../../common/auth/permissions';
 import { CurrentUser, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
-import { applyCommission, commissionTerms } from '../orders/pricing';
+import { applyCommission, commissionTerms, nextCommissionChange } from '../orders/pricing';
 import { audit, dayRange, pkDateBetween, r2, sendCsv } from './util';
 import { t as tt } from '../../common/i18n';
 
 const money = z.coerce.number().min(0).max(10_000_000);
 const NewPlan = z.object({
-  scope: z.enum(['type', 'store']),
+  scope: z.enum(['all', 'type', 'store']),
   verticalId: z.coerce.number().int().positive().optional(),
   storeId: z.string().uuid().optional(),
   cityId: z.coerce.number().int().positive().nullable().optional(),
@@ -76,7 +76,9 @@ export class CommissionController {
     const bill = Math.max(0, Math.min(10_000_000, Number(amount) || 0));
     const t = await commissionTerms(this.db, storeId);
     const out = applyCommission(t, bill);
-    return { store: s.store_name, rule: t, bill, commission: out.amount, effectivePercent: out.rate, businessGets: r2(bill - out.amount) };
+    const next = await nextCommissionChange(this.db, storeId);
+    const later = next ? { from: next.from, rule: next.terms, commission: applyCommission(next.terms, bill).amount } : null;
+    return { store: s.store_name, rule: t, bill, commission: out.amount, effectivePercent: out.rate, businessGets: r2(bill - out.amount), next: later };
   }
 
   @Perm('commission.manage') @Post('plans')
@@ -86,7 +88,9 @@ export class CommissionController {
     const to = asTime(p.validTo ?? null);
     if (to && Date.parse(to) <= Date.parse(from)) throw new BadRequestException(tt('The end date must be after the start date.', 'ختم ہونے کی تاریخ شروع سے بعد کی ہو۔'));
     return this.db.tx(async (c) => {
-      if (p.scope === 'store') {
+      if (p.scope === 'all') {
+        // nothing to look up: every business
+      } else if (p.scope === 'store') {
         const s = await this.db.one(`SELECT id FROM stores WHERE id = $1`, [p.storeId], c);
         if (!s) throw new NotFoundException(tt('Business not found.', 'کاروبار نہیں ملا۔'));
       } else {
@@ -97,7 +101,7 @@ export class CommissionController {
         `INSERT INTO commission_plans (scope, vertical_id, store_id, city_id, commission_type, rate, fixed_amount, min_amount, max_amount,
                                        valid_from, valid_to, note, created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id::int, valid_from, valid_to`,
-        [p.scope, p.scope === 'type' ? p.verticalId : null, p.scope === 'store' ? p.storeId : null, p.cityId ?? null,
+        [p.scope, p.scope === 'type' ? p.verticalId : null, p.scope === 'store' ? p.storeId : null, p.scope === 'store' ? null : p.cityId ?? null,
          p.commissionType, p.commissionType === 'percent' ? p.rate : 0, p.commissionType === 'fixed' ? p.fixedAmount : 0,
          p.minAmount ?? null, p.maxAmount ?? null, from, to, p.note ?? null, u.sub], c);
       await audit(this.db, c, u.sub, 'commission.plan_add', 'commission_plan', String(row.id), null, { ...p, validFrom: from, validTo: to }, req.ip);

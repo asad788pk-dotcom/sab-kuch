@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import type { PoolClient } from 'pg';
-import { rxBill, rxIsOtherMedicine, type PaymentMethod, type RxRequestStatus, type PrescriptionExtraction, type VerifiedLine } from '@sab/shared';
+import { rxBill, rxDiscount, rxIsOtherMedicine, type PaymentMethod, type RxRequestStatus, type PrescriptionExtraction, type VerifiedLine } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
 import { OrdersService, type GroupPart } from '../orders/orders.service';
 import { quoteDelivery, round2 } from '../orders/pricing';
@@ -482,7 +482,8 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const b = await this.db.one(`SELECT * FROM prescription_broadcasts WHERE request_id=$1 AND store_id=$2`, [requestId, storeId]);
     if (!b) throw new ForbiddenException();
     const r = await this.db.one(
-      `SELECT id, status, kind, supply_days, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at
+      `SELECT id, status, kind, supply_days, customer_items, image_urls, ai_extracted_data, ai_flags, customer_note, expires_at,
+              ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat
        FROM prescription_requests WHERE id=$1`, [requestId]);
     // A pharmacy that pressed "Nuskha dobara parhein" works from its own new reading.
     const extraction: PrescriptionExtraction | null = b.ai_reread ?? r.ai_extracted_data;
@@ -518,8 +519,15 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       if (hit) memory[m.line_index] = { unit_label: hit.unit_label, unit_price: hit.unit_price };
     });
     const imageUrls = await Promise.all(r.image_urls.map((k: string) => this.storage.signedUrl(k)));
-    return { ...r, ai_extracted_data: extraction, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory,
-      rereads_left: Math.max(0, REREAD_LIMIT - (b.reread_count ?? 0)) };
+    // The discount box: the minimum agreed with the admin, and this customer's delivery fee (by our rider),
+    // so the pharmacist can see how much discount would make the delivery about free for the customer.
+    const st = await this.db.one(`SELECT rx_discount_pct::float AS min_pct FROM stores WHERE id = $1`, [storeId]);
+    const fee = r.lng != null && r.lat != null
+      ? (await quoteDelivery(this.db, storeId, r.lng, r.lat, 'platform_rider')).deliveryFee : null;
+    const { lng: _lng, lat: _lat, ...rest } = r;
+    return { ...rest, ai_extracted_data: extraction, image_urls: imageUrls, distance_m: b.distance_m, suggestions, memory,
+      rereads_left: Math.max(0, REREAD_LIMIT - (b.reread_count ?? 0)),
+      discount: { min_pct: Number(st?.min_pct ?? 0), delivery_fee: fee } };
   }
 
   /**
@@ -583,7 +591,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
    * controlled drugs cannot be quoted for delivery.
    */
   async submitQuotation(storeId: string, pharmacistUserId: string, requestId: string,
-                        lines: VerifiedLine[], opts: { deliveryMode: 'store_rider' | 'platform_rider'; etaMinutes?: number; note?: string }) {
+                        lines: VerifiedLine[], opts: { deliveryMode: 'store_rider' | 'platform_rider'; etaMinutes?: number; note?: string; discountPct?: number }) {
     const out = await this.db.tx(async (c) => {
       const r = await this.db.one(
         `SELECT r.*, ST_X(delivery_location::geometry) AS lng, ST_Y(delivery_location::geometry) AS lat, b.ai_reread AS store_reading
@@ -666,20 +674,31 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       // Same sum as the partner panel shows (packages/shared rx-bill): not-available lines add nothing.
       subtotal = rxBill(priced).subtotal;
       const d = await quoteDelivery(this.db, storeId, r.lng, r.lat, opts.deliveryMode, c);
+      // Discount off the full medicine rate, on its own bill line. The pharmacy's form starts at the minimum
+      // agreed with the admin; the pharmacy may give more, never less.
+      const st = await this.db.one(`SELECT rx_discount_pct::float AS min_pct FROM stores WHERE id = $1`, [storeId], c);
+      const minPct = Number(st?.min_pct ?? 0);
+      const discountPct = opts.discountPct ?? minPct;
+      if (discountPct + 1e-9 < minPct) {
+        throw new BadRequestException({ code: 'DISCOUNT_BELOW_AGREED', message: tt(
+          `The discount agreed for your pharmacy is at least ${minPct}%.`,
+          `آپ کی فارمیسی کا طے شدہ ڈسکاؤنٹ کم از کم ${minPct}% ہے۔`) });
+      }
+      const discount = rxDiscount(subtotal, discountPct);
 
       const verified = { lines, reviewed_at: new Date().toISOString(), pharmacist_user_id: pharmacistUserId };
       const q = await this.db.one(
         `INSERT INTO quotations (request_id, store_id, pharmacist_user_id, status, verified_extraction, subtotal, delivery_fee,
-            total_amount, delivery_mode, eta_minutes, pharmacist_note, sent_at)
-         VALUES ($1,$2,$3,'sent',$4,$5,$6,$7,$8,$9,$10,NOW())
+            total_amount, delivery_mode, eta_minutes, pharmacist_note, discount_pct, discount_amount, sent_at)
+         VALUES ($1,$2,$3,'sent',$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW())
          ON CONFLICT (request_id, store_id) DO UPDATE SET
            pharmacist_user_id=EXCLUDED.pharmacist_user_id, status='sent', verified_extraction=EXCLUDED.verified_extraction,
            subtotal=EXCLUDED.subtotal, delivery_fee=EXCLUDED.delivery_fee, total_amount=EXCLUDED.total_amount,
            delivery_mode=EXCLUDED.delivery_mode, eta_minutes=EXCLUDED.eta_minutes, pharmacist_note=EXCLUDED.pharmacist_note,
-           sent_at=NOW(), valid_until=NOW() + INTERVAL '30 minutes'
+           discount_pct=EXCLUDED.discount_pct, discount_amount=EXCLUDED.discount_amount, sent_at=NOW(), valid_until=NOW() + INTERVAL '30 minutes'
          RETURNING id, total_amount, valid_until`,
-        [requestId, storeId, pharmacistUserId, verified, subtotal, d.deliveryFee, round2(subtotal + d.deliveryFee),
-         opts.deliveryMode, opts.etaMinutes ?? null, opts.note ?? null], c);
+        [requestId, storeId, pharmacistUserId, verified, subtotal, d.deliveryFee, round2(subtotal - discount + d.deliveryFee),
+         opts.deliveryMode, opts.etaMinutes ?? null, opts.note ?? null, discountPct, discount], c);
 
       await this.db.query(`DELETE FROM quotation_items WHERE quotation_id = $1`, [q.id], c);
       for (const l of priced) {
@@ -755,7 +774,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       [requestId, customerId]);
     if (!r) throw new NotFoundException();
     const q = await this.db.query(
-      `SELECT q.id, q.store_id, partner_alias(s.id) AS store_name, s.rating_avg, b.distance_m, q.subtotal, q.delivery_fee, q.total_amount,
+      `SELECT q.id, q.store_id, partner_alias(s.id) AS store_name, s.rating_avg, b.distance_m, q.subtotal, q.discount_pct, q.discount_amount, q.delivery_fee, q.total_amount,
               q.eta_minutes, q.pharmacist_note, q.valid_until, q.status, q.created_at, $2::int AS supply_days,
               (SELECT json_agg(qi ORDER BY qi.ai_line_index NULLS LAST) FROM quotation_items qi WHERE qi.quotation_id = q.id) AS items
        FROM quotations q JOIN stores s ON s.id=q.store_id

@@ -6,6 +6,7 @@ import { getMe, type Me } from '@/lib/me';
 import { BANK_EMPTY, BankSection, OWNER_EMPTY, OwnerMore, type Form } from '@/components/RegFields';
 import { lang, tx } from '@/lib/lang';
 import { LangSwitch } from '@/components/Lang';
+import { TermsBox } from '@/components/Terms';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 const AREAS: [string, number, number][] = [
@@ -28,6 +29,7 @@ export default function BusinessRegisterPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [err, setErr] = useState<{ msg: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [termsV, setTermsV] = useState<number | null>(null);
 
   useEffect(() => {
     if (!getSession()) { window.location.href = '/login/'; return; }
@@ -53,6 +55,7 @@ export default function BusinessRegisterPage() {
     e.preventDefault();
     if (!t) return setErr({ msg: tx('First choose the type of business.', 'پہلے کاروبار کی قسم چنیں۔') });
     if (!f.lat || !f.lng) return setErr({ msg: tx('Choose the location (area or GPS).', 'جگہ چنیں (علاقہ یا GPS)۔'), field: 'lat' });
+    if (!termsV) return setErr({ msg: tx('Read the terms and tick the box to accept them.', 'شرائط پڑھیں اور منظوری کے خانے پر نشان لگائیں۔'), field: 'acceptTerms' });
     setBusy(true); setErr(null);
     try {
       const fd = new FormData();
@@ -60,6 +63,8 @@ export default function BusinessRegisterPage() {
       for (const [k, v] of Object.entries(f)) if (v !== '') fd.append(k, String(v));
       fd.append('categoryIds', catIds.join(','));
       fd.append('hasOwnRiders', String(ownRiders));
+      fd.append('acceptTerms', 'true');
+      fd.append('termsVersion', String(termsV));
       files.slice(0, 4).forEach((file) => fd.append('docs', file));
       const s = getSession()!;
       const res = await fetch(BASE + '/register/business', { method: 'POST', headers: { authorization: `Bearer ${s.accessToken}`, 'x-lang': lang() }, body: fd });
@@ -145,10 +150,11 @@ export default function BusinessRegisterPage() {
               <label className="block text-sm font-semibold">{tx('Documents (CNIC both sides, shop photo) — up to 4', 'کاغذات (شناختی کارڈ دونوں طرف، دکان کی تصویر) — 4 تک')}
                 <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-sm" />
               </label>
+              <TermsBox onChange={setTermsV} />
             </>
           )}
           {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{err.msg}</p>}
-          <button disabled={busy || !t} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Send application', 'درخواست بھیجیں')}</button>
+          <button disabled={busy || !t || !termsV} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-50">{busy ? tx('Sending…', 'بھیج رہے ہیں…') : tx('Send application', 'درخواست بھیجیں')}</button>
         </form>
       </div>
     </main>

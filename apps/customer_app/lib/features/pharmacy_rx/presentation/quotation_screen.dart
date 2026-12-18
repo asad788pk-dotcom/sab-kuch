@@ -140,7 +140,8 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
   Widget build(BuildContext context) {
     final q = widget.quote;
     final t = Theme.of(context).textTheme;
-    final total = _subtotal + q.deliveryFee;
+    final discount = q.discountFor(_subtotal);
+    final total = _subtotal - discount + q.deliveryFee;
     final empty = _subtotal <= 0;
     return Scaffold(
       appBar: AppBar(
@@ -189,10 +190,17 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(children: [
-              _row(tx('Medicines', 'دوائیاں'), rupees(_subtotal)),
+              _row(tx('Medicines (full rate)', 'دوائیاں (پورا ریٹ)'), rupees(_subtotal)),
+              if (discount > 0)
+                _row(tx('Pharmacy discount (${_pct(q.discountPct)}%)', 'فارمیسی ڈسکاؤنٹ (${_pct(q.discountPct)}%)'), '- ${rupees(discount)}',
+                    color: SkColors.ok),
               _row(tx('Delivery (${(q.distanceM / 1000).toStringAsFixed(1)} km)', 'ڈیلیوری (${(q.distanceM / 1000).toStringAsFixed(1)} km)'), rupees(q.deliveryFee)),
               const Divider(),
               _row(tx('Total', 'کل'), rupees(total), bold: true),
+              if (discount > 0 && discount >= q.deliveryFee)
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(tx('The discount covers your delivery.', 'ڈسکاؤنٹ سے آپ کی ڈیلیوری پوری ہو گئی۔'), style: TextStyle(color: SkColors.ok))),
               if (_changed)
                 Align(
                     alignment: Alignment.centerLeft,
@@ -235,13 +243,16 @@ class _QuotationScreenState extends ConsumerState<QuotationScreen> {
     );
   }
 
-  Widget _row(String a, String b, {bool bold = false}) => Padding(
+  Widget _row(String a, String b, {bool bold = false, Color? color}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
-          Expanded(child: Text(a, style: TextStyle(fontWeight: bold ? FontWeight.w800 : null))),
-          Text(b, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
+          Expanded(child: Text(a, style: TextStyle(fontWeight: bold ? FontWeight.w800 : null, color: color))),
+          Text(b, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600, color: color)),
         ]),
       );
+
+  /// 10.0 -> "10", 7.5 -> "7.5".
+  static String _pct(double p) => p == p.roundToDouble() ? p.toInt().toString() : p.toString();
 }
 
 /// One medicine on the bill with - / + (down to 0 = removed, with a way back).

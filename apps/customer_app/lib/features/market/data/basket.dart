@@ -30,14 +30,16 @@ class BasketItem {
 /// One shop inside the cart.
 class BasketPart {
   const BasketPart({required this.key, required this.isMedicineBill, required this.storeId, required this.storeName, this.typeName = '',
-      this.color, this.quotationId, required this.items, required this.subtotal, this.deliveryFee, this.deliveryFeeNormal, this.total,
-      this.problem, this.ownRider = false});
+      this.color, this.quotationId, required this.items, required this.subtotal, this.discount = 0, this.deliveryFee, this.deliveryFeeNormal,
+      this.total, this.problem, this.ownRider = false});
   final String key;
   final bool isMedicineBill;
   final String storeId, storeName, typeName;
   final String? color, quotationId, problem;
   final List<BasketItem> items;
   final num subtotal;
+  /// The pharmacy's discount off the medicines (0 for a shop's cart).
+  final num discount;
   final num? deliveryFee, deliveryFeeNormal, total;
   /// The shop delivers itself (or pickup): its delivery is not shared with the other shops.
   final bool ownRider;
@@ -52,6 +54,7 @@ class BasketPart {
         quotationId: _s(j['quotationId']),
         items: [for (final i in (j['items'] as List? ?? const [])) BasketItem.fromJson(i as Map)],
         subtotal: _n(j['subtotal']),
+        discount: _n(j['discount']),
         deliveryFee: _nn(j['deliveryFee']),
         deliveryFeeNormal: _nn(j['deliveryFeeNormal']),
         total: _nn(j['total']),
@@ -61,10 +64,10 @@ class BasketPart {
 }
 
 class Basket {
-  const Basket({this.parts = const [], this.subtotal = 0, this.deliveryFee, this.deliverySaving = 0, this.total, this.canOrder = false,
+  const Basket({this.parts = const [], this.subtotal = 0, this.discount = 0, this.deliveryFee, this.deliverySaving = 0, this.total, this.canOrder = false,
       this.stopFee = 50, this.maxShops = 6});
   final List<BasketPart> parts;
-  final num subtotal, deliverySaving, stopFee;
+  final num subtotal, discount, deliverySaving, stopFee;
   final num? deliveryFee, total;
   final bool canOrder;
   final int maxShops;
@@ -73,6 +76,7 @@ class Basket {
   factory Basket.fromJson(Map j) => Basket(
         parts: [for (final p in (j['parts'] as List? ?? const [])) BasketPart.fromJson(p as Map)],
         subtotal: _n(j['subtotal']),
+        discount: _n(j['discount']),
         deliveryFee: _nn(j['deliveryFee']),
         deliverySaving: _n(j['deliverySaving']),
         total: _nn(j['total']),
@@ -108,10 +112,11 @@ class GroupBillLine {
 /// One shop's own bill inside the order.
 class GroupBill {
   const GroupBill({required this.orderId, required this.orderNumber, required this.status, required this.storeName, this.typeName = '',
-      this.color, required this.subtotal, required this.deliveryFee, required this.total, this.deliveryCode, this.items = const []});
+      this.color, required this.subtotal, this.discount = 0, required this.deliveryFee, required this.total, this.deliveryCode,
+      this.items = const []});
   final String orderId, orderNumber, status, storeName, typeName;
   final String? color, deliveryCode;
-  final num subtotal, deliveryFee, total;
+  final num subtotal, discount, deliveryFee, total;
   final List<GroupBillLine> items;
   factory GroupBill.fromJson(Map j) => GroupBill(
         orderId: '${j['id']}',
@@ -121,6 +126,7 @@ class GroupBill {
         typeName: '${j['type_name'] ?? ''}',
         color: _s(j['color']),
         subtotal: _n(j['subtotal']),
+        discount: _n(j['discount_amount']),
         deliveryFee: _n(j['delivery_fee']),
         total: _n(j['total_amount']),
         deliveryCode: _s(j['delivery_otp']),
@@ -130,9 +136,10 @@ class GroupBill {
 
 class OrderGroup {
   const OrderGroup({required this.id, required this.number, required this.status, required this.address, required this.subtotal,
-      required this.deliveryFee, required this.deliverySaving, required this.total, required this.amountDue, required this.bills});
+      this.discount = 0, required this.deliveryFee, required this.deliverySaving, required this.total, required this.amountDue,
+      required this.bills});
   final String id, number, status, address;
-  final num subtotal, deliveryFee, deliverySaving, total, amountDue;
+  final num subtotal, discount, deliveryFee, deliverySaving, total, amountDue;
   final List<GroupBill> bills;
   factory OrderGroup.fromJson(Map j) => OrderGroup(
         id: '${j['id']}',
@@ -140,6 +147,7 @@ class OrderGroup {
         status: '${j['status'] ?? ''}',
         address: '${j['delivery_address'] ?? ''}',
         subtotal: _n(j['subtotal']),
+        discount: _n(j['discount']),
         deliveryFee: _n(j['delivery_fee']),
         deliverySaving: _n(j['delivery_saving']),
         total: _n(j['total_amount']),

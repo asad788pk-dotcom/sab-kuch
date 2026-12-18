@@ -429,6 +429,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                                     child: Text('${i.name} × ${i.quantity}')),
                                 Text(rupees(i.lineTotal))
                               ]),
+                            if (o.discount > 0)
+                              Row(children: [
+                                Expanded(child: Text(tx('Pharmacy discount', 'فارمیسی ڈسکاؤنٹ'), style: const TextStyle(color: SkColors.ok))),
+                                Text('- ${rupees(o.discount)}', style: const TextStyle(color: SkColors.ok))
+                              ]),
                             Row(children: [
                               Expanded(child: Text(tx('Delivery', 'ڈیلیوری'))),
                               Text(rupees(o.deliveryFee))
@@ -567,6 +572,11 @@ class _ChangeCard extends StatelessWidget {
                                   fontWeight: FontWeight.w600)),
                       ]),
                 ),
+              if (change.newSubtotal + deliveryFee - change.newTotal >= 1)
+                Row(children: [
+                  Expanded(child: Text(tx('Pharmacy discount', 'فارمیسی ڈسکاؤنٹ'), style: const TextStyle(color: SkColors.ok))),
+                  Text('- ${rupees(change.newSubtotal + deliveryFee - change.newTotal)}', style: const TextStyle(color: SkColors.ok))
+                ]),
               Row(children: [
                 Expanded(child: Text(tx('Delivery', 'ڈیلیوری'))),
                 Text(rupees(deliveryFee))

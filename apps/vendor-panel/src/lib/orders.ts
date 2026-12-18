@@ -87,6 +87,9 @@ export interface AccountRow {
 export interface Account {
   summary: { orders: number; bills: number; commission: number; yourShare: number; withRiders: number; withCompany: number;
     cashAtShop: number; deliveryNotYours: number; pendingPayout: number; paidOut: number };
+  /** The commission rule now and the next planned change (null = none planned). */
+  commission?: { now: CommissionRule; next: (CommissionRule & { from: string }) | null };
   orders: AccountRow[];
 }
+export interface CommissionRule { type: 'percent' | 'fixed'; rate: number; fixed: number; min: number | null; max: number | null }
 export const accountApi = { get: (storeId: string) => api<Account>(`/stores/${storeId}/account`) };

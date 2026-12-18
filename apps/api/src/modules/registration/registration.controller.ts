@@ -20,6 +20,7 @@ import { env } from '../../config/env';
 import { maskCnic, piiSearchSql, scrubPii } from '../../common/security/pii';
 import { BankFields, BankService, readBank, type BankOwner } from './bank';
 import { t as tt } from '../../common/i18n';
+import { TermsAcceptance, acceptAtSignup } from '../platform/terms.controller';
 
 /**
  * Sign-up forms.
@@ -311,6 +312,7 @@ export class RegistrationController {
   @UseInterceptors(docsInterceptor)
   async applyStore(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(StoreApplication, body);
+    const terms = parse(TermsAcceptance, body);
     if (u.role === 'rider') throw new ConflictException(tt('This number is a rider account. Use a different number for the store.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ اسٹور کے لیے الگ نمبر استعمال کریں۔'));
     if (!a.ownerIsPharmacist && !a.pharmacistPhone) throw new BadRequestException({ message: tt('Enter the pharmacist\'s mobile number', 'فارماسسٹ کا موبائل نمبر لکھیں'), field: 'pharmacistPhone' });
     await this.needCnic(u.sub, a.ownerCnic, 'ownerCnic');
@@ -331,6 +333,7 @@ export class RegistrationController {
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic ?? null, city, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const s = await this.insertStore(c, u.sub, city, vertical.id, a, docs, false);
+      await acceptAtSignup(this.db, c, s, u.sub, terms);
       if (bank) await this.bank.save(c, 'store', s, bank, u.sub);
       await this.audit(c, u.sub, 'store.apply', 'store', s, null, { ...a, docs: docs.length });
       return { id: s, city };

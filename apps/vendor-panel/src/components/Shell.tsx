@@ -1,5 +1,6 @@
 'use client';
 import { DEMO } from '@/lib/api';
+import { TermsBanner } from './Terms';
 import { NewWorkAlert } from './NewWorkAlert';
 import { OpenSwitch } from './OpenSwitch';
 import { AppLinkButton, ViewSwitch } from './ViewMode';
@@ -86,7 +87,7 @@ export function Shell({ storeName: givenName, children, onLogout, page = 'rx' }:
           {DEMO ? <div className="mt-1">{tx('Demo mode · sample data', 'ڈیمو موڈ · نمونہ ڈیٹا')}</div> : onLogout && <button className="mt-2 underline" onClick={onLogout}>{tx('Log out', 'لاگ آؤٹ')}</button>}
         </div>
       </aside>
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0"><TermsBanner />{children}</div>
       <NewWorkAlert />
     </div>
   );

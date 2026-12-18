@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
+import { RX_DISCOUNT_MAX_PCT } from '@sab/shared';
 import { assertPharmacist, assertStoreAccess } from '../../common/auth/auth.guard';
 import { assertStoreKind } from '../../common/auth/store-kind';
 import type { AuthUser } from '../../common/auth/auth.types';
@@ -62,6 +63,8 @@ const SubmitQuote = z.object({
   deliveryMode: z.enum(['store_rider', 'platform_rider']),
   etaMinutes: z.number().int().min(5).max(240).optional(),
   note: z.string().max(300).optional(),
+  /** Percent off the full medicine rate (its own line on the bill). Left out: the pharmacy's agreed minimum. */
+  discountPct: z.number().min(0).max(RX_DISCOUNT_MAX_PCT).optional(),
 });
 
 @Controller()

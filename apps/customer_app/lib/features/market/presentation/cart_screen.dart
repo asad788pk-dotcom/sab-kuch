@@ -126,6 +126,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   padding: const EdgeInsets.all(14),
                   child: Column(children: [
                     _row(tx('Items', 'سامان'), rs(b.subtotal)),
+                    if (b.discount > 0) _row(tx('Pharmacy discount', 'فارمیسی ڈسکاؤنٹ'), '- ${rs(b.discount)}'),
                     _row(tx('Delivery', 'ڈیلیوری'), b.deliveryFee == null ? tx('After choosing the address', 'پتہ چننے پر') : rs(b.deliveryFee!)),
                     if (b.deliverySaving > 0)
                       Align(
@@ -204,6 +205,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               SizedBox(width: 78, child: Text(rs(i.lineTotal), textAlign: TextAlign.end)),
             ]),
           const Divider(height: 14),
+          if (p.discount > 0)
+            Text(tx('Pharmacy discount: - ${rs(p.discount)}', 'فارمیسی ڈسکاؤنٹ: - ${rs(p.discount)}'),
+                style: const TextStyle(color: SkColors.ok, fontSize: 12.5, fontWeight: FontWeight.w600)),
           Row(children: [
             Expanded(
               child: Text(

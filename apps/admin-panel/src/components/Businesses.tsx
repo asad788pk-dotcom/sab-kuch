@@ -18,6 +18,7 @@ export function Businesses({ city }: { city: number }) {
   const [rateFor, setRateFor] = useState<BusinessRow | null>(null);
   const [connFor, setConnFor] = useState<BusinessRow | null>(null);
   const [catsFor, setCatsFor] = useState<BusinessRow | null>(null);
+  const [discFor, setDiscFor] = useState<BusinessRow | null>(null);
 
   const load = () => platformApi.businesses(city, type || undefined, q.trim() || undefined).then(setRows).catch((e) => setErr((e as Error).message));
   useEffect(() => { platformApi.types(city).then(setTypes).catch(() => {}); }, [city]);
@@ -51,14 +52,19 @@ export function Businesses({ city }: { city: number }) {
               <td className={td}>
                 <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: b.color ?? '#999' }} />{b.type_name}</span>
                 <div className="mt-1">{b.kyc_status === 'approved' ? <Pill tone="ok">{tx('Approved', 'منظور')}</Pill> : <Pill tone="warn">{b.kyc_status}</Pill>}</div>
+                <div className="mt-1 text-sm text-black/55">{b.terms_version ? tx(`Terms v${b.terms_version} accepted`, `شرائط v${b.terms_version} منظور`) : tx('Terms not accepted yet', 'شرائط ابھی منظور نہیں')}</div>
               </td>
               <td className={td}>{b.owner_name ?? '—'}<div className="text-sm text-black/55">{b.owner_phone}</div></td>
-              <td className={td}>{b.commission_rate != null ? tx(`${Number(b.commission_rate)}% (own)`, `${Number(b.commission_rate)}% (خاص)`) : <span className="text-black/55">{tx('type default', 'قسم والا')}</span>}</td>
+              <td className={td}>
+                {b.commission_rate != null ? tx(`${Number(b.commission_rate)}% (own)`, `${Number(b.commission_rate)}% (خاص)`) : <span className="text-black/55">{tx('type default', 'قسم والا')}</span>}
+                {b.kind === 'rx' && Number(b.rx_discount_pct ?? 0) > 0 && <div className="text-sm text-black/55">{tx(`Discount ${Number(b.rx_discount_pct)}%`, `ڈسکاؤنٹ ${Number(b.rx_discount_pct)}%`)}</div>}
+              </td>
               <td className={td}>{b.website_keys > 0 ? <Pill tone="brand">{tx('Connected ·', 'جڑا ہوا ·')} {b.website_orders} {tx('orders', 'آرڈرز')}</Pill> : <span className="text-black/45">—</span>}</td>
               <td className={td}>
                 <div className="flex flex-wrap gap-1.5">
                   {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setCatsFor(b)}>{tx('Categories', 'قسمیں')}</button>}
                   <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setRateFor(b)}>{tx('Commission', 'کمیشن')}</button>
+                  {b.kind === 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setDiscFor(b)}>{tx('Discount', 'ڈسکاؤنٹ')}</button>}
                   {b.kind !== 'rx' && <button className="rounded-lg border border-line px-2 py-1 text-sm font-semibold" onClick={() => setConnFor(b)}>{tx('Connect website', 'ویب سائٹ جوڑیں')}</button>}
                 </div>
               </td>
@@ -69,6 +75,7 @@ export function Businesses({ city }: { city: number }) {
       </Panel>
       {adding && <AddBusiness types={types.filter((t) => t.kind !== 'rx')} onClose={() => setAdding(false)} onSaved={load} />}
       {rateFor && <Commission b={rateFor} onClose={() => setRateFor(null)} onSaved={() => { setRateFor(null); void load(); }} />}
+      {discFor && <RxDiscount b={discFor} onClose={() => setDiscFor(null)} onSaved={() => { setDiscFor(null); void load(); }} />}
       {catsFor && <BusinessCats b={catsFor} type={types.find((t) => t.id === catsFor.type_id)} onClose={() => setCatsFor(null)} onSaved={() => { setCatsFor(null); void load(); }} />}
       {connFor && <WebsiteConnection b={connFor} onClose={() => { setConnFor(null); void load(); }} />}
     </div>
@@ -180,6 +187,30 @@ function Commission({ b, onClose, onSaved }: { b: BusinessRow; onClose: () => vo
         <button className={btn} onClick={onClose}>{tx('Back', 'واپس')}</button>
         <button className={btn} onClick={() => save(true)}>{tx('Use type default', 'قسم والا لگائیں')}</button>
         <button className={btnMain} onClick={() => save(false)}>{tx('Save', 'محفوظ کریں')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** The discount a pharmacy agreed to give on every medicine bill; its bill form starts here and can't go lower. */
+function RxDiscount({ b, onClose, onSaved }: { b: BusinessRow; onClose: () => void; onSaved: () => void }) {
+  const [text, setText] = useState(String(Number(b.rx_discount_pct ?? 0)));
+  const [err, setErr] = useState<string | null>(null);
+  async function save() {
+    const n = Number(text.trim());
+    if (!(text.trim() !== '' && n >= 0 && n <= 50)) { setErr(tx('Enter between 0 and 50', '0 سے 50 کے درمیان لکھیں')); return; }
+    try { await platformApi.rxDiscount(b.id, Math.round(n * 100) / 100); onSaved(); } catch (e) { setErr((e as Error).message); }
+  }
+  return (
+    <Modal title={tx(`${b.store_name}: discount on medicines`, `${b.store_name}: دوائی پر ڈسکاؤنٹ`)}>
+      <p className="text-black/65">{tx(
+        'The percent this pharmacy agreed to take off the full medicine rate on every bill. The customer sees it as its own line: medicines, discount, delivery, total. The pharmacy can give more on a bill, never less. Aim for a discount about equal to the delivery fee, so delivery feels free to the customer. 0 = no agreed discount.',
+        'یہ فارمیسی ہر بل پر دوائی کے پورے ریٹ سے کتنے فیصد کم کرے گی۔ کسٹمر کو بل میں الگ لائن نظر آتی ہے: دوائی، ڈسکاؤنٹ، ڈیلیوری، کل۔ فارمیسی کسی بل پر زیادہ دے سکتی ہے، کم نہیں۔ کوشش کریں کہ ڈسکاؤنٹ تقریباً ڈیلیوری جتنا ہو، تاکہ کسٹمر کو ڈیلیوری مفت لگے۔ 0 = کوئی طے شدہ ڈسکاؤنٹ نہیں۔')}</p>
+      <Field label={tx('Discount %', 'ڈسکاؤنٹ %')} className="mt-3"><input className={inputCls} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+      {err && <p className="mt-3 rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <button className={btn} onClick={onClose}>{tx('Back', 'واپس')}</button>
+        <button className={btnMain} onClick={save}>{tx('Save', 'محفوظ کریں')}</button>
       </div>
     </Modal>
   );

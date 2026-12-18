@@ -5,6 +5,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { RX_DISCOUNT_MAX_PCT } from '@sab/shared';
 import { productPhoto } from '../photos/product-photos.controller';
 import { assertStoreAccess } from '../../common/auth/auth.guard';
 import type { AuthUser } from '../../common/auth/auth.types';
@@ -22,6 +23,7 @@ import {
 } from './platform.util';
 import { t as tt } from '../../common/i18n';
 import { releaseUnverifiedLogin } from '../auth/release-unverified';
+import { TermsAcceptance, acceptAtSignup } from './terms.controller';
 
 const cnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().trim()
   .regex(/^\d{5}-?\d{7}-?\d$/, tt('CNIC must have 13 digits (12345-1234567-1)', 'شناختی کارڈ نمبر 13 ہندسوں کا ہونا چاہیے (12345-1234567-1)'))
@@ -79,6 +81,9 @@ const BusinessEdit = z.object({
 /** Per-business commission (empty = the business type's own). */
 const CommissionEdit = z.object({ commissionRate: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().min(0).max(50).nullable()) });
 
+/** A pharmacy's minimum discount off the medicine bill, agreed with the admin (0 = none). */
+const RxDiscountEdit = z.object({ rxDiscountPct: z.coerce.number().min(0).max(RX_DISCOUNT_MAX_PCT) });
+
 const KeyCreate = z.object({
   label: z.preprocess((v) => (v === '' || v == null ? undefined : v), trim(80).optional()),
   webhookUrl: z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().trim().max(400).optional()),
@@ -105,6 +110,7 @@ export class BusinessesController {
   @UseInterceptors(docsInterceptor)
   async apply(@UploadedFiles() files: Files, @Body() body: unknown, @CurrentUser() u: AuthUser) {
     const a = parse(Business, body);
+    const terms = parse(TermsAcceptance, body);
     if (u.role === 'rider') throw new ConflictException(tt('This number is a rider account. Use a different number for the business.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔ کاروبار کے لیے الگ نمبر استعمال کریں۔'));
     const pending = await this.db.one(`SELECT id FROM stores WHERE owner_user_id = $1 AND kyc_status = 'pending'`, [u.sub]);
     if (pending) throw new ConflictException(tt('Your application has already been submitted. Wait for the admin\'s decision.', 'آپ کی درخواست پہلے سے جمع ہے۔ ایڈمن کے فیصلے کا انتظار کریں۔'));
@@ -130,6 +136,7 @@ export class BusinessesController {
            registered_at = COALESCE(registered_at, NOW()), updated_at = NOW() WHERE id = $1`,
         [u.sub, a.ownerName, a.ownerCnic ?? null, city, a.ownerFatherName ?? null, a.ownerCnicExpiry ?? null, a.ownerAltPhone ?? null], c);
       const id = await this.insert(c, u.sub, city, t, a, docs, false);
+      await acceptAtSignup(this.db, c, id, u.sub, terms);
       if (bank) await this.bank.save(c, 'store', id, bank, u.sub);
       await this.audit(c, u.sub, 'business.apply', id, null, { ...a, docs: docs.length });
       return { id, city };
@@ -143,8 +150,8 @@ export class BusinessesController {
   async list(@Query('type') type?: string, @Query('q') q?: string, @Query('cityId') cityId = '1', @CurrentUser() me?: AuthUser) {
     const r = await this.db.query(
       `SELECT s.id, s.store_name, s.address, s.phone AS business_phone, s.is_verified, s.is_open, s.kyc_status, s.applied_at,
-              s.description, s.visit_fee, s.website_url, s.public_code, s.category_ids, s.commission_rate, s.service_radius_m,
-              s.has_own_riders, s.created_at,
+              s.description, s.visit_fee, s.website_url, s.public_code, s.category_ids, s.commission_rate, s.rx_discount_pct::float AS rx_discount_pct, s.service_radius_m,
+              s.has_own_riders, s.created_at, s.terms_version, s.terms_accepted_at,
               v.id AS type_id, v.slug AS type_slug, v.name AS type_name, v.kind, v.color, v.icon,
               u.id AS owner_id, u.full_name AS owner_name, u.phone AS owner_phone,
               (SELECT array_agg(c.name ORDER BY c.display_order) FROM categories c WHERE c.id = ANY (s.category_ids)) AS category_names,
@@ -206,6 +213,27 @@ export class BusinessesController {
       const after = await this.db.one(`UPDATE stores SET commission_rate = $2, updated_at = NOW() WHERE id = $1 RETURNING id, commission_rate`,
         [id, b.commissionRate], c);
       await this.audit(c, u.sub, 'business.commission', id, before, after);
+      return after;
+    });
+  }
+
+  /**
+   * The discount this pharmacy agreed to give on every bill (percent off the full medicine rate). Its bill
+   * form starts at this percent and cannot go below it; the customer sees it as its own line on the bill.
+   */
+  @Perm('settings.manage') @Patch('admin/businesses/:id/rx-discount')
+  async rxDiscount(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() u: AuthUser) {
+    const b = parse(RxDiscountEdit, body);
+    return this.db.tx(async (c) => {
+      const before = await this.db.one(
+        `SELECT s.rx_discount_pct::float AS rx_discount_pct, v.kind FROM stores s JOIN verticals v ON v.id = s.vertical_id
+         WHERE s.id = $1 FOR UPDATE OF s`, [id], c);
+      if (!before) throw new NotFoundException();
+      if (before.kind !== 'rx') throw new BadRequestException(tt('A discount on the medicine bill is only for pharmacies.', 'دوائی کے بل پر ڈسکاؤنٹ صرف فارمیسی کے لیے ہے۔'));
+      const after = await this.db.one(
+        `UPDATE stores SET rx_discount_pct = $2, updated_at = NOW() WHERE id = $1 RETURNING id, rx_discount_pct::float AS rx_discount_pct`,
+        [id, Math.round(b.rxDiscountPct * 100) / 100], c);
+      await this.audit(c, u.sub, 'business.rx_discount', id, { rx_discount_pct: before.rx_discount_pct }, after);
       return after;
     });
   }

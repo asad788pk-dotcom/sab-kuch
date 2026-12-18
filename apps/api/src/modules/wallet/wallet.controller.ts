@@ -7,6 +7,7 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { LedgerService } from './ledger.service';
+import { commissionTerms, nextCommissionChange } from '../orders/pricing';
 import { PayoutsService } from './payouts.service';
 
 @Controller()
@@ -65,8 +66,18 @@ export class WalletController {
         pendingPayout: Number(w?.balance ?? 0),
         paidOut: Number(paid?.paid ?? 0),
       },
+      /** The shop's commission rule now, and the next planned change (e.g. 0% at launch, 5% from 1 March). */
+      commission: await this.shopCommission(storeId),
       orders: rows.rows,
     };
+  }
+
+  private async shopCommission(storeId: string) {
+    const plain = (t: { type: string; rate: number; fixed: number; min: number | null; max: number | null }) =>
+      ({ type: t.type, rate: Number(t.rate), fixed: Number(t.fixed), min: t.min, max: t.max });
+    const now = await commissionTerms(this.db, storeId);
+    const next = await nextCommissionChange(this.db, storeId);
+    return { now: plain(now), next: next ? { from: next.from, ...plain(next.terms) } : null };
   }
 
   /** Rider: earnings + COD cash in hand */

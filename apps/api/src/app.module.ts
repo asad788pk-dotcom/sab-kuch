@@ -52,6 +52,7 @@ import { PayoutsService } from './modules/wallet/payouts.service';
 import { WalletController } from './modules/wallet/wallet.controller';
 import { BusinessTypesController } from './modules/platform/business-types.controller';
 import { BusinessesController } from './modules/platform/businesses.controller';
+import { TermsController } from './modules/platform/terms.controller';
 import { BookingsController } from './modules/platform/bookings.controller';
 import { BookingsService } from './modules/platform/bookings.service';
 import { ExternalController, WebhookService } from './modules/platform/external.controller';
@@ -79,7 +80,7 @@ import { OutboxService } from './modules/backoffice/outbox.service';
     HealthController, AuthController, VerticalsController, StoresController, CatalogController, CartController,
     OrdersController, GroupCheckoutController, PrescriptionsController, RxChatController, PhotoChatController, BillsController, ProductPhotosController, ProductImportController, RidersController, WalletController, PaymentsController, AdminController, ZonesController, FilesController,
     RegistrationController, StaffAuthController, StaffAdminController, OrderDeskController, FeedbackController,
-    BusinessTypesController, BusinessesController, BookingsController, ExternalController,
+    BusinessTypesController, BusinessesController, TermsController, BookingsController, ExternalController,
     CommissionController, LedgersController, TicketsController, ExportsController, IntegrationsController,
     TestAccountsController,
   ],
