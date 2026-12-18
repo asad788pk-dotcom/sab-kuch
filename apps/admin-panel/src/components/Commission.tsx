@@ -6,9 +6,13 @@ import { daysAgo, downloadSheet, office, pkTime, today, type Row } from '@/lib/o
 import { btn, btnMain, Field, inputCls, Panel, Pill, Table, td } from './ui';
 import { tx } from '@/lib/lang';
 
+/** Which rule gave the commission: the API sends 'plan:all:7', 'plan:store:12', 'store', 'plan:type:3', 'city', 'type'. */
 const SOURCE: Record<string, string> = {
-  store_plan: tx('This business\'s own rule', 'اس کاروبار کا اپنا اصول'), store_rate: tx('% set on the business', 'کاروبار پر لکھا %'), type_plan: tx('Business type rule', 'قسم کا اصول'), city_type: tx('City %', 'شہر کا %'), type_default: tx('Business type default', 'قسم کا ڈیفالٹ'),
+  all: tx('Rule for all businesses', 'سب کاروباروں کا اصول'), 'plan:store': tx('This business\'s own rule', 'اس کاروبار کا اپنا اصول'), store: tx('% set on the business', 'کاروبار پر لکھا %'),
+  'plan:type': tx('Business type rule', 'قسم کا اصول'), city: tx('City %', 'شہر کا %'), type: tx('Business type default', 'قسم کا ڈیفالٹ'), default: tx('Default', 'ڈیفالٹ'),
 };
+const sourceLabel = (src?: string) => { const k = String(src ?? ''); return SOURCE[k.startsWith('plan:all') ? 'all' : k.replace(/:\d+$/, '')] ?? k; };
+const ruleText = (r?: Row) => (!r ? '' : r.type === 'fixed' ? tx(`${rupees(r.fixed)} per order`, `ہر آرڈر پر ${rupees(r.fixed)}`) : `${r.rate}%`);
 const STATE_TONE: Record<string, 'ok' | 'warn' | 'mut'> = { active: 'ok', upcoming: 'warn', ended: 'mut', off: 'mut' };
 const STATE_LABEL: Record<string, string> = { active: tx('Active', 'چل رہا'), upcoming: tx('Upcoming', 'آنے والا'), ended: tx('Ended', 'ختم'), off: tx('Off', 'بند') };
 
@@ -33,13 +37,18 @@ export function Commission() {
     void load();
     office.stores({ from: today(), to: today() }).then((r) => setBusinesses(r.stores ?? [])).catch(() => {});
   }, []);
+  /** Fills the form with "0% for every business, from now, until turned off" (the launch offer). */
+  const launchZero = () => {
+    setErr(null); setMsg(null);
+    setF({ ...f, scope: 'all', commissionType: 'percent', rate: '0', fixedAmount: '', minAmount: '', maxAmount: '', validFrom: '', validTo: '', note: tx('Launch: no commission', 'لانچ: کوئی کمیشن نہیں') });
+  };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
   const save = () => {
     setErr(null); setMsg(null);
     office.addPlan({
-      scope: f.scope, verticalId: f.scope === 'type' ? num(f.verticalId) : undefined, storeId: f.scope === 'store' ? f.storeId : undefined,
+      scope: f.scope, cityId: null, verticalId: f.scope === 'type' ? num(f.verticalId) : undefined, storeId: f.scope === 'store' ? f.storeId : undefined,
       commissionType: f.commissionType, rate: num(f.rate) ?? 0, fixedAmount: num(f.fixedAmount) ?? 0,
       minAmount: num(f.minAmount), maxAmount: num(f.maxAmount), validFrom: f.validFrom || undefined, validTo: f.validTo || null, note: f.note || undefined,
     }).then(() => { setMsg(tx('New commission rule added. It applies to new orders; old orders keep their commission.', 'نیا کمیشن اصول لگ گیا۔ نئے آرڈرز پر لگے گا؛ پرانے آرڈرز کا کمیشن وہی رہے گا۔')); void load(); })
@@ -54,21 +63,29 @@ export function Commission() {
     <div className="space-y-4">
       <h1 className="text-3xl font-extrabold tracking-tight">{tx('Commission', 'کمیشن')}</h1>
       <p className="max-w-3xl text-black/60">
-        {tx('Commission is always on the bill left after discount. Order: the business\'s own rule, then the % set on the business, then the business type rule, then the city %, then the business type default.', 'کمیشن ہمیشہ اس بل پر لگتا ہے جو ڈسکاؤنٹ کے بعد بچتا ہے۔ ترتیب: پہلے کاروبار کا اپنا اصول، پھر کاروبار پر لکھا %، پھر اس قسم کا اصول، پھر شہر کا %، پھر قسم کا ڈیفالٹ۔')}
+        {tx('Commission is always on the bill left after discount. Order: a rule for all businesses (while it runs, it comes first), then the business\'s own rule, then the % set on the business, then the business type rule, then the city %, then the business type default.', 'کمیشن ہمیشہ اس بل پر لگتا ہے جو ڈسکاؤنٹ کے بعد بچتا ہے۔ ترتیب: سب کاروباروں کا اصول (جب تک چلے، سب سے پہلے)، پھر کاروبار کا اپنا اصول، پھر کاروبار پر لکھا %، پھر اس قسم کا اصول، پھر شہر کا %، پھر قسم کا ڈیفالٹ۔')}
       </p>
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       {msg && <p className="rounded-xl bg-okbg p-3 text-ok">{msg}</p>}
 
       {canEdit && (
-        <Panel title={tx('New commission rule', 'نیا کمیشن اصول')}>
+        <Panel title={tx('New commission rule', 'نیا کمیشن اصول')}
+          right={<button className={btn} onClick={launchZero}>{tx('Launch: 0% for all businesses', 'لانچ: سب کاروباروں پر 0%')}</button>}>
+          <p className="mb-3 text-sm text-black/55">
+            {tx('To start commission later, add another rule with a later "From" date (for example 5% from 1 March). The 0% rule then needs an end date of that same day, or end it with "End now" when the time comes.',
+              'بعد میں کمیشن شروع کرنا ہو تو ایک اور اصول بعد کی "کب سے" تاریخ کے ساتھ لگائیں (جیسے 1 مارچ سے 5%)۔ 0% والے اصول کی "کب تک" اسی دن کی رکھیں، یا وقت آنے پر "ابھی ختم" دبا دیں۔')}
+          </p>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label={tx('Applies to', 'کس پر')}>
               <select className={inputCls} value={f.scope} onChange={set('scope')} aria-label={tx('Applies to', 'کس پر')}>
+                <option value="all">{tx('All businesses (every type, every shop)', 'سب کاروبار (ہر قسم، ہر دکان)')}</option>
                 <option value="type">{tx('A whole business type (e.g. all pharmacies)', 'پوری قسم (جیسے سب فارمیسیاں)')}</option>
                 <option value="store">{tx('One business only', 'صرف ایک کاروبار')}</option>
               </select>
             </Field>
-            {f.scope === 'type' ? (
+            {f.scope === 'all' ? (
+              <Field label={tx('Which', 'کون سے')}><p className="py-2 text-sm text-black/60">{tx('Every business. While this rule runs it comes before every other rule.', 'ہر کاروبار۔ جب تک یہ اصول چلے، باقی سب اصولوں سے پہلے لگے گا۔')}</p></Field>
+            ) : f.scope === 'type' ? (
               <Field label={tx('Business type', 'کاروبار کی قسم')}>
                 <select className={inputCls} value={f.verticalId} onChange={set('verticalId')} aria-label={tx('Business type', 'کاروبار کی قسم')}>
                   <option value="">{tx('Choose', 'چنیں')}</option>
@@ -116,7 +133,8 @@ export function Commission() {
         </div>
         {preview && (
           <p className="mt-3 rounded-xl bg-black/5 p-3">
-            <b>{preview.store}</b>{tx(': bill', ': بل')} {rupees(preview.bill)} {tx('commission', 'پر کمیشن')} <b>{rupees(preview.commission)}</b> ({preview.effectivePercent}{tx('%), business gets', '%)، کاروبار کو')} {rupees(preview.businessGets)}{tx('. Rule:', '۔ اصول:')} {SOURCE[preview.rule?.source] ?? preview.rule?.source}.
+            <b>{preview.store}</b>{tx(': bill', ': بل')} {rupees(preview.bill)} {tx('commission', 'پر کمیشن')} <b>{rupees(preview.commission)}</b> ({preview.effectivePercent}{tx('%), business gets', '%)، کاروبار کو')} {rupees(preview.businessGets)}{tx('. Rule:', '۔ اصول:')} {sourceLabel(preview.rule?.source)}.
+            {preview.next && <><br />{tx(`From ${pkTime(preview.next.from)}: ${ruleText(preview.next.rule)}, commission ${rupees(preview.next.commission)} on this bill.`, `${pkTime(preview.next.from)} سے: ${ruleText(preview.next.rule)}، اس بل پر کمیشن ${rupees(preview.next.commission)}۔`)}</>}
           </p>
         )}
       </Panel>
@@ -139,7 +157,7 @@ export function Commission() {
           <Table head={[tx('Applies to', 'کس پر'), tx('Commission', 'کمیشن'), tx('Limit', 'حد'), tx('From / to', 'کب سے / تک'), tx('Status', 'حالت'), tx('By whom', 'کس نے'), '']}>
             {data.plans.map((p) => (
               <tr key={p.id}>
-                <td className={td}>{p.scope === 'store' ? <><b>{p.store_name}</b><br /><span className="text-sm text-black/50">{p.type_name}</span></> : <b>{p.type_name} {tx('(all)', '(سب)')}</b>}</td>
+                <td className={td}>{p.scope === 'all' ? <b>{tx('All businesses', 'سب کاروبار')}</b> : p.scope === 'store' ? <><b>{p.store_name}</b><br /><span className="text-sm text-black/50">{p.type_name}</span></> : <b>{p.type_name} {tx('(all)', '(سب)')}</b>}</td>
                 <td className={td}>{p.commission_type === 'fixed' ? rupees(p.fixed_amount) : `${p.rate}%`}</td>
                 <td className={`${td} text-sm`}>{p.min_amount != null ? tx(`min ${rupees(p.min_amount)}`, `کم از کم ${rupees(p.min_amount)}`) : ''}{p.max_amount != null ? tx(`· max ${rupees(p.max_amount)}`, `· زیادہ سے زیادہ ${rupees(p.max_amount)}`) : ''}</td>
                 <td className={`${td} text-sm`}>{pkTime(p.valid_from)} → {p.valid_to ? pkTime(p.valid_to) : tx('until turned off', 'جب تک بند نہ ہو')}</td>
