@@ -16,6 +16,8 @@ for %%F in (1-GHAR-OFFLINE 2-ONLINE-INTERNET apk online signing system web) do i
 set "PHONE=-f docker-compose.yml -f local-test/system/docker-compose.phone.yml"
 
 rem ---- Naya code GitHub par hai? (sirf dekhna, kuch badalta nahi)
+rem Only the newest commit's number is asked for (a few hundred bytes). The old check fetched the whole new
+rem code here, every time the menu opened, before the menu even showed; UPDATE.bat brings it when 1 or 2 is pressed.
 set UPD=
 echo.
 echo  GitHub par naya code dekh raha hun...
@@ -23,12 +25,10 @@ where git >nul 2>&1
 if errorlevel 1 goto upd_done
 if not exist ".git" goto upd_done
 set GIT_TERMINAL_PROMPT=0
-git -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 fetch -q --depth 1 origin main >nul 2>&1
-if errorlevel 1 goto upd_done
 set CUR=
 set NEW=
 for /f %%a in ('git rev-parse HEAD 2^>nul') do set CUR=%%a
-for /f %%a in ('git rev-parse FETCH_HEAD 2^>nul') do set NEW=%%a
+for /f %%a in ('git -c credential.helper^= -c http.lowSpeedLimit^=1000 -c http.lowSpeedTime^=15 ls-remote origin refs/heads/main 2^>nul') do set NEW=%%a
 if not defined NEW goto upd_done
 if not "%CUR%"=="%NEW%" set UPD=1
 :upd_done

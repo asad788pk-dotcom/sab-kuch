@@ -125,9 +125,10 @@ jobs:
           name: web-builds
           path: local-test/web
           retention-days: 30
-  # Put the APKs in local-test/apk on the same branch, so UPDATE.bat brings them to the owner's
-  # computer and WIFI-START.bat serves them to phones on the home Wi-Fi (http://<computer>:8090).
-  # On main, also put both APKs in a GitHub release: the fixed "latest" link always gives the newest.
+  # On main, put the APKs in a GitHub release: the fixed "latest" link always gives the newest, and the
+  # Wi-Fi / online phone test (local-test/system/get-apks.ps1) and the server (deploy/server/get-apks.sh)
+  # download them from there. They are NOT committed to the branch any more: each commit of ~160 MB of new
+  # APKs made every UPDATE.bat on the owner's computer download them again. The web builds stay committed.
   publish:
     needs: [key, build, web]
     if: github.ref_type == 'branch'
@@ -160,7 +161,7 @@ jobs:
             | sort -t- -k2 -n -r | tail -n +6 | while read -r old; do
               gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
             done
-      - name: Commit APKs to local-test/apk
+      - name: Commit web apps to local-test/web
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -168,9 +169,6 @@ jobs:
           # earlier run (same binary files) can never cause a merge conflict.
           for i in 1 2 3 4; do
             git fetch origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
-            mkdir -p local-test/apk
-            cp dl/*/SAB-KUCH-*.apk local-test/apk/
-            git add local-test/apk/*.apk
             rm -rf local-test/web && cp -r dl/web-builds local-test/web
             git add -A local-test/web
             # A newly made test key (encrypted) is kept so every later build signs with the same key.
@@ -179,7 +177,7 @@ jobs:
               git add local-test/signing/test-apps.jks.enc
             fi
             git diff --cached --quiet && exit 0
-            git commit -q -m "Phone test APKs and web apps (built from ${GITHUB_SHA::7})"
+            git commit -q -m "Phone test web apps (built from ${GITHUB_SHA::7})"
             git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i * 10))
           done

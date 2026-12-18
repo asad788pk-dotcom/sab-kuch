@@ -4,6 +4,8 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { t as tt } from '../../common/i18n';
+import { RealtimeService } from '../realtime/realtime.service';
+import { rxHolding } from '../orders/timers';
 
 const Verify = z.object({ isVerified: z.boolean() });
 
@@ -13,7 +15,7 @@ const Verify = z.object({ isVerified: z.boolean() });
  */
 @Controller('admin')
 export class AdminController {
-  constructor(private db: DatabaseService) {}
+  constructor(private db: DatabaseService, private rt: RealtimeService) {}
 
   /** Today's numbers for the dashboard. "Today" is Pakistan time. */
   @Perm('dashboard.view') @Get('cities/:cityId/overview')
@@ -102,7 +104,7 @@ export class AdminController {
               ST_Distance(s.location, r.delivery_location)::int AS distance_m,
               LEAST(r.broadcast_radius_m, s.service_radius_m) AS reach_m,
               COALESCE(cv.is_active, FALSE) AND v.is_active AS vertical_on,
-              b.store_id IS NOT NULL AS got, b.seen_at, b.declined_at,
+              b.store_id IS NOT NULL AS got, b.seen_at, b.declined_at, COALESCE(${rxHolding('b')}, FALSE) AS holding,
               q.status AS quote_status, q.total_amount::float AS quote_total
        FROM prescription_requests r
        JOIN stores s ON s.city_id = r.city_id
@@ -113,16 +115,30 @@ export class AdminController {
        WHERE r.id = $1
        ORDER BY (b.store_id IS NOT NULL) DESC, (v.slug = 'pharmacy') DESC, ST_Distance(s.location, r.delivery_location)`, [id]);
     const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+    // One pharmacy at a time: the line is the same order offerNext uses (open panel first, then nearest).
+    const online = new Set(this.rt.onlineStoreIds());
+    const held = s.rows.some((x) => x.holding);
+    const line = s.rows
+      .filter((x) => !x.got && x.vertical === 'pharmacy' && x.is_verified && x.vertical_on && x.is_open && x.distance_m <= x.reach_m)
+      .sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || a.distance_m - b.distance_m)
+      .map((x) => x.id);
     const stores = s.rows.map((x) => {
       let reason: string;
-      if (x.got) reason = x.quote_status ? tt(`Price sent (Rs ${x.quote_total})`, `قیمت بھیجی (Rs ${x.quote_total})`) : x.declined_at ? tt('Received, pharmacy declined', 'مل گیا، فارمیسی نے منع کیا') : tt('Received, waiting for the price', 'مل گیا، قیمت کا انتظار');
+      if (x.got) reason = x.quote_status ? tt(`Price sent (Rs ${x.quote_total})`, `قیمت بھیجی (Rs ${x.quote_total})`) : x.declined_at ? tt('Received, pharmacy declined', 'مل گیا، فارمیسی نے منع کیا') : x.holding ? tt('Received, waiting for the price', 'مل گیا، قیمت کا انتظار') : tt('Received, but its time ran out without an answer', 'مل گیا، مگر جواب کے بغیر وقت ختم ہو گیا');
       else if (x.vertical !== 'pharmacy') reason = tt(`Not a pharmacy (category: ${x.vertical})`, `فارمیسی نہیں (کیٹیگری: ${x.vertical})`);
       else if (!x.is_verified) reason = tt(`Not approved (${x.kyc_status})`, `منظور نہیں ہوئی (${x.kyc_status})`);
       else if (!x.vertical_on) reason = tt('Medicine is switched off in this city', 'اس شہر میں دوا کا خانہ بند ہے');
       else if (!x.is_open) reason = tt('Shop is closed ("Open shop" not pressed)', 'دکان بند ہے ("دکان کھولیں" نہیں دبایا)');
       else if (x.distance_m > x.reach_m) reason = tt(`Too far: customer is ${km(x.distance_m)} away, shop delivers only up to ${km(x.reach_m)}`, `دور ہے: کسٹمر ${km(x.distance_m)} پر، دکان صرف ${km(x.reach_m)} تک ڈیلیور کرتی ہے`);
-      else if (r.live) reason = tt('Will reach now (within 20 seconds)', 'اب پہنچ جائے گا (20 سیکنڈ میں)');
+      else if (r.live) {
+        const n = line.indexOf(x.id) + 1;
+        reason = n === 1 && !held
+          ? tt('Gets it within a few seconds', 'چند سیکنڈ میں مل جائے گا')
+          : tt(`In line, number ${n}: gets it when the pharmacy before it says no or its 1 minute ends`,
+               `قطار میں نمبر ${n}: پہلے والی فارمیسی منع کرے یا اس کا 1 منٹ ختم ہو تو ملے گا`);
+      }
       else reason = tt('The prescription was already closed', 'نسخہ بند ہو چکا تھا');
+      if (x.vertical === 'pharmacy') reason += online.has(x.id) ? tt(' · panel open now', ' · پینل ابھی کھلا ہے') : tt(' · panel not open now', ' · پینل ابھی کھلا نہیں');
       return { ...x, reason };
     });
     return { request: r, stores };

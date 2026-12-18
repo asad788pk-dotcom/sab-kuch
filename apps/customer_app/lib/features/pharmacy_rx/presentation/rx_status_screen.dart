@@ -158,7 +158,7 @@ class _RxStatusScreenState extends ConsumerState<RxStatusScreen> {
                       _Banner(
                           color: Colors.black54,
                           text:
-                              tx('No open pharmacy was found near your address (5 km) right now. Check the address or send again a little later.', 'آپ کے پتے کے قریب (5 km) ابھی کوئی کھلی فارمیسی نہیں ملی۔ پتہ چیک کریں یا تھوڑی دیر بعد دوبارہ بھیجیں۔'))
+                              tx('No open pharmacy was found near your address right now. Check the address or send again a little later.', 'آپ کے پتے کے قریب ابھی کوئی کھلی فارمیسی نہیں ملی۔ پتہ چیک کریں یا تھوڑی دیر بعد دوبارہ بھیجیں۔'))
                     else if (rx.status == RxStatus.expired)
                       _Banner(
                           color: Colors.black54,

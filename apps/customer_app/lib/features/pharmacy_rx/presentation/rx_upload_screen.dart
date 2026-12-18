@@ -56,6 +56,15 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
     setState(() => _locating = false);
     if (here == null) return;
     final home = _home();
+    if (!inServiceArea(here)) {
+      // Phone is in another city or abroad (ordering for family in Multan): never deliver to the
+      // phone's spot. Keep the saved address, or ask for one, like every delivery app.
+      setState(() => _gpsNote = home == null
+          ? tx('You are outside Multan. Tap above and choose the delivery address in Multan.', 'آپ ملتان سے باہر ہیں۔ اوپر دبا کر ملتان میں ڈیلیوری کا پتہ چنیں۔')
+          : tx('You are outside Multan: delivery to your saved address. Tap above to change it.', 'آپ ملتان سے باہر ہیں: ڈیلیوری آپ کے محفوظ پتے پر۔ بدلنے کے لیے اوپر دبائیں۔'));
+      if (home != null) ref.read(deliveryAddressProvider.notifier).state = home;
+      return;
+    }
     if (home != null && metresBetween(home.point, here) <= 300) {
       ref.read(deliveryAddressProvider.notifier).state = home;
       setState(() => _gpsNote = tx('You are at home: delivery to your home address.', 'آپ گھر پر ہیں: ڈیلیوری گھر کے پتے پر۔'));

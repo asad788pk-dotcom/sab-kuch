@@ -349,9 +349,15 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
    * Give the request to the next pharmacy, but only when no pharmacy holds it now (see rxHolding):
    * the nearest open, verified pharmacy in reach that has not had it yet. The request row is locked
    * meanwhile, so two callers (the sweeper, a "no", a rejected bill) can never send it to two shops.
+   *
+   * Pharmacies whose panel or app is open right now come first (nearest of them first), then the rest
+   * (nearest first). A shop marked open whose screen nobody has open can't answer, and each one would hold
+   * the request for its full accept time (1 min) before the next got it: with a few such shops nearer than a
+   * working one, the customer and the working pharmacy waited minutes for nothing.
    * Returns the pharmacy it went to, or null.
    */
   async offerNext(requestId: string): Promise<string | null> {
+    const online = this.rt.onlineStoreIds();
     const out = await this.db.tx(async (c) => {
       const r = await this.db.one(
         `SELECT r.id, r.status, r.expires_at, r.broadcast_radius_m, r.image_urls, r.ai_extracted_data, r.supply_days,
@@ -367,7 +373,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
          WHERE v.slug = 'pharmacy'
            AND NOT EXISTS (SELECT 1 FROM prescription_broadcasts b WHERE b.request_id = $4 AND b.store_id = n.store_id)
            AND (SELECT count(*) FROM prescription_broadcasts b WHERE b.request_id = $4) < ${MAX_STORES_PER_REQUEST}
-         ORDER BY n.distance_m LIMIT 1`, [r.lng, r.lat, r.broadcast_radius_m, requestId], c);
+         ORDER BY (n.store_id = ANY($5::uuid[])) DESC, n.distance_m LIMIT 1`, [r.lng, r.lat, r.broadcast_radius_m, requestId, online], c);
       if (!next) return null;
       await this.db.query(
         `INSERT INTO prescription_broadcasts (request_id, store_id, distance_m, notified_at) VALUES ($1,$2,$3,NOW())`,
@@ -382,7 +388,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       requestId, distanceM: out.next.distance_m, imageUrls, extraction: out.r.ai_extracted_data ?? null,
       expiresAt: new Date(out.r.expires_at).toISOString(), supplyDays: out.r.supply_days ?? null,
     });
-    this.log.log(`rx ${requestId} offered to pharmacy ${out.next.store_id} (${out.next.distance_m} m)`);
+    this.log.log(`rx ${requestId} offered to pharmacy ${out.next.store_id} (${out.next.distance_m} m, ${online.includes(out.next.store_id) ? 'screen open' : 'screen not open'})`);
     return out.next.store_id;
   }
 

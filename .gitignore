@@ -21,6 +21,14 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
+# Phone apps: downloaded from the GitHub release when a phone test starts (local-test/system/get-apks.ps1),
+# no longer kept in the code (each update used to bring ~160 MB of new APKs).
+local-test/apk/*.apk
+local-test/apk/*.part
+local-test/apk/RELEASE.txt
+# Which code each local Docker image was built from, so an unchanged part is not built again.
+local-test/.built/
+
 # local-test/web/ is committed on purpose (prebuilt Flutter web for UPDATE.bat; rebuild: scripts/local-test/build-web.sh)
 
 # Online test server (ONLINE-TEST.bat): secrets and the current tunnel addresses stay on the owner's computer only

@@ -66,7 +66,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!mounted) return;
     setState(() {
       _locating = false;
-      if (here != null) {
+      if (here != null && inServiceArea(here)) { // outside Multan: the customer picks the address on the map
         _point = here;
         _fromGps = true;
       }
