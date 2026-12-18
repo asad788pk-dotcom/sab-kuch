@@ -150,6 +150,12 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       }
       const subtotal = round2(clean.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
       const total = round2(subtotal - Number(o.discount_amount) + Number(o.delivery_fee));
+      // Paid online already: the new bill may not cost more than the customer paid, because nothing collects the
+      // difference and settlement would credit the shop with money never received.
+      if (o.payment_status === 'paid' && total > Number(o.total_amount)) {
+        throw new BadRequestException(tt(`This order was paid online (Rs ${Number(o.total_amount)}). The new bill cannot be more than that.`,
+          `یہ آرڈر آن لائن ادا ہو چکا (Rs ${Number(o.total_amount)})۔ نیا بل اس سے زیادہ نہیں ہو سکتا۔`));
+      }
       const cr = await this.db.one<{ id: string }>(
         `INSERT INTO order_change_requests (order_id, store_id, requested_by, note, old_items, new_items, old_total, new_subtotal, new_total)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
@@ -171,6 +177,9 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       if (!o || o.customer_id !== customerId) throw new ForbiddenException();
       const cr = await this.db.one(`SELECT * FROM order_change_requests WHERE id = $1 AND order_id = $2 FOR UPDATE`, [changeId, orderId], c);
       if (!cr || cr.status !== 'pending' || o.status !== 'placed') throw new ConflictException(tt('This change has already been decided.', 'اس تبدیلی کا فیصلہ ہو چکا۔'));
+      if (approve && o.payment_status === 'paid' && Number(cr.new_total) > Number(o.total_amount)) {
+        throw new ConflictException(tt('This order was paid online; a bill above the paid amount cannot be accepted.', 'یہ آرڈر آن لائن ادا ہو چکا؛ ادا شدہ رقم سے زیادہ بل قبول نہیں ہو سکتا۔'));
+      }
       await this.db.query(`UPDATE order_change_requests SET status = $2, decided_at = NOW() WHERE id = $1`, [changeId, approve ? 'approved' : 'declined'], c);
       await this.db.query(`UPDATE orders SET change_status = NULL, change_requested_at = NULL WHERE id = $1`, [orderId], c);
       if (approve) {

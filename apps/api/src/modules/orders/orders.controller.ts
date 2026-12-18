@@ -151,7 +151,7 @@ export class OrdersController {
     const o = await this.db.one(`SELECT customer_id, status FROM orders WHERE id = $1`, [id]);
     if (o?.customer_id !== u.sub) throw new ForbiddenException();
     if (!['pending_payment', 'placed'].includes(o.status)) throw new ForbiddenException(tt('The pharmacy has started the order. Contact support to cancel.', 'فارمیسی آرڈر شروع کر چکی ہے۔ کینسل کے لیے سپورٹ سے رابطہ کریں۔'));
-    return this.orders.transition(id, 'cancelled', u.sub, b.reason);
+    return this.orders.cancelByCustomer(id, u.sub, b.reason);
   }
 
   // ---------------- Vendor panel ----------------

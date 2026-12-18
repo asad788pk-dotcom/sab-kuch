@@ -6,7 +6,7 @@ import { can, type Perm } from './permissions';
 import type { AuthUser, Role } from './auth.types';
 import { DatabaseService } from '../../database/database.service';
 import { securityEvent } from '../security/security-log';
-import { userStatus } from './active-users';
+import { currentStoreClaims, userStatus } from './active-users';
 import { t as tt } from '../i18n';
 
 /** Global guard: JWT bearer auth + @Perm() (staff, 2FA only) or @Roles() check. Use @Public() to opt out. */
@@ -32,6 +32,9 @@ export class AuthGuard implements CanActivate {
     if (!st.active) throw new UnauthorizedException(tt('This account is closed. Contact support.', 'یہ اکاؤنٹ بند ہے۔ سپورٹ سے رابطہ کریں۔'));
     // A staff session ends the moment its role is changed (demoted, removed from staff).
     if (req.user.amr === 'mfa' && st.role !== req.user.role) throw new UnauthorizedException(tt('Your role has changed. Log in again.', 'آپ کا رول بدل گیا۔ دوبارہ لاگ ان کریں۔'));
+    // Store and pharmacist rights in an app token are checked against the database, so someone removed
+    // from a store loses them at once rather than when the token runs out.
+    if (req.user.amr !== 'mfa') Object.assign(req.user, await currentStoreClaims(this.db, req.user));
 
     const perm = this.reflector.getAllAndOverride<Perm>(PERM_KEY, targets);
     if (perm) {

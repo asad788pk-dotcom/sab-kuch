@@ -11,6 +11,7 @@ import { CurrentUser, Roles, Perm } from '../../common/auth/decorators';
 import { DatabaseService } from '../../database/database.service';
 import { AuthService, normalisePkPhone } from '../auth/auth.service';
 import { AppPasswordService } from '../auth/app-password.service';
+import { releaseUnverifiedLogin } from '../auth/release-unverified';
 import { forgetUser } from '../../common/auth/active-users';
 import { can, isStaffRole } from '../../common/auth/permissions';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -391,6 +392,9 @@ export class RegistrationController {
           `INSERT INTO wallets (owner_type, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [kind, id], c);
         if (kind === 'store') {
           // The pharmacist named in the application gets panel access only now, after the admin checked it.
+          const named = await this.db.query(
+            `SELECT user_id FROM store_staff WHERE store_id = $1 AND role = 'pharmacist' AND user_id <> $2`, [id, after!.user_id], c);
+          for (const r of named.rows) await releaseUnverifiedLogin(this.db, c, r.user_id);
           await this.db.query(
             `UPDATE users SET role = 'vendor' WHERE role = 'customer'
                AND id IN (SELECT user_id FROM store_staff WHERE store_id = $1 AND role = 'pharmacist')`, [id], c);
@@ -432,6 +436,7 @@ export class RegistrationController {
       const city = await this.city(a.citySlug, c);
       const user = await this.userFor(c, a.phone, a.fullName, 'rider', city);
       if (isStaffRole(user.role) || user.role === 'vendor') throw new ConflictException(tt('This number is a store/admin account.', 'یہ نمبر اسٹور/ایڈمن اکاؤنٹ ہے۔'));
+      await releaseUnverifiedLogin(this.db, c, user.id);
       await this.db.query(
         `UPDATE users SET cnic = $2, alt_phone = COALESCE($3, alt_phone), role = 'rider', father_name = COALESCE($4, father_name),
            cnic_expiry = COALESCE($5::date, cnic_expiry), whatsapp_phone = COALESCE($6, whatsapp_phone), signup_source = COALESCE(signup_source, 'office')
@@ -463,6 +468,7 @@ export class RegistrationController {
       if (!vertical) throw new BadRequestException(tt('Category is not valid', 'کیٹیگری درست نہیں'));
       const owner = await this.userFor(c, a.ownerPhone, a.ownerName, 'vendor', city);
       if (owner.role === 'rider') throw new ConflictException(tt('This number is a rider account.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔'));
+      await releaseUnverifiedLogin(this.db, c, owner.id);
       if (!a.ownerCnic) {
         const has = await this.db.one(`SELECT cnic FROM users WHERE id = $1`, [owner.id], c);
         if (!has?.cnic) throw new BadRequestException({ message: tt('Enter the owner\'s CNIC', 'مالک کا شناختی کارڈ نمبر لکھیں'), field: 'ownerCnic' });
@@ -731,6 +737,7 @@ export class RegistrationController {
       // account is not changed and is not linked to the shop (before, it was turned into a store account at once).
       const ph = await this.userFor(c, a.pharmacistPhone!, a.pharmacistName ?? 'Pharmacist', approved ? 'vendor' : 'customer', city);
       if (ph.role === 'rider') throw new ConflictException(tt('The pharmacist\'s number is a rider account. Give another number.', 'فارماسسٹ کا نمبر رائیڈر اکاؤنٹ ہے۔ دوسرا نمبر دیں۔'));
+      if (approved) await releaseUnverifiedLogin(this.db, c, ph.id);
       if (approved && ph.role === 'customer') {
         // A number that has only shopped before can become this store's pharmacist.
         await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [ph.id], c);

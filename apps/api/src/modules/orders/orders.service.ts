@@ -290,6 +290,55 @@ export class OrdersService {
   }
 
   /**
+   * Multi-shop order: the customer cancelled a shop's part. If no part still open pays the full ("main trip")
+   * delivery fee, the open part with the highest normal fee becomes the main trip and pays its normal fee, so
+   * cancelling the main shop cannot keep the extra-stop discount on the others. A part that a rider already
+   * took, or that was paid online, is left as it is (the company carries the difference there).
+   * Returns the order whose fee went up, if any.
+   */
+  async replanGroupDelivery(groupId: string, c: PoolClient): Promise<{ orderId: string; customerId: string; fee: number; status: OrderStatus } | null> {
+    await this.db.query(`SELECT id FROM order_groups WHERE id = $1 FOR UPDATE`, [groupId], c);
+    const parts = (await this.db.query(
+      `SELECT id, customer_id, status, rider_id, payment_status, delivery_fee, delivery_fee_normal, total_amount
+       FROM orders WHERE group_id = $1 AND delivery_mode = 'platform_rider' AND status NOT IN ('cancelled','rejected')
+       FOR UPDATE`, [groupId], c)).rows;
+    if (!parts.length) return null;
+    if (parts.some((p) => p.delivery_fee_normal == null || Number(p.delivery_fee) >= Number(p.delivery_fee_normal))) return null;
+    const open = parts
+      .filter((p) => ['pending_payment', 'placed', 'accepted', 'ready_for_pickup'].includes(p.status) && !p.rider_id && p.payment_status !== 'paid')
+      .sort((a, b) => Number(b.delivery_fee_normal) - Number(a.delivery_fee_normal));
+    const lead = open[0];
+    if (!lead) return null;
+    const fee = Number(lead.delivery_fee_normal);
+    const diff = round2(fee - Number(lead.delivery_fee));
+    if (diff <= 0) return null;
+    const notice = `The other shop's part of this order was cancelled, so this shop is now the main delivery trip. Delivery fee is Rs ${fee} (was Rs ${Number(lead.delivery_fee)}).`;
+    await this.db.query(
+      `UPDATE orders SET delivery_fee = $2, total_amount = total_amount + $3, rider_fee = $4,
+         customer_notice = TRIM(BOTH E'\n' FROM COALESCE(customer_notice, '') || E'\n' || $5), updated_at = NOW()
+       WHERE id = $1`, [lead.id, fee, diff, riderShare(fee), notice], c);
+    await this.db.query(
+      `UPDATE order_groups g SET delivery_fee = x.fee, delivery_saving = GREATEST(0, x.normal - x.fee), total_amount = x.total, updated_at = NOW()
+       FROM (SELECT COALESCE(sum(delivery_fee),0) AS fee, COALESCE(sum(COALESCE(delivery_fee_normal, delivery_fee)),0) AS normal,
+                    COALESCE(sum(total_amount),0) AS total
+             FROM orders WHERE group_id = $1 AND status NOT IN ('cancelled','rejected')) x
+       WHERE g.id = $1`, [groupId], c);
+    return { orderId: lead.id, customerId: lead.customer_id, fee, status: lead.status as OrderStatus };
+  }
+
+  /** Customer cancels one order; in a multi-shop order the delivery fees of the other shops are planned again. */
+  async cancelByCustomer(orderId: string, customerId: string, reason?: string) {
+    const moved = await this.db.tx(async (c) => {
+      const o = await this.db.one(`SELECT group_id FROM orders WHERE id = $1`, [orderId], c);
+      await this.transition(orderId, 'cancelled', customerId, reason, c);
+      return o?.group_id ? this.replanGroupDelivery(o.group_id, c) : null;
+    });
+    if (moved) this.rt.toUser(moved.customerId, 'order.status', { orderId: moved.orderId, status: moved.status, at: new Date().toISOString(),
+      note: `Delivery fee is now Rs ${moved.fee}` });
+    return { ok: true };
+  }
+
+  /**
    * Pharmacy accepts an order the customer updated, but has less of a medicine whose quantity the customer raised.
    * It sends what it has: never less than its own bill said (a cut below the bill needs the customer's yes through
    * "Bill badlein"), never more than the customer asked. The bill, stock and commission follow; the customer is told.
@@ -392,7 +441,8 @@ export class OrdersService {
       if (o.rider_user_id !== riderUserId) throw new ForbiddenException(tt('This order is not yours.', 'یہ آرڈر آپ کا نہیں۔'));
       if (o.status !== 'picked_up') throw new ConflictException(`Order is ${o.status}`);
       if (o.delivery_otp_attempts >= 5) throw new ForbiddenException(tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
-      if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
+      // A wrong code is counted here, under the row lock, so many tries sent at once cannot all pass the limit.
+      if (o.delivery_otp !== otp) return { wrong: await this.countWrongOtp(orderId, c) };
       await this.transition(orderId, 'delivered', riderUserId, undefined, c);
       if (o.payment_method === 'COD') {
         await this.db.query(`UPDATE orders SET payment_status = 'paid' WHERE id = $1`, [orderId], c);
@@ -408,15 +458,20 @@ export class OrdersService {
       }
       return o;
     });
-    if (!out) await this.wrongDeliveryOtp(orderId);
+    if ('wrong' in out) this.wrongDeliveryOtp(out.wrong);
     return { ok: true, orderId: out.id };
   }
 
-  /** A wrong delivery code is counted for real (5 wrong = locked), then reported. */
-  private async wrongDeliveryOtp(orderId: string): Promise<never> {
+  /** Counts one wrong delivery code inside the caller's locked transaction; returns the new count. */
+  private async countWrongOtp(orderId: string, c: PoolClient): Promise<number> {
     const r = await this.db.one(
-      `UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1 RETURNING delivery_otp_attempts`, [orderId]);
-    const left = Math.max(0, 5 - Number(r?.delivery_otp_attempts ?? 5));
+      `UPDATE orders SET delivery_otp_attempts = delivery_otp_attempts + 1 WHERE id = $1 RETURNING delivery_otp_attempts`, [orderId], c);
+    return Number(r?.delivery_otp_attempts ?? 5);
+  }
+
+  /** Reports a wrong delivery code (5 wrong = locked). */
+  private wrongDeliveryOtp(attempts: number): never {
+    const left = Math.max(0, 5 - attempts);
     throw new BadRequestException(left > 0
       ? tt(`Wrong code. Check it and enter it again (${left} tries left).`, `کوڈ غلط ہے۔ دوبارہ چیک کر کے لکھیں (${left} کوشش باقی)۔`)
       : tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
@@ -428,16 +483,16 @@ export class OrdersService {
       const o = await this.db.one(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId], c);
       if (o.delivery_mode === 'platform_rider') throw new ForbiddenException('Platform rider must confirm');
       if (o.delivery_otp_attempts >= 5) throw new ForbiddenException(tt('Too many wrong codes. Contact support.', 'بہت دفعہ غلط کوڈ۔ سپورٹ سے رابطہ کریں۔'));
-      if (o.delivery_otp !== otp) return null; // counted below, outside this (rolled back) transaction
+      if (o.delivery_otp !== otp) return { wrong: await this.countWrongOtp(orderId, c) };
       if (o.status === 'ready_for_pickup') await this.transition(orderId, 'picked_up', actorUserId, undefined, c);
       await this.transition(orderId, 'delivered', actorUserId, undefined, c);
       if (o.payment_method === 'COD') await this.db.query(`UPDATE orders SET payment_status='paid' WHERE id=$1`, [orderId], c);
       await this.ledger.settleOrder(orderId, c);
       await this.outbox.emit(c, 'order.delivered', { order: o.order_number });
-      return { ok: true };
+      return { ok: true as const, wrong: undefined as number | undefined };
     });
-    if (!res) await this.wrongDeliveryOtp(orderId);
-    return res;
+    if (res.wrong !== undefined) this.wrongDeliveryOtp(res.wrong);
+    return { ok: true };
   }
 
   async assertStoreCanSell(storeId: string, c: PoolClient) {

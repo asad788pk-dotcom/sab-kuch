@@ -36,6 +36,11 @@ const Env = z.object({
   OTP_MAX_PER_IP_HOUR: z.coerce.number().int().min(1).default(100),
   /** Local testing only: keep recent codes in memory and show them at /v1/dev/otp. Never set on a live server. */
   DEV_OTP_INBOX: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Staff first-time setup by SMS code alone (number + SMS code -> own password + authenticator). Off by default:
+   *  one SMS code (a SIM swap, a mistyped number) must not be enough to become staff, so new or reset staff get the
+   *  owner's one-time password instead. 'auto' = on only for the home test (DEV_OTP_INBOX), where every code is
+   *  already readable on the code page anyway. */
+  STAFF_SMS_SETUP: z.enum(['true', 'false', 'auto']).default('auto'),
   SMS_PROVIDER: z.string().default('console'),
   /**
    * Online test server only (local-test/ONLINE-TEST.bat): the numbers in TEST_PHONES log in with this fixed
