@@ -8,6 +8,17 @@ import { LangSwitch } from '@/components/Lang';
 
 interface VerifyRes { accessToken: string; refreshToken: string; user: { role: string; storeIds?: string[]; pharmacistStoreIds?: string[] } }
 
+/** True only on a test server that lists this number among its test accounts (/test/accounts is 404 on a live
+ *  server). A ?test= link for any other number must not log the tab in: it could sign a person into an account
+ *  someone else made, and whatever they then type (CNIC, bank account) would land in that account. */
+async function isTestAccount(phone: string): Promise<boolean> {
+  try {
+    const r = await api<{ accounts?: { phone: string }[] }>('/test/accounts');
+    const local = phone.replace(/^\+92/, '0');
+    return !!r.accounts?.some((a) => a.phone === local);
+  } catch { return false; }
+}
+
 /** Test servers only: the code the server just made for this test number (home test, code inbox) or the test
  *  password (internet test: from the start page's links.json, else 786786). null = type it by hand. */
 async function testSecret(phone: string, m: 'otp' | 'password'): Promise<string | null> {
@@ -54,6 +65,8 @@ export default function LoginPage() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('test') ?? '';
     if (!/^03\d{9}$/.test(p)) return;
+    void (async () => {
+    if (!(await isTestAccount(p))) { setPhone(p); return; } // live server or not a test number: just fill the number
     try { if (sessionStorage.getItem('sab_test_done_' + p) === '1') return; sessionStorage.setItem('sab_test_done_' + p, '1'); } catch { /* go on */ }
     pickTabOnly(true);
     setPhone(p);
@@ -67,6 +80,7 @@ export default function LoginPage() {
       setCode(secret);
       await finish(r.phone, m, secret);
     });
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

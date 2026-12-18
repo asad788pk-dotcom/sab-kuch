@@ -1,6 +1,6 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException,
   OnModuleDestroy, OnModuleInit,
 } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
@@ -38,6 +38,11 @@ const LATE_OFFER_EVERY_MS = 5_000;
 const MAX_STORES_PER_REQUEST = 25;
 /** "Nuskha dobara parhein": AI re-reads per pharmacy per request. */
 const REREAD_LIMIT = 3;
+/** Requests one customer may send per hour, and may have open at once (each one pages pharmacies and may start an AI reading). */
+const RX_REQUESTS_PER_HOUR = 20;
+const RX_OPEN_MAX = 8;
+const RX_OPEN_STATUSES = `('uploaded','ocr_processing','ocr_done','ocr_failed','broadcasted','quoted')`;
+
 /** Customer photo checks per hour (each one is an AI call). */
 const PHOTO_CHECKS_PER_HOUR = 40;
 
@@ -144,6 +149,7 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException(inp.kind === 'medicine_photo' ? tt('Add a photo of the medicine box or strip.', 'دوا کے ڈبے یا پتّے کی تصویر لگائیں۔') : tt('Add 1 to 5 photos.', '1 سے 5 تصویریں لگائیں۔'));
     }
     for (const f of files) this.assertPhoto(f);
+    await this.assertRequestRoom(customerId); // cheap early refusal, before photos are stored
     const city = await this.db.one(
       `SELECT c.id, cv.search_radius_m FROM cities c
        JOIN verticals v ON v.slug = 'pharmacy' AND v.is_active
@@ -165,12 +171,20 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
     const checked = checkIds.map((id) => byId.get(id)!);
     const keys: string[] = [...checked.map((c) => c.image_key as string),
       ...await Promise.all(files.map((f) => this.storage.put(`rx/${customerId}`, f.buffer, f.mimetype)))];
-    const req = await this.db.one(
-      `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
-          image_urls, customer_note, broadcast_radius_m, kind, customer_items, supply_days)
-       VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9,$10,$11,$12) RETURNING id, status, kind, supply_days, expires_at`,
-      [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m,
-       inp.kind, items.length ? JSON.stringify(items) : null, supplyDays]);
+    // Count and insert under one per-customer lock, so parallel sends can't slip past the limit.
+    const req = await this.db.tx(async (c) => {
+      await this.db.query(`SELECT pg_advisory_xact_lock(hashtext('rx_create:' || $1))`, [customerId], c);
+      await this.assertRequestRoom(customerId, c).catch(async (e) => {
+        if (checked.length) await this.db.query(`UPDATE rx_photo_checks SET used_at=NULL WHERE id = ANY($1::uuid[])`, [checked.map((x) => x.id)]);
+        throw e;
+      });
+      return this.db.one(
+        `INSERT INTO prescription_requests (customer_id, city_id, address_id, delivery_address, delivery_location,
+            image_urls, customer_note, broadcast_radius_m, kind, customer_items, supply_days)
+         VALUES ($1,$2,$3,$4,ST_SetSRID(ST_MakePoint($5,$6),4326)::geography,$7,$8,$9,$10,$11,$12) RETURNING id, status, kind, supply_days, expires_at`,
+        [customerId, city.id, inp.addressId ?? null, inp.addressText, inp.lng, inp.lat, keys, inp.note ?? null, city.search_radius_m,
+         inp.kind, items.length ? JSON.stringify(items) : null, supplyDays], c);
+    });
 
     if (inp.kind === 'medicine_list' && !keys.length) {
       // Nothing to read: the typed list goes straight to nearby pharmacies.
@@ -205,6 +219,22 @@ export class PrescriptionsService implements OnModuleInit, OnModuleDestroy {
       attempts: 3, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: true,
     });
     return { ...req, status: sent ? 'broadcasted' : 'expired' };
+  }
+
+  /** Refuses a new request when this customer sent too many in the last hour or has too many still open. */
+  private async assertRequestRoom(customerId: string, c?: PoolClient) {
+    const r = await this.db.one<{ hour: number; open: number }>(
+      `SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS hour,
+              COUNT(*) FILTER (WHERE status IN ${RX_OPEN_STATUSES} AND (expires_at IS NULL OR expires_at > NOW()))::int AS open
+         FROM prescription_requests WHERE customer_id = $1 AND created_at > NOW() - INTERVAL '2 days'`, [customerId], c);
+    if ((r?.open ?? 0) >= RX_OPEN_MAX) {
+      throw new HttpException(tt(`You already have ${RX_OPEN_MAX} requests waiting. Wait for those or cancel one, then send again.`,
+        `آپ کی ${RX_OPEN_MAX} درخواستیں پہلے سے انتظار میں ہیں۔ ان کا جواب آنے دیں یا ایک منسوخ کریں، پھر دوبارہ بھیجیں۔`), 429);
+    }
+    if ((r?.hour ?? 0) >= RX_REQUESTS_PER_HOUR) {
+      throw new HttpException(tt('Too many requests in the last hour. Please try again a little later.',
+        'پچھلے ایک گھنٹے میں بہت زیادہ درخواستیں بھیجی گئیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔'), 429);
+    }
   }
 
   /** Lines the customer typed, in the same shape as the AI draft so the pharmacist workbench treats them alike. */

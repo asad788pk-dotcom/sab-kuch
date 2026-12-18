@@ -45,6 +45,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _autoTestLogin() async {
+    // Only a test account on a test server logs in by itself; on a live server the link just fills the number.
+    if (!await isTestAccount(apiBase, _phone.text.trim())) return;
     await _send();
     if (!mounted || _sentTo == null) return;
     final s = await testLoginSecret(apiBase, _sentTo!, usesPassword: _usesPassword);

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHmac, randomInt } from 'crypto';
@@ -120,6 +120,7 @@ export class StaffAuthService {
   // ------------------------------------------------------------------ first-time setup
   /** Sends an SMS code only to a staff number that has no password yet. Same answer for every number. */
   async setupCode(rawPhone: string, ip?: string) {
+    this.smsSetupAllowed();
     const phone = this.phoneOrNull(rawPhone);
     const u = phone ? await this.staffUser(phone) : null;
     if (u && !u.password_hash) await this.auth.requestOtp(phone!, ip, { allowTestCode: false });
@@ -128,6 +129,7 @@ export class StaffAuthService {
   }
 
   async setup(rawPhone: string, code: string, password: string, ip?: string) {
+    this.smsSetupAllowed();
     const phone = this.phoneOrNull(rawPhone);
     if (!phone) throw new UnauthorizedException(GENERIC_FAIL);
     const pre = await this.staffUser(phone);
@@ -170,6 +172,15 @@ export class StaffAuthService {
   }
 
   // ------------------------------------------------------------------ helpers
+  /** See STAFF_SMS_SETUP: off, the only way to a first password is the owner's one-time password. */
+  private smsSetupAllowed() {
+    const on = env.STAFF_SMS_SETUP === 'true' || (env.STAFF_SMS_SETUP === 'auto' && env.DEV_OTP_INBOX);
+    if (!on) {
+      throw new ForbiddenException(tt('Ask the owner for a one-time password, then log in with your number and that password.',
+        'مالک سے ایک دفعہ کا پاس ورڈ لیں، پھر اپنے نمبر اور اسی پاس ورڈ سے لاگ ان کریں۔'));
+    }
+  }
+
   private async enrollAnswer(userId: string, phone: string) {
     // Keep the same secret until it is confirmed, so a reload doesn't break a half-done scan.
     const row = await this.db.one(`SELECT totp_secret_enc FROM staff_credentials WHERE user_id = $1`, [userId]);

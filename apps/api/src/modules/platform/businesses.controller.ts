@@ -21,6 +21,7 @@ import {
   assertPublicWebhookUrl, bool, lat, lng, money, newApiKey, newPublicCode, newWebhookSecret, nullable, optional, parse, phone, trim,
 } from './platform.util';
 import { t as tt } from '../../common/i18n';
+import { releaseUnverifiedLogin } from '../auth/release-unverified';
 
 const cnic = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.string().trim()
   .regex(/^\d{5}-?\d{7}-?\d$/, tt('CNIC must have 13 digits (12345-1234567-1)', 'شناختی کارڈ نمبر 13 ہندسوں کا ہونا چاہیے (12345-1234567-1)'))
@@ -172,6 +173,7 @@ export class BusinessesController {
            cnic = COALESCE(users.cnic, EXCLUDED.cnic), registered_at = COALESCE(users.registered_at, NOW())
          RETURNING id, role::text AS role`, [a.ownerPhone, a.ownerName, city, a.ownerCnic ?? null], c))!;
       if (owner.role === 'rider') throw new ConflictException({ message: tt('This number is a rider account.', 'یہ نمبر رائیڈر اکاؤنٹ ہے۔'), field: 'ownerPhone' });
+      await releaseUnverifiedLogin(this.db, c, owner.id);
       if (owner.role === 'customer') await this.db.query(`UPDATE users SET role = 'vendor' WHERE id = $1`, [owner.id], c);
       await this.db.query(
         `UPDATE users SET father_name = COALESCE($2, father_name), cnic_expiry = COALESCE($3::date, cnic_expiry),

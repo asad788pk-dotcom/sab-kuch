@@ -70,13 +70,22 @@ export function parseDelimited(text: string): unknown[][] {
   });
 }
 
-/** The files inside a zip (only the ones asked for), using the zip's central directory. */
-function unzip(buf: Buffer, wanted: (name: string) => boolean): Map<string, Buffer> {
-  const out = new Map<string, Buffer>();
+/** Hard limits for an uploaded .xlsx, so one crafted file cannot use up the shared server's memory or time. */
+const XLSX_MAX_ENTRIES = 2_000; // files listed in the zip
+const XLSX_MAX_PART = 8_000_000; // one unpacked XML part
+const XLSX_MAX_TOTAL = 16_000_000; // all unpacked parts together
+const XLSX_MAX_COLS = 256; // cells further right than column IV are ignored
+const XLSX_MAX_ROW_TEXT = 200_000; // one <row> of XML
+
+type ZipEntry = { name: string; method: number; size: number; raw: number; local: number };
+
+/** The zip's central directory: the first entry for each name only, with sane bounds. */
+function zipIndex(buf: Buffer): Map<string, ZipEntry> {
+  const out = new Map<string, ZipEntry>();
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66_000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('not a zip');
-  const count = buf.readUInt16LE(eocd + 10);
+  const count = Math.min(buf.readUInt16LE(eocd + 10), XLSX_MAX_ENTRIES);
   let p = buf.readUInt32LE(eocd + 16);
   for (let n = 0; n < count && p + 46 <= buf.length; n++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) break;
@@ -84,44 +93,104 @@ function unzip(buf: Buffer, wanted: (name: string) => boolean): Map<string, Buff
     const nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), local = buf.readUInt32LE(p + 42);
     const name = buf.toString('utf8', p + 46, p + 46 + nl);
     p += 46 + nl + xl + cl;
-    if (!wanted(name) || raw > 40_000_000) continue;
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const data = buf.subarray(start, start + size);
-    out.set(name, method === 0 ? Buffer.from(data) : inflateRawSync(data, { maxOutputLength: 40_000_000 }));
+    if (!out.has(name)) out.set(name, { name, method, size, raw, local });
+  }
+  return out;
+}
+
+/** Unpacks the named parts only, once each, within the size budget. */
+function unzip(buf: Buffer, names: string[]): Map<string, Buffer> {
+  const index = zipIndex(buf);
+  const out = new Map<string, Buffer>();
+  const usedStreams = new Set<number>();
+  let total = 0;
+  for (const name of new Set(names)) {
+    const e = index.get(name);
+    if (!e || usedStreams.has(e.local)) continue; // two names on one stored stream: a crafted file
+    if (e.local + 30 > buf.length || e.raw > XLSX_MAX_PART) continue;
+    const start = e.local + 30 + buf.readUInt16LE(e.local + 26) + buf.readUInt16LE(e.local + 28);
+    if (start > buf.length) continue;
+    const budget = Math.min(XLSX_MAX_PART, XLSX_MAX_TOTAL - total);
+    if (budget <= 0) break;
+    const data = buf.subarray(start, start + e.size);
+    let part: Buffer;
+    if (e.method === 0) part = Buffer.from(data.subarray(0, budget));
+    else if (e.method === 8) {
+      try { part = inflateRawSync(data, { maxOutputLength: budget }); } catch { continue; } // larger than allowed, or broken
+    } else continue;
+    usedStreams.add(e.local);
+    total += part.length;
+    out.set(name, part);
   }
   return out;
 }
 
 const xmlText = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
+/** Each <tag ...>inner</tag> in order, found with indexOf (linear time even when a closing tag is missing). */
+function* elements(xml: string, tag: string, maxInner = Infinity): Generator<{ attrs: string; inner: string }> {
+  const open = '<' + tag, close = '</' + tag + '>';
+  let i = 0;
+  for (;;) {
+    const s = xml.indexOf(open, i);
+    if (s < 0) return;
+    const next = xml[s + open.length];
+    if (next !== '>' && next !== ' ' && next !== '/' && next !== '\t' && next !== '\n' && next !== '\r') { i = s + open.length; continue; }
+    const gt = xml.indexOf('>', s);
+    if (gt < 0) return;
+    const attrs = xml.slice(s + open.length, gt);
+    if (attrs.endsWith('/')) { yield { attrs: attrs.slice(0, -1), inner: '' }; i = gt + 1; continue; }
+    const e = xml.indexOf(close, gt + 1);
+    if (e < 0) return;
+    if (e - gt - 1 <= maxInner) yield { attrs, inner: xml.slice(gt + 1, e) };
+    i = e + close.length;
+  }
+}
+
+const attr = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
+
 /** First sheet of an .xlsx as rows of cells. */
 export function parseXlsx(buf: Buffer): unknown[][] {
-  const files = unzip(buf, (n) => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
-  const shared = [...(files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText(m[1]));
+  const meta = unzip(buf, ['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']);
   // The first sheet in the workbook's order (not always sheet1.xml).
   let sheetPath = 'xl/worksheets/sheet1.xml';
-  const wb = files.get('xl/workbook.xml')?.toString('utf8') ?? '';
-  const rid = /<sheet\b[^>]*r:id="([^"]+)"/.exec(wb)?.[1];
-  const rels = files.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? '';
-  const target = rid ? new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*Target="([^"]+)"`).exec(rels)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${rid}"`).exec(rels)?.[1] : undefined;
+  const wb = meta.get('xl/workbook.xml')?.toString('utf8') ?? '';
+  const firstSheet = elements(wb, 'sheet').next().value;
+  const rid = firstSheet ? attr(firstSheet.attrs, 'r:id') : undefined;
+  const rels = meta.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? '';
+  let target: string | undefined;
+  if (rid) for (const r of elements(rels, 'Relationship')) if (attr(r.attrs, 'Id') === rid) { target = attr(r.attrs, 'Target'); break; }
   if (target) sheetPath = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
-  const sheet = (files.get(sheetPath) ?? [...files.entries()].find(([k]) => k.startsWith('xl/worksheets/'))?.[1])?.toString('utf8');
+  if (!/^xl\/worksheets\/[\w.-]+\.xml$/.test(sheetPath)) sheetPath = 'xl/worksheets/sheet1.xml';
+  const index = zipIndex(buf);
+  if (!index.has(sheetPath)) sheetPath = [...index.keys()].find((k) => /^xl\/worksheets\/[\w.-]+\.xml$/.test(k)) ?? sheetPath;
+  const files = unzip(buf, [sheetPath, 'xl/sharedStrings.xml']);
+  const sheet = files.get(sheetPath)?.toString('utf8');
   if (!sheet) throw new Error('no sheet');
-  const col = (ref: string) => [...ref.replace(/\d+/g, '')].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const sharedXml = files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '';
+  const shared: string[] = [];
+  for (const si of elements(sharedXml, 'si')) shared.push(xmlText(si.inner));
+  /** "AB12" -> 27; null for a reference past column IV. */
+  const col = (letters: string) => {
+    const n = [...letters].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    return n < XLSX_MAX_COLS ? n : null;
+  };
   const rows: unknown[][] = [];
-  for (const rm of sheet.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+  for (const rm of elements(sheet, 'row', XLSX_MAX_ROW_TEXT)) {
     const row: unknown[] = [];
-    for (const cm of rm[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = cm[1], inner = cm[2] ?? '';
-      const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
-      const t = /\bt="([^"]+)"/.exec(attrs)?.[1];
-      const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
+    for (const cm of elements(rm.inner, 'c')) {
+      const attrs = cm.attrs, inner = cm.inner;
+      const ref = /^([A-Z]{1,3})\d+$/.exec(attr(attrs, 'r') ?? '')?.[1];
+      const at = ref ? col(ref) : row.length;
+      if (at === null || at >= XLSX_MAX_COLS) continue;
+      const t = attr(attrs, 't');
+      const v = elements(inner, 'v').next().value?.inner;
       let val: unknown = '';
       if (t === 's' && v != null) val = shared[Number(v)] ?? '';
-      else if (t === 'inlineStr') val = xmlText(/<is>([\s\S]*?)<\/is>/.exec(inner)?.[1] ?? '');
+      else if (t === 'inlineStr') val = xmlText(elements(inner, 'is').next().value?.inner ?? '');
       else if (t === 'str') val = xmlText(v ?? '');
       else if (v != null) val = Number.isFinite(Number(v)) ? Number(v) : xmlText(v);
-      row[ref ? col(ref) : row.length] = val;
+      row[at] = val;
     }
     rows.push(Array.from(row, (c) => c ?? ''));
     if (rows.length > MAX_ROWS + 20) break;

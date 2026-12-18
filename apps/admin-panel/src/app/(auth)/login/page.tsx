@@ -107,7 +107,7 @@ export default function LoginPage() {
             const r = await post<{ message: string }>('/staff/setup/code', { phone });
             setInfo(r.message); setMode('setup');
           }); }}>
-            <p className="mb-3 text-sm text-black/70">{tx('Did the owner make you staff? Enter your number to get an SMS code, then make your password.', 'مالک نے آپ کو اسٹاف بنایا ہے؟ اپنا نمبر لکھیں، SMS کوڈ آئے گا۔ پھر اپنا پاس ورڈ بنائیں۔')}</p>
+            <p className="mb-3 text-sm text-black/70">{tx('Did the owner make you staff? Usually the owner gives you a one-time password: go back and log in with your number and that password. Only where the owner has switched SMS setup on, enter your number here to get an SMS code.', 'مالک نے آپ کو اسٹاف بنایا ہے؟ عام طور پر مالک آپ کو ایک دفعہ کا پاس ورڈ دیتا ہے: واپس جا کر اپنے نمبر اور اسی پاس ورڈ سے لاگ ان کریں۔ صرف جہاں مالک نے SMS سیٹ اپ کھولا ہو، یہاں نمبر لکھ کر SMS کوڈ منگوائیں۔')}</p>
             <p className="mb-3 rounded bg-black/5 p-2 text-xs text-black/70">{tx('Owner: no SMS code needed. Run ADMIN-PASSWORD.bat on the server computer to make your password, then press Back to login.', 'مالک: SMS کوڈ کی ضرورت نہیں۔ سرور والے کمپیوٹر پر ADMIN-PASSWORD.bat چلا کر اپنا پاس ورڈ بنائیں، پھر واپس لاگ ان۔')}</p>
             <label className="block text-sm font-semibold">{tx('Mobile number', 'موبائل نمبر')}
               <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className={input} />

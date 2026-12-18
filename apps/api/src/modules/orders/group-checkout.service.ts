@@ -358,6 +358,8 @@ export class GroupCheckoutService {
       if (['pending_payment', 'placed'].includes(o.status)) { await this.orders.transition(o.id, 'cancelled', customerId, reason); cancelled++; }
       else if (!['cancelled', 'rejected', 'delivered'].includes(o.status)) started++;
     }
+    // Parts already being packed stay: one of them may now be the main delivery trip.
+    if (cancelled && started) await this.db.tx((c) => this.orders.replanGroupDelivery(groupId, c));
     return { ok: true, cancelled, started,
       message: started ? tt(`${started} shop(s) have started work; contact the helpline to cancel them.`, `${started} دکان(وں) نے کام شروع کر دیا، انہیں کینسل کرنے کے لیے ہیلپ لائن سے رابطہ کریں۔`) : undefined };
   }

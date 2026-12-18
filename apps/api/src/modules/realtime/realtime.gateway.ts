@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketGateway, WebSocketServer,
@@ -8,7 +8,7 @@ import { WS_NAMESPACE, type ClientToServerEvents, type ServerToClientEvents } fr
 import type { AuthUser } from '../../common/auth/auth.types';
 import { corsOrigins } from '../../config/env';
 import { securityEvent } from '../../common/security/security-log';
-import { userStatus } from '../../common/auth/active-users';
+import { currentStoreClaims, userStatus } from '../../common/auth/active-users';
 import { can } from '../../common/auth/permissions';
 import { DatabaseService } from '../../database/database.service';
 import { DispatchService } from '../dispatch/dispatch.service';
@@ -26,7 +26,7 @@ type S = Socket<ClientToServerEvents, ServerToClientEvents, {}, { user: AuthUser
  * can emit to any room.
  */
 @WebSocketGateway({ namespace: WS_NAMESPACE, cors: { origin: corsOrigins.length ? corsOrigins : true } })
-export class RealtimeGateway implements OnGatewayConnection {
+export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   private log = new Logger(RealtimeGateway.name);
   @WebSocketServer() server: Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -42,6 +42,7 @@ export class RealtimeGateway implements OnGatewayConnection {
       const user = this.jwt.verify<AuthUser>(String(client.handshake.auth?.token ?? ''), { algorithms: ['HS256'] });
       const st = await userStatus(this.db, user.sub);
       if (!st.active || (user.amr === 'mfa' && st.role !== user.role)) throw new Error('inactive');
+      if (user.amr !== 'mfa') Object.assign(user, await currentStoreClaims(this.db, user));
       client.data.user = user;
       await client.join(`user:${user.sub}`);
       for (const id of user.storeIds ?? []) await client.join(`store:${id}`);
@@ -50,6 +51,52 @@ export class RealtimeGateway implements OnGatewayConnection {
     } catch (e) {
       if (client.handshake.auth?.token) securityEvent('socket.bad_token', client.handshake.address, (e as Error)?.message?.slice(0, 40));
       client.disconnect(true);
+    }
+  }
+
+  private sweepTimer?: NodeJS.Timeout;
+
+  onModuleInit() {
+    this.sweepTimer = setInterval(() => this.sweep().catch((e) => this.log.warn(`socket check failed: ${e?.message}`)), 60_000);
+    this.sweepTimer.unref?.();
+  }
+
+  onModuleDestroy() {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  /**
+   * Once a minute, every live connection is checked again. A socket only reads its token when it connects,
+   * so without this a closed account, a changed staff role, a removed store member or a logged-out device
+   * kept its rooms for as long as the connection stayed open.
+   */
+  async sweep() {
+    const sockets = (this.server as unknown as { sockets?: Map<string, S> }).sockets;
+    if (!sockets?.size) return;
+    const liveSession = new Map<string, boolean>();
+    const now = Math.floor(Date.now() / 1000);
+    for (const s of [...sockets.values()]) {
+      const user = s.data.user;
+      if (!user) continue;
+      const st = await userStatus(this.db, user.sub);
+      if (!st.active || (user.amr === 'mfa' && st.role !== user.role)) { s.disconnect(true); continue; }
+      // Past the token's time the connection lives only while the person still has an open login of that kind.
+      const exp = (user as AuthUser & { exp?: number }).exp;
+      if (exp && exp < now) {
+        const key = `${user.sub}:${user.amr === 'mfa' ? 'staff' : 'app'}`;
+        if (!liveSession.has(key)) {
+          const r = await this.db.one(
+            `SELECT 1 AS ok FROM refresh_tokens WHERE user_id = $1 AND kind = $2 AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1`,
+            [user.sub, user.amr === 'mfa' ? 'staff' : 'app']);
+          liveSession.set(key, !!r);
+        }
+        if (!liveSession.get(key)) { s.disconnect(true); continue; }
+      }
+      if (user.amr !== 'mfa' && user.storeIds?.length) {
+        const cur = await currentStoreClaims(this.db, user);
+        for (const id of user.storeIds) if (!cur.storeIds?.includes(id)) await s.leave(`store:${id}`);
+        Object.assign(user, cur);
+      }
     }
   }
 
