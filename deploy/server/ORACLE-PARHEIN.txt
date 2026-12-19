@@ -1,0 +1,120 @@
+SAB KUCH: Oracle کے مفت سرور پر لگانے کا طریقہ
+==============================================
+
+یہ ایک دفعہ کا کام ہے، تقریباً ایک گھنٹہ۔ اس کے بعد SAB KUCH ہر وقت آن رہے گا، لنک نہیں بدلے گا، اور GitHub پر ہر نئی تبدیلی 5 منٹ میں خود سرور پر آ جائے گی۔
+کمپیوٹر پر Chrome میں کرنا آسان ہے۔ موبائل پر بھی ہو جاتا ہے، مگر کاپی پیسٹ مشکل ہوتا ہے۔
+کوئی پاس ورڈ کسی کو نہ بھیجیں، Claude کو بھی نہیں۔ کسی قدم پر رکیں تو اسکرین کی تصویر Claude کو بھیج دیں۔
+
+
+قدم 1: Oracle اکاؤنٹ بنائیں
+--------------------------
+1. Chrome میں کھولیں: https://cloud.oracle.com/free اور "Start for free" دبائیں۔
+2. ملک Pakistan، نام، ای میل لکھیں اور ای میل میں آیا ہوا لنک کھولیں۔
+3. Home Region میں "UAE East (Dubai)" چنیں۔ یہ بعد میں نہیں بدلتا، اور مفت سرور صرف اسی علاقے میں بنتا ہے۔
+4. موبائل نمبر اور کارڈ کی تصدیق کریں۔ کارڈ صرف تصدیق کے لیے ہے۔
+5. بعد میں کبھی "Upgrade to Pay As You Go" نہ دبائیں۔ جب تک یہ نہ دبائیں، کوئی بل نہیں بنتا۔
+اکاؤنٹ تیار ہونے میں کبھی کچھ منٹ لگتے ہیں، ای میل آ جائے گی۔
+
+
+قدم 2: Cloud Shell کھولیں اور چابی بنائیں
+---------------------------------------
+Cloud Shell براؤزر کے اندر ایک کالی اسکرین ہے جہاں کمانڈ لکھتے ہیں۔ کمپیوٹر پر کچھ انسٹال نہیں کرنا پڑتا۔
+1. Oracle میں لاگ ان کریں۔ اوپر دائیں طرف "Developer tools" والا نشان دبائیں اور "Cloud Shell" چنیں۔ کھلنے میں 1-2 منٹ لگتے ہیں۔
+2. اس میں یہ کمانڈ چپکا کر Enter دبائیں:
+    ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub
+3. آخر میں ssh-ed25519 سے شروع ہونے والی ایک لمبی لائن آئے گی۔ اسے پوری کاپی کر لیں۔ یہ خفیہ نہیں ہے۔
+
+
+قدم 3: مفت سرور بنائیں
+--------------------
+1. اوپر بائیں مینو (تین لکیریں) > Compute > Instances > "Create instance"۔
+2. Name میں لکھیں: sabkuch
+3. Image میں "Change image" > Ubuntu > "Canonical Ubuntu 24.04" چنیں (Minimal نہیں)۔
+4. Shape میں "Change shape" > "Ampere" > VM.Standard.A1.Flex چنیں۔ OCPU میں 2 اور Memory میں 12 لکھیں۔ ساتھ "Always Free-eligible" لکھا نظر آنا چاہیے۔
+5. Networking میں نیا نیٹ ورک (Create new virtual cloud network) اور نیا public subnet رہنے دیں، اور "Assign a public IPv4 address" آن ہو۔
+6. SSH keys میں "Paste public keys" چنیں اور قدم 2 والی لائن چپکائیں۔
+7. "Create" دبائیں۔ 2-3 منٹ میں حالت "Running" ہو جائے گی۔ وہاں لکھا "Public IP address" (جیسے 141.147.10.20) کاپی کر لیں۔
+
+اگر "Out of capacity" آئے: اسی صفحے پر Availability domain بدل کر دیکھیں، یا چند گھنٹے بعد دوبارہ کوشش کریں۔ مفت ARM سرور کبھی کبھی فوراً نہیں ملتا۔
+
+
+قدم 4: ویب کے دروازے کھولیں
+--------------------------
+Oracle کی اپنی ایک باہری دیوار ہے، اس میں ویب کے دو دروازے کھولنے ہیں:
+1. سرور کے صفحے پر subnet کا نیلا لنک دبائیں، پھر "Security" یا "Security Lists" میں "Default Security List" کھولیں۔
+2. "Add Ingress Rules" دبائیں اور یہ لکھیں:
+     Source CIDR: 0.0.0.0/0
+     IP Protocol: TCP
+     Destination Port Range: 80,443
+3. "Add Ingress Rules" دبا کر محفوظ کریں۔
+سرور کے اندر والی دیوار setup خود کھول دیتا ہے۔
+
+
+قدم 5 (بہتر ہے): اپنا پکا پتا sabkuch.khawajatraders.pk
+---------------------------------------------------
+khawajatraders.pk کے cPanel میں "Zone Editor" کھولیں اور تین "A Record" بنائیں، تینوں میں سرور کا Public IP:
+     sabkuch
+     pharmacy.sabkuch
+     admin.sabkuch
+یہ نہ کرنا چاہیں تو قدم 6 میں Address پر بس Enter دبا دیں۔ مفت پتا لگ جائے گا جو سرور رہنے تک نہیں بدلتا، جیسے 141-147-10-20.sslip.io
+
+
+قدم 6: SAB KUCH لگائیں
+---------------------
+Cloud Shell میں یہ تین کمانڈ ایک ایک کر کے چلائیں (IP کی جگہ اپنا Public IP لکھیں):
+    ssh ubuntu@141.147.10.20
+پہلی بار "Are you sure you want to continue connecting" آئے تو yes لکھ کر Enter دبائیں۔ پھر:
+    sudo -i
+    apt-get update && apt-get install -y git && git clone https://github.com/asad788pk-dotcom/sab-kuch.git /opt/sabkuch && bash /opt/sabkuch/deploy/server/setup.sh
+setup تین باتیں پوچھے گا:
+1. Address: قدم 5 کیا ہے تو sabkuch.khawajatraders.pk لکھیں، ورنہ بس Enter۔
+2. اپنا موبائل نمبر: یہ ایڈمن پینل کا مالک بنے گا۔
+3. Gemini key: نسخہ پڑھنے والی چابی (کمپیوٹر والی SAB KUCH کی .env فائل میں GEMINI_API_KEY)۔ ابھی نہیں تو Enter۔
+پہلی بار 20 سے 30 منٹ لگتے ہیں۔ آخر میں تین لنک اور ٹیسٹ اکاؤنٹس کا پاس ورڈ آئیں گے۔ انہیں کاپی کر کے رکھ لیں۔
+
+اگر بیچ میں Cloud Shell بند ہو جائے یا رابطہ ٹوٹ جائے: دوبارہ Cloud Shell کھولیں، ssh ubuntu@IP اور sudo -i لکھیں، پھر صرف یہ چلائیں:
+    bash /opt/sabkuch/deploy/server/setup.sh
+یہ وہیں سے جاری کرے گا، پہلے والے جواب یاد رکھتا ہے۔
+
+ایڈمن پینل کا اپنا پاس ورڈ بنانے کے لیے:
+    bash /opt/sabkuch/deploy/server/admin-password.sh
+
+
+قدم 7: ایپس میں نیا لنک
+---------------------
+- مین لنک کھولیں: ٹیسٹرز کا صفحہ وہی ہے، اس پر APK، iPhone اور کمپیوٹر کے لنک ہیں۔ یہی لنک ٹیسٹرز کو WhatsApp کریں۔
+- Android ایپ میں لاگ ان پر "Server" کی جگہ مین لنک لکھیں (جیسے https://sabkuch.khawajatraders.pk)۔ یہ ایک بار کرنا ہے، اب یہ نہیں بدلے گا۔
+- اب کمپیوٹر والا ONLINE ٹیسٹ چلانے کی ضرورت نہیں۔
+
+
+قدم 8: بیک اپ سرور سے باہر رکھیں
+------------------------------
+ہر رات ساڑھے تین بجے بیک اپ بنتا ہے۔ اسے سرور سے باہر Oracle کی مفت اسٹوریج (20 GB) میں بھی رکھیں، تاکہ سرور کو کچھ ہو جائے تو بھی ڈیٹا بچا رہے:
+1. مینو > Storage > Buckets > "Create Bucket"۔ نام sabkuch-backups لکھیں، باقی ویسا ہی رہنے دیں، Create۔
+2. bucket کھولیں > "Pre-authenticated requests" > "Create pre-authenticated request":
+     Target: Bucket
+     Access type: Permit object writes
+     Expiration: ایک سال آگے کی تاریخ
+3. Create کے بعد جو لنک آئے اسے فوراً کاپی کریں۔ یہ دوبارہ نظر نہیں آتا۔
+4. سرور میں (Cloud Shell > ssh > sudo -i) یہ چلائیں:
+    nano /opt/sabkuch/deploy/server/.env.server
+   نیچے BACKUP_UPLOAD_URL= کے بعد لنک چپکائیں۔ Ctrl+O، Enter، Ctrl+X سے محفوظ کر کے بند کریں۔
+5. جانچ کے لیے: bash /opt/sabkuch/deploy/server/backup.sh
+   آخر میں "copied off the server" آئے تو ٹھیک ہے۔
+اس bucket میں سرور کی خفیہ سیٹنگ بھی جاتی ہے، تاکہ نیا سرور پرانا ڈیٹا کھول سکے۔ bucket کو public نہ کریں۔
+ایک سال بعد یہ لنک ختم ہو جائے گا۔ تب نیا لنک بنا کر یہی قدم دہرائیں۔
+
+
+سرور خود کیا کرتا رہتا ہے
+------------------------
+- نئی تبدیلی: آپ GitHub پر merge کریں، 5 منٹ میں سرور خود تازہ ہو جاتا ہے۔
+- خالی ہونے سے بچاؤ: Oracle اس مفت سرور کو واپس لے سکتا ہے اگر 7 دن تک پروسیسر، نیٹ اور میموری تینوں 20% سے کم استعمال ہوں۔ setup ایک چھوٹا محافظ چلاتا ہے جو میموری کا استعمال 25% سے اوپر رکھتا ہے، اور جب ایپ کو جگہ چاہیے تو چھوڑ دیتا ہے۔ آپ کو کچھ نہیں کرنا۔
+- بیک اپ: ہر رات، 14 دن تک سرور پر، اور قدم 8 کے بعد Oracle کی اسٹوریج میں بھی۔ واپس لانا ہو تو Claude سے کہیں۔
+- سرور ری اسٹارٹ ہو جائے تو سسٹم خود دوبارہ چل پڑتا ہے۔
+- باقی روزمرہ کے کام اور اصل گاہکوں سے پہلے کی تیاری: SERVER-PARHEIN.txt دیکھیں۔
+
+
+کچھ خراب ہو تو
+--------------
+سرور میں یہ چلائیں اور جو لکھا آئے اس کی تصویر Claude کو بھیجیں:
+    cd /opt/sabkuch && docker compose -p sabkuch ps

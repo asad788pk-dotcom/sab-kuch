@@ -20,6 +20,12 @@ git checkout -q -B main origin/main
 bash deploy/server/get-apks.sh || true
 # Updates of this script take effect from the next run.
 
+# ARM servers: the database image is built here once (see deploy/server/postgis/Dockerfile).
+PGIMG=$(sed -n 's/^POSTGRES_IMAGE=//p' "$ENVF" | tail -1)
+if [ -n "$PGIMG" ] && [ "${PGIMG#sabkuch-}" != "$PGIMG" ] && ! docker image inspect "$PGIMG" >/dev/null 2>&1; then
+  for try in 1 2 3; do docker build -q -t "$PGIMG" deploy/server/postgis && break; [ "$try" = 3 ] && exit 1; sleep 20; done
+fi
+
 DC=(docker compose -p sabkuch --env-file "$ENVF" -f docker-compose.yml -f deploy/server/docker-compose.server.yml --profile full)
 for s in api pharmacy admin; do
   for try in 1 2 3; do "${DC[@]}" build -q "$s" && break; [ "$try" = 3 ] && exit 1; sleep 20; done
