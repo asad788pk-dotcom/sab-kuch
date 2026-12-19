@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SAB KUCH: one-time setup on a rented Ubuntu server (22.04 or 24.04), run as root:
+# SAB KUCH: one-time setup on a rented Ubuntu server (22.04 or 24.04; Intel/AMD or ARM such as Oracle Cloud's free
+# Ampere A1), run as root:
 #   bash /opt/sabkuch/deploy/server/setup.sh
 # It installs Docker, adds swap memory, makes random secrets (deploy/server/.env.server), starts everything with free
 # automatic https, and turns on: auto-update from GitHub main every 5 minutes, and a daily database backup.
@@ -41,6 +42,25 @@ if ! swapon --show | grep -q .; then
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
+# Oracle Cloud free servers: Oracle's Ubuntu has its own firewall that lets in only SSH. Open web ports 80 and 443
+# (now and after every restart). The second firewall, Oracle's "Security List", is opened in the Oracle website.
+ORACLE=0
+grep -qi oraclecloud /sys/class/dmi/id/chassis_asset_tag 2>/dev/null && ORACLE=1
+RULES=/etc/iptables/rules.v4
+if [ -f "$RULES" ] && grep -q -- '^-A INPUT -j REJECT' "$RULES" && ! grep -q -- '--dport 443 -j ACCEPT' "$RULES"; then
+  say "Server ki firewall mein web ke darwaze (80, 443) khol rahe hain..."
+  for r in "tcp 80" "tcp 443" "udp 443"; do
+    set -- $r
+    iptables -C INPUT -p "$1" --dport "$2" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p "$1" --dport "$2" -j ACCEPT
+  done
+  awk '/^-A INPUT -j REJECT/ && !done {
+         print "-A INPUT -p tcp -m tcp --dport 80 -j ACCEPT"
+         print "-A INPUT -p tcp -m tcp --dport 443 -j ACCEPT"
+         print "-A INPUT -p udp -m udp --dport 443 -j ACCEPT"
+         done = 1 }
+       { print }' "$RULES" > "$RULES.sabkuch" && cat "$RULES.sabkuch" > "$RULES" && rm -f "$RULES.sabkuch"
+fi
+
 # 3. Settings (asked once)
 IP=$(curl -fsS4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 if [ ! -f "$ENVF" ]; then
@@ -75,6 +95,16 @@ TEST_RIDER_ANY_DISTANCE=true
 EOT
   umask 022
 fi
+# Settings added later (also written into an older .env.server, once):
+addset() { grep -q "^$1=" "$ENVF" || printf '%s\n' "$2" "$1=$3" >> "$ENVF"; }
+# ARM server (Oracle free Ampere A1): the usual database image is Intel/AMD only; update.sh builds an ARM one.
+[ "$(uname -m)" = aarch64 ] && addset POSTGRES_IMAGE "# ARM server: database image built here from deploy/server/postgis." sabkuch-postgis:16
+# Oracle free server: keep memory use at 25% or more so Oracle does not take the server back as idle (keep-awake.js).
+if [ "$ORACLE" = 1 ] || [ "$(uname -m)" = aarch64 ]; then
+  addset KEEP_MEMORY_PCT "# Oracle free server: keep memory use at least this many percent (0 = off). See keep-awake.js." 25
+fi
+# Nightly backup copy outside the server (an Oracle bucket "pre-authenticated request" link; see ORACLE-PARHEIN.txt).
+addset BACKUP_UPLOAD_URL "# Paste the bucket's write link after the = sign to copy each night's backup off this server." ""
 set -a; . "$ENVF"; set +a
 
 # 4. Start page addresses
@@ -109,4 +139,5 @@ say "Admin panel:                     https://admin.$SITE_DOMAIN"
 say "Test accounts ka password:       ${TEST_APP_PASSWORD:-band}"
 say "Apne (admin) login codes dekhne ke liye:  bash $ROOT/deploy/server/codes.sh"
 say "GitHub par main badalte hi 5 minute mein server khud taaza ho jata hai."
+[ -n "${BACKUP_UPLOAD_URL:-}" ] || say "Raat ka backup abhi sirf isi server par hai. Bahar copy ke liye ORACLE-PARHEIN.txt ka qadam 8 dekhein."
 say "=================================================================="

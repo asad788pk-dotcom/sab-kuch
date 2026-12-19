@@ -6,9 +6,13 @@
 #   - Caddy is the only thing open to the internet (ports 80 and 443), with free automatic https;
 #   - three addresses: SITE_DOMAIN (testers' page, apps for iPhone, server), pharmacy.SITE_DOMAIN, admin.SITE_DOMAIN;
 #   - real random secrets and database password, live login-code limits, no code inbox;
-#   - test numbers log in with TEST_LOGIN_CODE (leave it empty to turn that off before the real launch).
+#   - test numbers log in with TEST_LOGIN_CODE (leave it empty to turn that off before the real launch);
+#   - works on Intel/AMD and on ARM servers (Oracle Cloud free tier: see ORACLE-PARHEIN.txt).
 services:
   postgres:
+    # Intel/AMD servers use the usual postgis/postgis image. ARM servers (Oracle's free Ampere A1) build
+    # deploy/server/postgis instead: setup.sh then writes POSTGRES_IMAGE=sabkuch-postgis:16 in .env.server.
+    image: ${POSTGRES_IMAGE:-postgis/postgis:16-3.4}
     ports: !reset []
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/server/setup.sh}
@@ -77,6 +81,20 @@ services:
       - ./deploy/server/runtime:/srv/runtime:ro
       - caddy_data:/data
       - caddy_config:/config
+    restart: unless-stopped
+  # Oracle Cloud free servers only: keeps memory use above Oracle's "idle" line so the server is not taken back.
+  # Does nothing while KEEP_MEMORY_PCT is 0 (setup.sh sets 25 on Oracle). See keep-awake.js.
+  keepawake:
+    profiles: ["full"]
+    image: node:22-alpine
+    user: node
+    command: ["node", "--expose-gc", "/keep/keep-awake.js"]
+    environment:
+      KEEP_MEMORY_PCT: ${KEEP_MEMORY_PCT:-0}
+      KEEP_MEMORY_MAX_MB: ${KEEP_MEMORY_MAX_MB:-4096}
+    volumes:
+      - ./deploy/server/keep-awake.js:/keep/keep-awake.js:ro
+    mem_limit: 5g
     restart: unless-stopped
 volumes:
   caddy_data:
