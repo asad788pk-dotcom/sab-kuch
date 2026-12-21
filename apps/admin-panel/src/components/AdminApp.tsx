@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { DEMO, getSession, hasPerm, setSession, type AdminSession } from '@/lib/api';
+import { api, DEMO, getSession, hasPerm, setSession, type AdminSession } from '@/lib/api';
 import { MyAccount, ROLE_LABEL, Staff } from './Staff';
 import { Dashboard } from './Dashboard';
 import { Orders } from './Orders';
@@ -10,6 +10,7 @@ import { Businesses } from './Businesses';
 import { Bookings } from './Bookings';
 import { Stores } from './Stores';
 import { Riders } from './Riders';
+import { RiderMoney } from './RiderMoney';
 import { Payouts } from './Payouts';
 import { Zones } from './Zones';
 import { Audit } from './Audit';
@@ -25,7 +26,7 @@ import { Sheets } from './Sheets';
 import { tx } from '@/lib/lang';
 
 import { LangSwitch } from '@/components/Lang';
-export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account' | 'commission' | 'ledgers' | 'tickets' | 'sheets';
+export type Tab = 'dashboard' | 'registry' | 'applications' | 'customers' | 'prescriptions' | 'orders' | 'verticals' | 'businesses' | 'bookings' | 'stores' | 'riders' | 'ridermoney' | 'payouts' | 'zones' | 'audit' | 'feedback' | 'staff' | 'account' | 'commission' | 'ledgers' | 'tickets' | 'sheets';
 /** Each tab shows only for roles allowed to use it (the API checks every call again). 'a|b' = either permission. */
 const allowed = (perm: string) => perm.split('|').some((p) => hasPerm(p));
 const TABS: { id: Tab; label: string; perm: string }[] = [
@@ -40,6 +41,7 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
   { id: 'bookings', label: tx('Service bookings', 'سروس بکنگز'), perm: 'orders.view' },
   { id: 'stores', label: tx('Stores', 'اسٹورز'), perm: 'people.view' },
   { id: 'riders', label: tx('Riders', 'رائیڈرز'), perm: 'people.view' },
+  { id: 'ridermoney', label: tx('Rider money', 'رائیڈر کا حساب'), perm: 'finance.view' },
   { id: 'tickets', label: tx('Complaints', 'شکایات'), perm: 'tickets.view' },
   { id: 'ledgers', label: tx('Ledgers', 'حساب (لیجر)'), perm: 'ledger.view' },
   { id: 'commission', label: tx('Commission', 'کمیشن'), perm: 'finance.view' },
@@ -64,6 +66,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
   const [s, setS] = useState<AdminSession | null>(null);
   const [tab, setTab] = useState<Tab>(initial);
   const [pending, setPending] = useState(0);
+  const [moneyPending, setMoneyPending] = useState(0);
 
   useEffect(() => {
     const ses = getSession();
@@ -73,6 +76,9 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
     const read = () => { const h = window.location.hash.slice(1) as Tab; if (TABS.some((t) => t.id === h && allowed(t.perm))) setTab(h); };
     read();
     if (!allowed(TABS.find((t) => t.id === initial)?.perm ?? '')) setTab('account');
+    if (hasPerm('finance.view') && !DEMO) {
+      api<{ requests: { status: string }[] }>('/admin/rider-money').then((b) => setMoneyPending(b.requests.filter((r) => r.status === 'pending').length)).catch(() => {});
+    }
     if (hasPerm('people.view')) adminApi.applications().then((a) => setPending(a.riders.length + a.stores.length)).catch(() => {});
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
@@ -94,6 +100,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
               className={`shrink-0 rounded-xl px-3 py-2.5 text-start text-[15px] ${tab === t.id ? 'bg-white font-semibold text-plum' : 'text-white/80 hover:bg-white/10'}`}>
               {t.label}
               {t.id === 'applications' && pending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{pending}</span>}
+              {t.id === 'ridermoney' && moneyPending > 0 && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-white">{moneyPending}</span>}
             </button>
           ))}
         </nav>
@@ -115,6 +122,7 @@ export function AdminApp({ initial = 'dashboard' }: { initial?: Tab }) {
         {tab === 'bookings' && <Bookings canAct={hasPerm('orders.act')} />}
         {tab === 'stores' && <Stores city={s.cityId} />}
         {tab === 'riders' && <Riders city={s.cityId} />}
+        {tab === 'ridermoney' && <RiderMoney />}
         {tab === 'tickets' && <Tickets />}
         {tab === 'ledgers' && <Ledgers />}
         {tab === 'commission' && <Commission />}

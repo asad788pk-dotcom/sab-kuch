@@ -16,12 +16,15 @@ class Offer {
         distanceToStoreM = _n(j['distanceToStoreM']),
         codAmount = _n(j['codAmount']),
         riderFee = _n(j['riderFee']),
+        payStoreAmount = _n(j['payStoreAmount']),
         ttlSec = (j['ttlSec'] as num?)?.toInt() ?? 30,
         receivedAt = DateTime.now();
 
   final String id, orderId, storeName;
   final LatLng store, drop;
   final double distanceToStoreM, codAmount, riderFee;
+  /// Advance-balance rider: cash he pays the shop at pickup (0 on credit or online-paid orders).
+  final double payStoreAmount;
   final int ttlSec;
   final DateTime receivedAt;
 
@@ -45,6 +48,9 @@ class Job {
         storePhone = j['store_phone'] as String?,
         store = LatLng(_n(j['store_lat']), _n(j['store_lng'])),
         itemCount = (_n(j['item_count'])).toInt(),
+        advance = j['money_mode'] == 'advance',
+        payStoreAmount = _n(j['pay_store_amount']),
+        companyCut = _n(j['company_cut']),
         otpTriesLeft = (5 - _n(j['delivery_otp_attempts']).toInt()).clamp(0, 5),
         timerStart = _t(j['timer_started_at']),
         timerDue = _t(j['timer_due_at']);
@@ -55,6 +61,9 @@ class Job {
   final LatLng drop, store;
   /// Medicines in the sealed pack (0 = not sent by an older server).
   final int itemCount;
+  /// Taken on advance balance: he pays the shop [payStoreAmount] in cash at pickup; [companyCut] comes off his balance.
+  final bool advance;
+  final double payStoreAmount, companyCut;
   /// Wrong delivery codes left before the order locks (server allows 5).
   final int otpTriesLeft;
   /// Same deadline the customer and pharmacy see for this step.
@@ -72,12 +81,18 @@ class RiderWallet {
       : cashInHand = _n(j['cash_in_hand']),
         codLimit = _n(j['cod_limit']),
         balance = _n(j['balance']),
+        advance = j['money_mode'] == 'advance',
+        minBalance = _n(j['min_balance']),
         wasOnline = j['is_online'] == true;
   final double cashInHand, codLimit, balance;
+  /// Advance (peshgi) rider: works from a prepaid balance; [minBalance] is needed to get orders.
+  final bool advance;
+  final double minBalance;
+  bool get lowBalance => advance && balance < minBalance;
   /// The server still has this rider online (app was closed or reloaded mid-shift).
   final bool wasOnline;
 
-  /// Ledger balance goes negative while the rider holds COD cash that belongs to the
+  /// Credit rider: ledger balance goes negative while the rider holds COD cash that belongs to the
   /// platform and stores, so what the rider has earned is balance + cash in hand.
   double get earned => balance + cashInHand;
 }

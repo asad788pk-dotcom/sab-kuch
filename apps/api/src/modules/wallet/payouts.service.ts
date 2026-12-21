@@ -34,6 +34,8 @@ export class PayoutsService {
        LEFT JOIN orders o ON o.store_id = w.owner_id AND o.status = 'delivered'
             AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN p.ps AND p.pe
        WHERE w.owner_type IN ('store', 'rider') AND w.balance - pend.amount > 0
+         -- An advance-balance rider's balance is his own prepaid money for future orders, not earnings to pay out.
+         AND NOT EXISTS (SELECT 1 FROM riders ar WHERE w.owner_type = 'rider' AND ar.id = w.owner_id AND ar.money_mode = 'advance')
        GROUP BY w.id, pa.id, p.ps, p.pe, pend.amount
        ON CONFLICT (wallet_id, period_start, period_end) DO NOTHING
        RETURNING period_start`);

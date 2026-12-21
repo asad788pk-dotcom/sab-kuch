@@ -65,6 +65,18 @@ class _OfferCardState extends State<OfferCard> {
             Expanded(child: _big(tx('Your earnings', 'آپ کی کمائی'), rupees(o.riderFee), SkColors.ok)),
             Expanded(child: _big(o.codAmount > 0 ? tx('Collect cash', 'کیش لینا ہے') : tx('Online paid', 'آن لائن ادا شدہ'), o.codAmount > 0 ? rupees(o.codAmount) : 'Rs 0', SkColors.plum)),
           ]),
+          if (o.payStoreAmount > 0)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                const Icon(Icons.storefront, color: SkColors.warn),
+                const SizedBox(width: 10),
+                Expanded(child: Text(tx('Pay the shop in cash at pickup', 'پیک اٹھاتے وقت دکان کو نقد دیں'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                Text(rupees(o.payStoreAmount), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: SkColors.warn)),
+              ]),
+            ),
           const SizedBox(height: 16),
           FilledButton(onPressed: widget.onAccept, child: Text(tx('Accept', 'قبول کریں'))),
           const SizedBox(height: 8),

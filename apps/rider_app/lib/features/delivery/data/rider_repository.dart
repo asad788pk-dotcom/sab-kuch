@@ -20,6 +20,9 @@ abstract class RiderRepository {
   /// Offers withdrawn (taken by someone else, or expired).
   Stream<String> revoked();
 
+  /// Money news: the office approved / turned down money sent, changed the money mode, or the advance balance ran low.
+  Stream<void> moneyChanged();
+
   /// Live GPS over the socket. Returns false when the socket is not connected.
   bool sendLocation(LatLng p, {String? orderId});
 
@@ -76,6 +79,18 @@ class ApiRiderRepository implements RiderRepository {
 
   @override
   Stream<String> revoked() => _on('dispatch.offer_revoked', (m) => m['offerId'] as String);
+
+  @override
+  Stream<void> moneyChanged() {
+    final a = _on('rider.money', (_) {}), b = _on('rider.balance_low', (_) {});
+    final subs = <StreamSubscription<void>>[];
+    late final StreamController<void> c;
+    c = StreamController<void>.broadcast(
+      onListen: () => subs..add(a.listen(c.add))..add(b.listen(c.add)),
+      onCancel: () { for (final s in subs) { s.cancel(); } subs.clear(); },
+    );
+    return c.stream;
+  }
 
   @override
   bool sendLocation(LatLng p, {String? orderId}) {
@@ -170,6 +185,9 @@ class FakeRiderRepository implements RiderRepository {
 
   @override
   Stream<String> revoked() => const Stream.empty();
+
+  @override
+  Stream<void> moneyChanged() => const Stream.empty();
 
   @override
   bool sendLocation(LatLng p, {String? orderId}) => true;

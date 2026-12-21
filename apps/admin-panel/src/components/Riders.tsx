@@ -30,7 +30,7 @@ export function Riders({ city }: { city: number }) {
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <Panel>
         {!rows ? <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p> : (
-          <Table head={[tx('Rider', 'رائیڈر'), tx('Type', 'قسم'), tx('Status', 'حال'), tx('Last GPS', 'آخری GPS'), tx('Delivered today', 'آج ڈیلیور'), tx('Cash in hand', 'جیب میں کیش'), tx('Rating', 'ریٹنگ'), '']}>
+          <Table head={[tx('Rider', 'رائیڈر'), tx('Type', 'قسم'), tx('Status', 'حال'), tx('Last GPS', 'آخری GPS'), tx('Delivered today', 'آج ڈیلیور'), tx('Cash / balance', 'کیش / بیلنس'), tx('Rating', 'ریٹنگ'), '']}>
             {rows.map((r) => {
               const pct = r.cod_limit ? Math.min(100, (r.cash_in_hand / r.cod_limit) * 100) : 0;
               return (
@@ -47,8 +47,16 @@ export function Riders({ city }: { city: number }) {
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{r.delivered_today}</td>
                   <td className={`${td} min-w-[170px]`}>
+                    {r.money_mode === 'advance' ? (
+                      <div className="text-sm">
+                        <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[12px] font-bold text-brand">{tx('Advance', 'پیشگی')}</span>
+                        <span className={`ml-2 font-semibold tabular-nums ${(r.balance ?? 0) < (r.min_balance ?? 0) ? 'text-red-700' : ''}`}>{rupees(r.balance ?? 0)}</span>
+                        <span className="text-black/45"> / {tx('min', 'کم از کم')} {rupees(r.min_balance ?? 0)}</span>
+                      </div>
+                    ) : <>
                     <div className="flex justify-between text-sm"><span className="font-semibold tabular-nums">{rupees(r.cash_in_hand)}</span><span className="text-black/45">/ {rupees(r.cod_limit)}</span></div>
                     <div className="mt-1 h-2 rounded-full bg-line"><div className={`h-2 rounded-full ${pct >= 80 ? 'bg-red-600' : 'bg-ok'}`} style={{ width: `${pct}%` }} /></div>
+                    </>}
                   </td>
                   <td className={td}>{r.rating_avg ? `★ ${r.rating_avg.toFixed(1)}` : 'naya'}</td>
                   <td className={`${td} text-right`}>

@@ -37,7 +37,9 @@ export interface OrderItem {
 }
 export interface ChangeLine { name: string; label?: string; quantity: number; unitPrice: number; note?: string }
 export interface OrderDetail extends StoreOrder {
-  subtotal?: string; delivery_fee?: string; commission_amount?: string;
+  subtotal?: string; delivery_fee?: string; commission_amount?: string; discount_amount?: string;
+  /** 'advance' = the SAB KUCH rider pays the shop its share (bill - discount - commission) in cash at pickup. */
+  rider_money_mode?: 'credit' | 'advance' | null;
   /** What the customer was told when the shop sent less of a raised medicine. */
   customer_notice?: string | null;
   items: OrderItem[]; delivery_address?: string; rider_name?: string | null; rider_phone?: string | null;

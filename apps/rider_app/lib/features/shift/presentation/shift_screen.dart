@@ -48,7 +48,7 @@ class ShiftScreen extends ConsumerWidget {
               ),
             ),
             if (s.online) _GpsStatus(queued: s.gpsQueued),
-            if (s.wallet != null) _WalletCard(w: s.wallet!),
+            if (s.wallet != null) _WalletCard(w: s.wallet!, onOpen: () => context.push('/money'), onAdd: () => context.push('/money?add=1')),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(onPressed: () => context.push('/ledger'), icon: const Icon(Icons.receipt_long), label: Text(tx('My full account', 'میرا پورا حساب'))),
@@ -97,28 +97,88 @@ class ShiftScreen extends ConsumerWidget {
 }
 
 class _WalletCard extends StatelessWidget {
-  const _WalletCard({required this.w});
+  const _WalletCard({required this.w, required this.onOpen, required this.onAdd});
   final RiderWallet w;
+  final VoidCallback onOpen, onAdd;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => w.advance ? _advance() : _credit();
+
+  /// Advance (peshgi): the prepaid balance, and a clear "add money" when it is below the minimum.
+  Widget _advance() {
+    final low = w.lowBalance;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [Color(0xFF241A3A), Color(0xFF4B2C6F)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.account_balance_wallet, color: Colors.white70, size: 18),
+              const SizedBox(width: 6),
+              Text(tx('Advance balance', 'پیشگی بیلنس'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              const Icon(Icons.chevron_right, color: Colors.white70),
+            ]),
+            const SizedBox(height: 4),
+            Text(rupees(w.balance), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            Text(
+              low
+                  ? tx('Below the minimum ${rupees(w.minBalance)}: no new orders until you add money.', 'کم از کم ${rupees(w.minBalance)} سے کم ہے: رقم ڈالنے تک نئے آرڈر نہیں آئیں گے۔')
+                  : tx('Commission and delivery share come off this balance after each cash order.', 'ہر کیش آرڈر کے بعد کمیشن اور ڈیلیوری کا حصہ اسی بیلنس سے کٹتا ہے۔'),
+              style: TextStyle(color: low ? const Color(0xFFFFC56B) : Colors.white70, fontSize: 13, fontWeight: low ? FontWeight.w700 : FontWeight.w400),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: low ? SkColors.brand : Colors.white, foregroundColor: low ? Colors.white : SkColors.plum, minimumSize: const Size.fromHeight(46)),
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_circle),
+                label: Text(tx('Add money', 'رقم ڈالیں')),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Credit (udhaar): company cash in hand against the limit, own earnings separate.
+  Widget _credit() {
     final used = w.codLimit <= 0 ? 0.0 : (w.cashInHand / w.codLimit).clamp(0.0, 1.0);
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: _Fig(label: tx('To deposit with the company', 'کمپنی کو جمع کروانا ہے'), value: rupees(w.cashInHand))),
-            Expanded(child: _Fig(label: tx('Your own earnings', 'آپ کی اپنی کمائی'), value: rupees(w.earned))),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: _Fig(label: tx('To deposit with the company', 'کمپنی کو جمع کروانا ہے'), value: rupees(w.cashInHand))),
+              Expanded(child: _Fig(label: tx('Your own earnings', 'آپ کی اپنی کمائی'), value: rupees(w.earned))),
+            ]),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: LinearProgressIndicator(value: used, minHeight: 8, color: used > .8 ? SkColors.brand : SkColors.ok, backgroundColor: SkColors.line),
+            ),
+            const SizedBox(height: 4),
+            Text(tx('All cash taken from customers belongs to the company: limit ${rupees(w.codLimit)}. When you reach the limit, hand it in. Your earnings are separate and paid to you every week.', 'کسٹمرز سے لیا پورا کیش کمپنی کا ہے: حد ${rupees(w.codLimit)}۔ حد پوری ہو تو جمع کروائیں۔ آپ کی کمائی اس سے الگ ہے، ہر ہفتے آپ کو ملتی ہے۔'),
+                style: const TextStyle(fontSize: 13, color: Colors.black54)),
+            if (w.cashInHand > 0) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(onPressed: onAdd, icon: const Icon(Icons.upload), label: Text(tx('Hand in cash', 'کیش جمع کروائیں'))),
+              ),
+            ],
           ]),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: LinearProgressIndicator(value: used, minHeight: 8, color: used > .8 ? SkColors.brand : SkColors.ok, backgroundColor: SkColors.line),
-          ),
-          const SizedBox(height: 4),
-          Text(tx('All cash taken from customers belongs to the company: limit ${rupees(w.codLimit)}. When you reach the limit, deposit it at the office. Your earnings are separate and paid to you every week.', 'کسٹمرز سے لیا پورا کیش کمپنی کا ہے: حد ${rupees(w.codLimit)}۔ حد پوری ہو تو آفس میں جمع کروائیں۔ آپ کی کمائی اس سے الگ ہے، ہر ہفتے آپ کو ملتی ہے۔'),
-              style: const TextStyle(fontSize: 13, color: Colors.black54)),
-        ]),
+        ),
       ),
     );
   }
