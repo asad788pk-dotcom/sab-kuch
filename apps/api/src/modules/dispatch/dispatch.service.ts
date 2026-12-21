@@ -76,6 +76,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private async offerOneRider(c: PoolClient, orderId: string, quiet: boolean) {
     const o = await this.db.one(
       `SELECT o.id, o.status, o.store_id, o.rider_id, o.payment_method, o.total_amount, o.rider_fee, o.rider_fee_solo, o.group_id,
+              (o.subtotal - o.discount_amount - o.commission_amount)::float AS store_share,
               ST_X(s.location::geometry) AS s_lng, ST_Y(s.location::geometry) AS s_lat, s.store_name,
               ST_X(o.delivery_location::geometry) AS d_lng, ST_Y(o.delivery_location::geometry) AS d_lat,
               (SELECT count(*) FROM dispatch_offers d WHERE d.order_id = o.id)::int AS attempts,
@@ -111,6 +112,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     }
     if (!rider) { if (!quiet) this.noRider(o); return null; }
 
+    // Advance-balance rider: he pays the shop its share in cash at pickup, so the offer tells him how much.
+    const mode = await this.db.one(`SELECT money_mode FROM riders WHERE id = $1`, [rider.rider_id], c);
+    const payStore = mode?.money_mode === 'advance' && o.payment_method === 'COD' ? Number(o.store_share) : 0;
     const offer = await this.db.one(
       `INSERT INTO dispatch_offers (order_id, rider_id, distance_to_store_m, attempt_no, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5)) RETURNING id`,
@@ -121,7 +125,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         offerId: offer.id, orderId, storeName: o.store_name, storeLat: o.s_lat, storeLng: o.s_lng,
         dropLat: o.d_lat, dropLng: o.d_lng, distanceToStoreM: rider.distance_m, codAmount: cod,
         riderFee: Number(sameTrip || o.rider_fee_solo == null ? o.rider_fee : o.rider_fee_solo), ttlSec: OFFER_TTL_SEC,
-        sameTrip,
+        sameTrip, payStoreAmount: payStore,
       },
     };
   }
@@ -150,6 +154,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       // the same order; a rider who comes just for this shop earns the normal (solo) fee.
       await this.db.query(
         `UPDATE orders o SET rider_id = $2,
+           rider_money_mode = (SELECT r.money_mode FROM riders r WHERE r.id = $2),
            rider_fee = CASE WHEN o.rider_fee_solo IS NULL OR EXISTS (
                               SELECT 1 FROM orders x WHERE x.group_id = o.group_id AND x.id <> o.id AND x.rider_id = $2
                                 AND x.status IN ('rider_assigned','picked_up'))
@@ -194,7 +199,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (!ok) throw new ConflictException('Rider does not belong to this store');
       // A platform rider accepted it a moment ago: the order already has its one rider.
       if (ok.rider_id) throw new ConflictException(tt('A rider has already taken this order.', 'یہ آرڈر پہلے ہی ایک رائیڈر لے چکا ہے۔'));
-      await this.db.query(`UPDATE orders SET rider_id = $2, delivery_mode = 'store_rider', rider_fee = 0 WHERE id = $1`, [orderId, riderId], c);
+      await this.db.query(`UPDATE orders SET rider_id = $2, delivery_mode = 'store_rider', rider_fee = 0, rider_money_mode = NULL WHERE id = $1`, [orderId, riderId], c);
       await this.db.query(`UPDATE dispatch_offers SET status = 'cancelled' WHERE order_id = $1 AND status = 'offered'`, [orderId], c);
       await this.db.query(`UPDATE riders SET is_busy = TRUE WHERE id = $1`, [riderId], c);
       await this.orders.transition(orderId, 'rider_assigned', actorUserId, 'store rider', c);

@@ -64,7 +64,8 @@ export class LedgersController {
   private async riderLedger(riderId: string, { from, to }: { from: string; to: string }, staff: boolean) {
     const rider = await this.db.one(
       `SELECT r.id, u.full_name AS name, ${staff ? 'u.phone,' : ''} r.rider_type, r.vehicle_type, r.vehicle_reg_no, r.is_online,
-              r.cash_in_hand::float AS cash_in_hand, r.cod_limit::float AS cod_limit, COALESCE(w.balance, 0)::float AS wallet_balance
+              r.cash_in_hand::float AS cash_in_hand, r.cod_limit::float AS cod_limit, COALESCE(w.balance, 0)::float AS wallet_balance,
+              r.money_mode, r.min_balance::float AS min_balance
        FROM riders r JOIN users u ON u.id = r.user_id LEFT JOIN wallets w ON w.owner_type = 'rider' AND w.owner_id = r.id
        WHERE r.id = $1`, [riderId]);
     if (!rider) throw new NotFoundException();
@@ -78,6 +79,7 @@ export class LedgersController {
               CASE WHEN o.payment_method = 'COD' THEN o.total_amount ELSE 0 END::float AS cash_collected,
               o.rider_fee::float AS earning,
               CASE WHEN o.payment_method <> 'COD' THEN 'online'
+                   WHEN o.rider_money_mode = 'advance' THEN ${tSql('from balance', 'بیلنس سے کٹا')}
                    WHEN cc.deposit_id IS NULL THEN ${tSql('with the rider', 'رائیڈر کے پاس')} ELSE ${tSql('deposited', 'جمع ہو گیا')} END AS cash_status
        FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN cod_collections cc ON cc.order_id = o.id
        WHERE o.rider_id = $1 AND o.status = 'delivered' AND ${D('o.delivered_at')}
@@ -174,6 +176,7 @@ export class LedgersController {
                  + CASE WHEN o.delivery_mode = 'platform_rider' AND o.rider_id IS NOT NULL THEN 0 ELSE o.delivery_fee END)::float AS your_share,
               CASE WHEN o.payment_method <> 'COD' THEN 'company'
                    WHEN cc.rider_id IS NULL THEN ${tSql('with you', 'آپ کے پاس')}
+                   WHEN o.rider_money_mode = 'advance' THEN ${tSql('paid to you in cash by the rider', 'رائیڈر نے آپ کو نقد دیا')}
                    WHEN cc.deposit_id IS NULL THEN ${tSql('with the rider', 'رائیڈر کے پاس')} ELSE ${tSql('company', 'کمپنی')} END AS cash_with
        FROM orders o LEFT JOIN cod_collections cc ON cc.order_id = o.id
        WHERE o.store_id = $1 AND o.status = 'delivered' AND ${D('o.delivered_at')}
@@ -224,7 +227,7 @@ export class LedgersController {
               o.accepted_at, o.picked_up_at, o.delivered_at, o.cancel_reason, o.delivery_address, o.delivery_distance_m,
               o.subtotal::float AS subtotal, o.discount_amount::float AS discount, o.delivery_fee::float AS delivery_fee,
               o.total_amount::float AS total, o.commission_rate::float AS commission_percent, o.commission_amount::float AS commission,
-              o.commission_source, o.rider_fee::float AS rider_fee,
+              o.commission_source, o.rider_fee::float AS rider_fee, COALESCE(o.rider_money_mode, 'credit') AS rider_money_mode,
               cu.full_name AS customer_name, cu.phone AS customer_phone,
               s.id AS store_id, s.store_name, s.address AS store_address, s.phone AS store_phone, partner_alias(s.id) AS shown_to_customer_as,
               r.id AS rider_id, ru.full_name AS rider_name, ru.phone AS rider_phone, r.vehicle_reg_no,
