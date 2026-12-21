@@ -61,6 +61,7 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
   Map<String, dynamic>? _d;
   String? _error;
   void Function(dynamic)? _onMoney;
+  dynamic _socket; // kept from initState: ref can't be read in dispose
 
   Future<void> _load() async {
     if (demoMode) {
@@ -82,7 +83,7 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
       if (widget.openForm && mounted && _d != null) _openForm();
     });
     // Office approved / turned down a request, or changed the mode: show it at once.
-    final s = ref.read(socketProvider)?.socket;
+    final s = _socket = ref.read(socketProvider)?.socket;
     if (s != null) {
       _onMoney = (_) => _load();
       s.on('rider.money', _onMoney!);
@@ -92,7 +93,7 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
 
   @override
   void dispose() {
-    final s = ref.read(socketProvider)?.socket;
+    final s = _socket;
     if (s != null && _onMoney != null) {
       s.off('rider.money', _onMoney);
       s.off('rider.balance_low', _onMoney);

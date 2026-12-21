@@ -18,6 +18,8 @@ export interface OrderRow {
 export interface RiderRow {
   id: string; full_name: string | null; phone: string; rider_type: string; vehicle_type: string; is_verified: boolean; is_online: boolean;
   is_busy: boolean; cash_in_hand: number; cod_limit: number; rating_avg: number | null; location_updated_at: string | null; delivered_today: number;
+  /** credit = holds company cash up to cod_limit; advance = prepaid balance, needs min_balance. Missing on older servers. */
+  money_mode?: 'credit' | 'advance'; min_balance?: number; balance?: number | null;
   lat?: number | null; lng?: number | null;
 }
 export interface StoreRow {
