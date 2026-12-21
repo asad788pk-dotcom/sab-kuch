@@ -8,6 +8,7 @@ import '../../market/data/market.dart' show bizIcon, hexColor;
 import '../../market/data/market_providers.dart';
 import '../../pharmacy_rx/domain/models.dart' show rupees, RxSummary, RxStatus;
 import '../domain/order.dart';
+import '../../market/presentation/widgets.dart' show EmptyNote;
 
 final myOrdersProvider = FutureProvider.autoDispose<List<OrderSummary>>(
     (ref) => ref.watch(ordersRepositoryProvider).mine());
@@ -111,9 +112,7 @@ class MyOrdersScreen extends ConsumerWidget {
                   children: [
                       ...bookingCards,
                       ...rxCards,
-                      Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Text(tx('No orders yet.', 'ابھی تک کوئی آرڈر نہیں۔')))
+                      EmptyNote(tx('No orders yet.', 'ابھی تک کوئی آرڈر نہیں۔'), icon: Icons.receipt_long_outlined)
                     ])
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -126,6 +125,17 @@ class MyOrdersScreen extends ConsumerWidget {
                             radius: 12,
                             child: Card(
                               child: ListTile(
+                                contentPadding: const EdgeInsets.fromLTRB(12, 6, 14, 6),
+                                leading: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: o.status.isClosed ? const Color(0xFFF1EEF6) : SkColors.brand.withValues(alpha: .12),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(o.status.isClosed ? Icons.check_circle_outline_rounded : Icons.delivery_dining_rounded,
+                                      color: o.status.isClosed ? Colors.black45 : SkColors.brand),
+                                ),
                                 onTap: () => context.push(o.groupId != null && o.groupShops > 1 ? '/group/${o.groupId}' : '/order/${o.id}'),
                                 title: Text('#${o.number} · ${o.storeName}',
                                     style: const TextStyle(
@@ -144,7 +154,7 @@ class MyOrdersScreen extends ConsumerWidget {
                                             : SkColors.brand)),
                                 trailing: Text(rupees(o.total),
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w800, fontSize: 15, color: SkColors.plum)),
                               ),
                             )),
                     ]),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../data/market.dart';
 import '../data/market_providers.dart';
 import '../../../app/responsive.dart';
+import '../../../app/theme.dart';
 import 'widgets.dart';
 
 /// The search box at the top of Home.
@@ -19,18 +20,24 @@ class HomeSearchBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           onTap: () => context.push('/search'),
           child: Container(
-            height: 50,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            height: 52,
+            padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: SkColors.line),
-              boxShadow: const [BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, 3))],
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 16, offset: Offset(0, 6))],
             ),
             child: Row(children: [
-              Icon(Icons.search, color: SkColors.brand),
-              SizedBox(width: 10),
-              Expanded(child: Text(tx('Items, shops, plumbers, electricians...', 'سامان، دکان، پلمبر، الیکٹریشن...'), style: TextStyle(color: Colors.black45))),
+              Expanded(
+                child: Text(tx('Items, shops, plumbers, electricians...', 'سامان، دکان، پلمبر، الیکٹریشن...'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9A94A8), fontSize: 13.5)),
+              ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(gradient: SkLook.heroGradient, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.search_rounded, color: Colors.white, size: 22),
+              ),
             ]),
           ),
         ),
@@ -48,13 +55,12 @@ class HomeModules extends ConsumerWidget {
     if (live.isEmpty) return const SizedBox.shrink();
     final wide = context.screenWidth >= 600;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(tx('Everything, in one place', 'سب کچھ، ایک جگہ'), style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 22 : 18)),
-      const SizedBox(height: 2),
-      Text(tx('Tap any box to see its categories, shops and items.', 'کوئی بھی ڈبہ دبائیں: اندر اس کی قسمیں، دکانیں اور سامان۔'), style: TextStyle(color: Colors.black54, fontSize: 13)),
-      const SizedBox(height: 10),
+      SectionTitle(tx('Everything, in one place', 'سب کچھ، ایک جگہ'),
+          big: wide, note: tx('Tap any box to see its categories, shops and items.', 'کوئی بھی ڈبہ دبائیں: اندر اس کی قسمیں، دکانیں اور سامان۔')),
+      const SizedBox(height: 12),
       AutoGrid(
         tile: wide ? 170 : 110,
-        aspect: wide ? .95 : .82,
+        aspect: wide ? .95 : .80,
         gap: wide ? 14 : 10,
         children: [
           CategoryBox(

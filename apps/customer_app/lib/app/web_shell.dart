@@ -8,6 +8,7 @@ import '../features/market/data/market.dart';
 import '../features/market/data/market_providers.dart';
 import 'providers.dart';
 import 'responsive.dart';
+import 'theme.dart';
 
 /// On a laptop or desktop every page gets one top bar, like a big online store: logo, delivery address, a wide
 /// search box, orders / help / profile, and a strip with every business type. It stays put while the pages under it
@@ -35,8 +36,10 @@ class _TopBar extends ConsumerWidget {
     final me = ref.watch(meProvider).valueOrNull;
     final where = ref.watch(deliveryAddressProvider)?.text ?? me?.defaultAddress?.text ?? tx('Multan', 'ملتان');
     final w = context.screenWidth;
-    return Material(
-      color: SkColors.plum,
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: SkLook.nightGradient),
+      child: Material(
+      color: Colors.transparent,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -45,9 +48,18 @@ class _TopBar extends ConsumerWidget {
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () => context.go('/'),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text('SAB KUCH', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: .5)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(gradient: SkLook.heroGradient, borderRadius: BorderRadius.circular(11)),
+                    child: const Icon(Icons.medical_services_rounded, color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('SAB KUCH', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: .8)),
+                ]),
               ),
             ),
             const SizedBox(width: 18),
@@ -88,7 +100,7 @@ class _TopBar extends ConsumerWidget {
                   onTap: location.startsWith('/search') ? null : () => context.push('/search'),
                   child: Container(
                     height: 46,
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
                     child: Row(children: [
                       const SizedBox(width: 14),
                       Expanded(
@@ -99,8 +111,8 @@ class _TopBar extends ConsumerWidget {
                         width: 54,
                         height: 46,
                         decoration: const BoxDecoration(
-                          color: SkColors.brand,
-                          borderRadius: BorderRadius.horizontal(right: Radius.circular(12)),
+                          gradient: SkLook.heroGradient,
+                          borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(14)),
                         ),
                         child: const Icon(Icons.search, color: Colors.white),
                       ),
@@ -121,6 +133,7 @@ class _TopBar extends ConsumerWidget {
             ),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -153,19 +166,21 @@ class _TypeStrip extends ConsumerWidget {
           child: TextButton.icon(
             onPressed: tap,
             style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: on ? Colors.white.withValues(alpha: .16) : null,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              foregroundColor: on ? SkLook.brandDeep : SkLook.ink,
+              backgroundColor: on ? SkLook.brandSoft : null,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             icon: Icon(icon, size: 18),
             label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
         );
     return Material(
-      color: const Color(0xFF362A52),
+      color: Colors.white,
+      elevation: 1,
+      shadowColor: const Color(0x22241A3A),
       child: SizedBox(
-        height: 46,
+        height: 50,
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: pagePadding(w), vertical: 4),

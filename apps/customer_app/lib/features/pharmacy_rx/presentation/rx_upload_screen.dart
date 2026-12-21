@@ -244,9 +244,9 @@ class _RxUploadScreenState extends ConsumerState<RxUploadScreen> {
         SegmentedButton<RxKind>(
           showSelectedIcon: false,
           segments: [
-            ButtonSegment(value: RxKind.prescription, icon: Icon(Icons.receipt_long_outlined), label: Text(tx('Prescription', 'نسخہ'))),
-            ButtonSegment(value: RxKind.medicineList, icon: Icon(Icons.edit_note), label: Text(tx('Type names', 'نام لکھیں'))),
-            ButtonSegment(value: RxKind.medicinePhoto, icon: Icon(Icons.medication_outlined), label: Text(tx('Box/strip', 'ڈبہ/پتہ'))),
+            ButtonSegment(value: RxKind.prescription, icon: Icon(Icons.receipt_long_outlined), label: FittedBox(fit: BoxFit.scaleDown, child: Text(tx('Prescription', 'نسخہ'), maxLines: 1))),
+            ButtonSegment(value: RxKind.medicineList, icon: Icon(Icons.edit_note), label: FittedBox(fit: BoxFit.scaleDown, child: Text(tx('Type names', 'نام لکھیں'), maxLines: 1))),
+            ButtonSegment(value: RxKind.medicinePhoto, icon: Icon(Icons.medication_outlined), label: FittedBox(fit: BoxFit.scaleDown, child: Text(tx('Box/strip', 'ڈبہ/پتہ'), maxLines: 1))),
           ],
           selected: {_kind},
           onSelectionChanged: _busy

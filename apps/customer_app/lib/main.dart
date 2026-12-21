@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/config.dart';
 import 'app/providers.dart';
 import 'app/router.dart';
+import 'app/theme.dart';
 import 'features/alerts/answer_bell_banner.dart';
 
 Future<void> main() async {
@@ -26,7 +27,7 @@ class App extends ConsumerWidget {
         title: testTabName.isEmpty
             ? 'SAB KUCH'
             : 'Customer ${ref.watch(sessionProvider)?.phone ?? testTabName} · SAB KUCH',
-        theme: skTheme(),
+        theme: skCustomerTheme(),
         routerConfig: ref.watch(routerProvider),
         debugShowCheckedModeBanner: false,
         // The app fills the whole screen: phone, tablet, laptop or desktop (see app/responsive.dart and web_shell.dart).

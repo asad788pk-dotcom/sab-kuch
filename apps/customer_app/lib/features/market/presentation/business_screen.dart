@@ -147,22 +147,16 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
 
   Widget _top(Business b) {
     final c = hexColor(b.color);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: c.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TintIcon(icon: bizIcon(b.icon), color: c, size: 52),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(b.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-            if (b.typeName != null) Text(b.typeName!, style: TextStyle(color: c, fontWeight: FontWeight.w700)),
-            if (b.address != null) Text(b.address!, style: const TextStyle(color: Colors.black54, fontSize: 13)),
-            if (b.description != null && b.description!.isNotEmpty) ...[const SizedBox(height: 6), Text(b.description!)],
-            if (!b.isOpen) Text(tx('Closed now', 'ابھی بند ہے'), style: TextStyle(color: SkColors.warn, fontWeight: FontWeight.w700)),
-          ]),
-        ),
-      ]),
+    return GradientBanner(
+      color: c,
+      icon: bizIcon(b.icon),
+      title: b.name,
+      pill: b.isOpen ? null : tx('Closed now', 'ابھی بند ہے'),
+      lines: [
+        if (b.typeName != null) b.typeName!,
+        if (b.address != null) b.address!,
+        if (b.description != null && b.description!.isNotEmpty) b.description!,
+      ],
     );
   }
 
@@ -335,7 +329,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                   ),
                 ),
               ),
-            Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
             // The shop added this item without a rate: the customer asks the shop (photo chat), the shop answers.
             if (p.variants.isEmpty)
               Padding(
@@ -350,7 +344,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                 Expanded(
                   child: Text.rich(TextSpan(children: [
                     TextSpan(text: v.label.isEmpty ? '' : '${v.label}   ', style: const TextStyle(color: Colors.black54)),
-                    TextSpan(text: rs(v.price), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(text: rs(v.price), style: TextStyle(fontWeight: FontWeight.w700, color: Color.lerp(c, Colors.black, .25))),
                   ])),
                 ),
                 if (!v.inStock)
@@ -379,11 +373,21 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (qty == 0) {
-      return TextButton.icon(
-        onPressed: enabled && !busy ? () => onChange(1) : null,
-        icon: const Icon(Icons.add, size: 18),
-        label: Text(tx('Add', 'ڈالیں')),
-        style: TextButton.styleFrom(foregroundColor: color),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: FilledButton.icon(
+          onPressed: enabled && !busy ? () => onChange(1) : null,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: Text(tx('Add', 'ڈالیں')),
+          style: FilledButton.styleFrom(
+            backgroundColor: color.withValues(alpha: .12),
+            foregroundColor: color,
+            minimumSize: const Size(0, 38),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+        ),
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
