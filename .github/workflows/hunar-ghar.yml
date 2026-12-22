@@ -53,7 +53,7 @@ jobs:
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null
           npx playwright install --with-deps chromium >/dev/null
-          cp hunar-ghar/tools/demo.mjs /tmp/pw/demo.mjs
+          cp "$GITHUB_WORKSPACE/hunar-ghar/tools/demo.mjs" /tmp/pw/demo.mjs
           cd "$GITHUB_WORKSPACE" && node /tmp/pw/demo.mjs demo-out
       - uses: actions/upload-artifact@v4
         if: always()
