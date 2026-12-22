@@ -59,4 +59,4 @@ jobs:
           cp demo-out/*.png hunar-ghar/out/screens/
           cp demo-out/*.webm hunar-ghar/out/app-demo.webm 2>/dev/null || true
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hunar-ghar/out && git commit -qm "Hunar Ghar: built APK and demo screenshots" && git push
+          git add -f hunar-ghar/out && git commit -qm "Hunar Ghar: built APK and demo screenshots" && git push
