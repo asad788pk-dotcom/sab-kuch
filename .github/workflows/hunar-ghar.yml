@@ -1,0 +1,60 @@
+# ہنر گھر (school project demo app): builds the Android APK and takes demo screenshots.
+# Runs only on this branch, only when hunar-ghar/ changes. Nothing here touches SAB KUCH.
+name: Hunar Ghar demo app
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/project-thread-aj26ce']
+    paths: ['hunar-ghar/**', '.github/workflows/hunar-ghar.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build APK with the SDK tools (no Gradle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          PLAT="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+          JAR="$PLAT/android.jar"
+          echo "build-tools: $BT  platform: $PLAT"
+          W=build; rm -rf $W; mkdir -p $W/obj $W/dex $W/assets
+          cp -r hunar-ghar/web $W/assets/web
+          "$BT/aapt2" compile --dir hunar-ghar/android/res -o $W/res.zip
+          "$BT/aapt2" link -o $W/base.apk -I "$JAR" --manifest hunar-ghar/android/AndroidManifest.xml \
+             -A $W/assets --min-sdk-version 21 --target-sdk-version 34 --version-code 1 --version-name 1.0 $W/res.zip
+          javac -source 8 -target 8 -nowarn -classpath "$JAR" -d $W/obj $(find hunar-ghar/android/src -name '*.java')
+          "$BT/d8" --release --lib "$JAR" --min-api 21 --output $W/dex $(find $W/obj -name '*.class')
+          (cd $W/dex && zip -q ../base.apk classes.dex)
+          "$BT/zipalign" -f -p 4 $W/base.apk $W/aligned.apk
+          keytool -genkeypair -keystore $W/demo.jks -storepass hunar123 -keypass hunar123 -alias demo -keyalg RSA -keysize 2048 \
+             -validity 10000 -dname "CN=Hunar Ghar Demo, O=School Project, C=PK"
+          "$BT/apksigner" sign --ks $W/demo.jks --ks-pass pass:hunar123 --key-pass pass:hunar123 --out HunarGhar.apk $W/aligned.apk
+          "$BT/apksigner" verify --verbose HunarGhar.apk | head -5
+          "$BT/aapt2" dump badging HunarGhar.apk | head -5
+          ls -la HunarGhar.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: HunarGhar-apk, path: HunarGhar.apk }
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Run the app in a browser and take demo screenshots
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          cp hunar-ghar/tools/demo.mjs /tmp/pw/demo.mjs
+          cd "$GITHUB_WORKSPACE" && node /tmp/pw/demo.mjs demo-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: HunarGhar-demo, path: demo-out }

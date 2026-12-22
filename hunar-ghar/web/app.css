@@ -1,0 +1,56 @@
+@font-face{font-family:"Nastaliq";src:url(fonts/NotoNastaliqUrdu.ttf)}
+@font-face{font-family:"Naskh";src:url(fonts/NotoNaskhArabic.ttf)}
+:root{--dark:#12343B;--light:#FBF7EF;--sand:#F1E6D3;--accent:#E07A2E;--teal:#1F7A6D;--muted:#5B6472;--red:#B3401A;--card:#FFFDF9}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--light);color:var(--dark);font-family:"Naskh",Tahoma,sans-serif;font-size:16px;line-height:1.7}
+button,input,select,textarea{font:inherit}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--dark);color:#FBF7EF}
+.brand{display:flex;align-items:center;gap:10px;flex:1;cursor:pointer}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--accent);display:grid;place-items:center;font-family:"Nastaliq";font-size:22px;color:#fff;line-height:1}
+.name{font-family:"Nastaliq";font-size:20px;line-height:1.9}
+.tag{font-size:12px;opacity:.8;line-height:1.2}
+.iconbtn{background:none;border:0;color:#fff;font-size:24px;padding:0 4px}
+.chip{border:1px solid #d9cdb8;background:var(--card);color:var(--dark);border-radius:20px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.whochip{background:#24525b;color:#fff;border-color:#24525b}
+main{padding:14px 14px 90px}
+h1,h2,h3{font-family:"Nastaliq";font-weight:700;margin:4px 0 8px;line-height:2}
+h1{font-size:24px}h2{font-size:20px}h3{font-size:17px}
+.hero{background:linear-gradient(135deg,var(--dark),#1F5560);color:#FBF7EF;border-radius:18px;padding:16px}
+.hero p{margin:0;opacity:.9}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.tile{background:var(--card);border-radius:16px;padding:14px;text-align:center;border:1px solid #eadfcb;cursor:pointer}
+.tile .ic{font-size:30px}
+.tile .t{font-weight:700}
+.tile .s{font-size:12px;color:var(--muted)}
+.tile.off{opacity:.55}
+.badge{display:inline-block;font-size:11px;background:var(--sand);border-radius:10px;padding:0 8px;color:var(--dark)}
+.badge.ok{background:#d7efe9;color:#145a50}.badge.warn{background:#fde4cf;color:#8a3d0c}.badge.red{background:#f6d5cb;color:#7d2a10}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--sand);border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;font-family:Inter,Arial,sans-serif;color:var(--teal)}
+.stat span{font-size:12px}
+.row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
+.card{background:var(--card);border:1px solid #eadfcb;border-radius:16px;padding:12px;margin-bottom:10px}
+.card .head{display:flex;gap:10px;align-items:center}
+.av{width:46px;height:46px;border-radius:50%;background:var(--sand);display:grid;place-items:center;font-size:22px;flex:none}
+.muted{color:var(--muted);font-size:13px}
+.price{font-family:Inter,Arial,sans-serif;font-weight:700;color:var(--accent)}
+.stars{color:#E0A100;letter-spacing:1px}
+.btn{display:inline-block;border:0;border-radius:12px;padding:8px 16px;background:var(--teal);color:#fff;font-weight:700;cursor:pointer}
+.btn.acc{background:var(--accent)}.btn.ghost{background:var(--sand);color:var(--dark)}.btn.red{background:var(--red)}
+.btn.block{display:block;width:100%;margin-top:10px;padding:11px}
+label{display:block;font-size:14px;margin:10px 0 4px}
+input,select,textarea{width:100%;border:1px solid #d9cdb8;border-radius:12px;padding:8px 10px;background:#fff}
+textarea{min-height:70px}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid #eadfcb;z-index:5}
+.tabs a{flex:1;text-align:center;text-decoration:none;color:var(--muted);font-size:20px;padding:6px 0;line-height:1.2}
+.tabs a span{display:block;font-size:12px}
+.tabs a.on{color:var(--teal);font-weight:700}
+.toast{position:fixed;bottom:76px;left:16px;right:16px;background:var(--dark);color:#fff;border-radius:12px;padding:10px 14px;text-align:center;z-index:9}
+.sum{display:flex;justify-content:space-between;border-bottom:1px dashed #d9cdb8;padding:6px 0}
+.sum b{font-family:Inter,Arial,sans-serif}
+.note{background:#fff6ec;border:1px solid #f3d3b3;border-radius:12px;padding:10px;font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:24px 0}
+pre{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;word-break:break-all;max-height:240px;overflow:auto;background:#fff;border-radius:10px;padding:8px}
+.starpick button{font-size:26px;background:none;border:0;color:#E0A100;padding:0 2px}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ہنر گھر</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <button id="back" class="iconbtn" aria-label="واپس" hidden>→</button>
+  <div class="brand" id="brand"><span class="logo">ہ</span><div><div class="name">ہنر گھر</div><div class="tag">ہنر آپ کا، بازار ہمارا</div></div></div>
+  <button id="who" class="chip whochip" data-test="who">میں کون ہوں؟</button>
+</header>
+<main id="view"></main>
+<nav class="tabs">
+  <a href="#home" data-tab="home">🏠<span>گھر</span></a>
+  <a href="#skills" data-tab="skills">🧵<span>ہنر</span></a>
+  <a href="#books" data-tab="books">📚<span>کتابیں</span></a>
+  <a href="#orders" data-tab="orders">📦<span>آرڈر</span></a>
+  <a href="#admin" data-tab="admin">⚙️<span>ایڈمن</span></a>
+</nav>
+<div id="toast" class="toast" hidden></div>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
