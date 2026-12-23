@@ -145,6 +145,13 @@ export function OrdersBoard() {
                     ))}
                     {d.delivery_address && <li className="pt-1 text-sm text-black/55">{tx('Address:', 'پتہ:')} {d.delivery_address}</li>}
                     {d.rider_name && <li className="text-sm text-black/55">{tx('Rider:', 'رائیڈر:')} {d.rider_name} {d.rider_phone}</li>}
+                    {d.rider_money_mode === 'advance' && o.payment_method === 'COD' && o.delivery_mode === 'platform_rider' && (
+                      <li className="mt-1 rounded-xl bg-amber-50 p-2.5 text-sm font-semibold text-amber-900">
+                        {tx('The rider pays you in cash at pickup:', 'رائیڈر پیک اٹھاتے وقت آپ کو نقد دے گا:')}{' '}
+                        <b>{rupees(Number(d.subtotal ?? 0) - Number(d.discount_amount ?? 0) - Number(d.commission_amount ?? 0))}</b>
+                        <span className="block font-normal">{tx('(your bill minus SAB KUCH commission). This order is not in your weekly payout.', '(آپ کا بل، SAB KUCH کمیشن کم کر کے)۔ یہ آرڈر ہفتہ وار ادائیگی میں نہیں آئے گا۔')}</span>
+                      </li>
+                    )}
                   </ul>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">

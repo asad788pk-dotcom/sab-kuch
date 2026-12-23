@@ -62,6 +62,10 @@ export interface ServerToClientEvents {
   // ---- Wallet ----
   'wallet.updated': (p: { walletId: string; balance: number }) => void;
   'rider.cod_limit_reached': (p: { cashInHand: number; limit: number }) => void;
+  // Advance-balance riders: below the minimum no new orders come until money is put in.
+  'rider.balance_low': (p: { balance: number; minBalance: number }) => void;
+  // Money sent to the company (top-up or cash handed in) approved / turned down, or the admin changed the rider's money mode.
+  'rider.money': (p: { requestId?: string; status?: 'verified' | 'rejected'; amount?: number; balance?: number; note?: string | null; mode?: 'credit' | 'advance' }) => void;
 
   // ---- Sign-up applications ----
   'kyc.decision': (p: { kind: 'rider' | 'store'; id: string; status: 'approved' | 'rejected'; note: string | null }) => void; // -> user

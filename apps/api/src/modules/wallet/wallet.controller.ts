@@ -36,9 +36,10 @@ export class WalletController {
               (o.subtotal - o.discount_amount - o.commission_amount
                  + CASE WHEN o.delivery_mode = 'platform_rider' AND o.rider_id IS NOT NULL THEN 0 ELSE o.delivery_fee END)::float AS your_share,
               CASE WHEN o.payment_method <> 'COD' THEN 'company'
-                   WHEN cc.rider_id IS NULL THEN 'shop'
+                   WHEN cc.rider_id IS NULL OR o.rider_money_mode = 'advance' THEN 'shop'
                    WHEN cc.deposit_id IS NULL THEN 'rider'
-                   ELSE 'company' END AS cash_with
+                   ELSE 'company' END AS cash_with,
+              (o.payment_method = 'COD' AND o.rider_money_mode = 'advance' AND o.delivery_mode = 'platform_rider') AS paid_by_rider
        FROM orders o LEFT JOIN cod_collections cc ON cc.order_id = o.id
        WHERE o.store_id = $1 AND o.status = 'delivered'
        ORDER BY o.delivered_at DESC LIMIT 200`, [storeId]);
@@ -58,8 +59,8 @@ export class WalletController {
         withRiders: sum((r) => (r.cash_with === 'rider' ? r.your_share : 0)),
         /** Your share of orders whose cash reached the company (or was paid online). */
         withCompany: sum((r) => (r.cash_with === 'company' ? r.your_share : 0)),
-        /** Own-rider COD: the shop collected the customer's money itself. */
-        cashAtShop: sum((r) => (r.cash_with === 'shop' ? r.customer_paid : 0)),
+        /** Own-rider COD: the shop collected the customer's money itself (advance-balance rider: the shop's share, paid in cash at pickup). */
+        cashAtShop: sum((r) => (r.cash_with === 'shop' ? (r.paid_by_rider ? r.your_share : r.customer_paid) : 0)),
         /** Delivery charges collected by SAB KUCH riders: not the shop's money. */
         deliveryNotYours: sum((r) => (platform(r) && r.delivery_mode === 'platform_rider' ? r.delivery_fee : 0)),
         /** What the company owes the shop now (negative = shop owes commission on own-rider cash). */
@@ -83,7 +84,7 @@ export class WalletController {
   /** Rider: earnings + COD cash in hand */
   @Roles('rider') @Get('rider/wallet')
   async riderWallet(@CurrentUser() u: AuthUser, @Query('page') page = '1') {
-    const r = await this.db.one(`SELECT cash_in_hand, cod_limit, is_online FROM riders WHERE id = $1`, [u.riderId]);
+    const r = await this.db.one(`SELECT cash_in_hand, cod_limit, is_online, money_mode, min_balance FROM riders WHERE id = $1`, [u.riderId]);
     return { ...r, ...(await this.statement('rider', u.riderId!, pageNo(page))) };
   }
 
@@ -106,7 +107,7 @@ export class WalletController {
   async codBoard() {
     const r = await this.db.query(
       `SELECT r.id, u.full_name, u.phone, r.cash_in_hand, r.cod_limit,
-              (SELECT MIN(collected_at) FROM cod_collections cc WHERE cc.rider_id = r.id AND cc.deposit_id IS NULL) AS oldest_unsettled
+              (SELECT MIN(collected_at) FROM cod_collections cc WHERE cc.rider_id = r.id AND cc.deposit_id IS NULL AND cc.settled_at IS NULL) AS oldest_unsettled
        FROM riders r JOIN users u ON u.id = r.user_id WHERE r.cash_in_hand > 0 ORDER BY r.cash_in_hand DESC`);
     return r.rows;
   }

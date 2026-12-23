@@ -46,6 +46,7 @@ class ShiftController extends StateNotifier<ShiftState> {
     _subs.add(_repo.revoked().listen((id) {
       if (state.offer?.id == id) state = state.copy(clearOffer: true, error: tx('Another rider took this order or the time ran out.', 'یہ آرڈر کسی اور رائیڈر نے لے لیا یا وقت ختم ہو گیا۔'));
     }));
+    _subs.add(_repo.moneyChanged().listen((_) => refresh()));
     _uploader = LocationUploader(
       sendLive: (p) => _repo.sendLocation(p.pos, orderId: p.orderId),
       uploadBatch: _repo.uploadLocations,

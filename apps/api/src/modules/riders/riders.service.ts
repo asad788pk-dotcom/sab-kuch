@@ -66,7 +66,12 @@ export class RidersService {
               -- No phone numbers to riders: calls go through the company helpline.
               split_part(COALESCE(cu.full_name, ''), ' ', 1) AS customer_first_name,
               ST_Y(s.location::geometry) AS store_lat, ST_X(s.location::geometry) AS store_lng,
-              o.delivery_otp_attempts,
+              o.delivery_otp_attempts, COALESCE(o.rider_money_mode, 'credit') AS money_mode,
+              -- Advance-balance rider on a cash order: the shop's share he pays in cash at pickup (bill - commission).
+              CASE WHEN o.rider_money_mode = 'advance' AND o.payment_method = 'COD' AND o.delivery_mode = 'platform_rider'
+                   THEN (o.subtotal - o.discount_amount - o.commission_amount)::float ELSE 0 END AS pay_store_amount,
+              CASE WHEN o.rider_money_mode = 'advance' AND o.payment_method = 'COD' AND o.delivery_mode = 'platform_rider'
+                   THEN (o.commission_amount + o.delivery_fee - o.rider_fee)::float ELSE 0 END AS company_cut,
               -- How many medicines are in the sealed pack (the rider checks the count, never opens it).
               (SELECT COALESCE(sum(i.quantity), 0)::int FROM order_items i WHERE i.order_id = o.id) AS item_count,
               ${orderTimerSql('o')}

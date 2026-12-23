@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/delivery/presentation/delivery_screen.dart';
 import '../features/ledger/ledger_screen.dart';
+import '../features/money/money_screen.dart';
 import '../features/shift/presentation/shift_screen.dart';
 import '../features/signup/rider_signup.dart';
 import 'providers.dart';
@@ -35,6 +36,7 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
         GoRoute(path: '/', builder: (_, __) => const ShiftScreen()),
         GoRoute(path: '/ledger', builder: (_, __) => const LedgerScreen()),
+        GoRoute(path: '/money', builder: (_, s) => MoneyScreen(openForm: s.uri.queryParameters['add'] == '1')),
         GoRoute(path: '/signup', builder: (_, __) => const RiderSignupScreen()),
         GoRoute(path: '/job/:id', builder: (_, s) => DeliveryScreen(jobId: s.pathParameters['id']!)),
       ],

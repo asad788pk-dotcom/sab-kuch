@@ -114,6 +114,14 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
     ];
     final all = _checks.every((x) => x);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (job.advance && job.payStoreAmount > 0)
+        _MoneyLine(
+          icon: Icons.storefront,
+          color: SkColors.warn,
+          bg: const Color(0xFFFFF4E5),
+          text: tx('Pay the shop in cash (bill minus SAB KUCH commission)', 'دکان کو نقد دیں (بل میں سے SAB KUCH کمیشن کم کر کے)'),
+          amount: job.payStoreAmount,
+        ),
       Text(tx('Check before picking up:', 'اٹھانے سے پہلے چیک کریں:'), style: TextStyle(fontWeight: FontWeight.w700)),
       for (var i = 0; i < labels.length; i++)
         CheckboxListTile(
@@ -147,6 +155,15 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: job.cashToCollect > 0 ? SkColors.ok : Colors.black45)),
         ]),
       ),
+      if (job.advance && job.companyCut > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            tx('After delivery ${rupees(job.companyCut)} (commission + delivery, minus your share) comes off your balance. The rest of the cash is yours.',
+                'ڈیلیوری کے بعد آپ کے بیلنس سے ${rupees(job.companyCut)} (کمیشن + ڈیلیوری، آپ کا حصہ نکال کر) کٹیں گے۔ باقی کیش آپ کا ہے۔'),
+            style: const TextStyle(fontSize: 13, color: Colors.black54),
+          ),
+        ),
       const SizedBox(height: 12),
       Text(tx('The customer checks the pack and tells you a 4-digit code:', 'کسٹمر پیک چیک کر کے آپ کو 4 ہندسوں کا کوڈ بتائے گا:'), style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
@@ -304,5 +321,26 @@ class _Stop extends StatelessWidget {
             ]),
           ),
         ),
+      );
+}
+
+/// One money instruction on a coloured strip: what to do and how much.
+class _MoneyLine extends StatelessWidget {
+  const _MoneyLine({required this.icon, required this.color, required this.bg, required this.text, required this.amount});
+  final IconData icon;
+  final Color color, bg;
+  final String text;
+  final double amount;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700))),
+          Text(rupees(amount), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: color)),
+        ]),
       );
 }

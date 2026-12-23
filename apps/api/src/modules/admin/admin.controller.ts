@@ -149,7 +149,8 @@ export class AdminController {
     const r = await this.db.query(
       `SELECT r.id, u.full_name, u.phone, r.rider_type, r.vehicle_type, r.is_verified, r.is_online, r.is_busy,
               r.cash_in_hand::float AS cash_in_hand, r.cod_limit::float AS cod_limit, r.rating_avg::float AS rating_avg,
-              r.location_updated_at,
+              r.location_updated_at, r.money_mode, r.min_balance::float AS min_balance,
+              (SELECT COALESCE(w.balance, 0)::float FROM wallets w WHERE w.owner_type = 'rider' AND w.owner_id = r.id) AS balance,
               ST_Y(r.current_location::geometry) AS lat, ST_X(r.current_location::geometry) AS lng,
               (SELECT count(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered'
                  AND (o.delivered_at AT TIME ZONE 'Asia/Karachi')::date = (NOW() AT TIME ZONE 'Asia/Karachi')::date)::int AS delivered_today
