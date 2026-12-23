@@ -85,7 +85,7 @@ class _Department extends ConsumerWidget {
           ref.invalidate(_nearbyProvider(key));
           if (!_service) ref.invalidate(_shelfProvider(key));
         },
-        child: ListView(padding: pageInsets(w, top: 8, bottom: _service ? 96 : 24), children: [
+        child: ListView(padding: pageInsets(w, top: 10, bottom: _service ? 96 : 24), children: [
           if (path.isNotEmpty) ...[_crumbs(context), const SizedBox(height: 8)],
           _header(),
           if (_boxes.isNotEmpty) ...[
@@ -244,21 +244,15 @@ class _Department extends ConsumerWidget {
     final extra = _service
         ? (t.visitFee > 0 ? tx('Visit fee from ${rs(_here?.visitFee ?? t.visitFee)}; the $_who will tell the job price on the spot', 'وزٹ فیس ${rs(_here?.visitFee ?? t.visitFee)} سے شروع، کام کی قیمت $_who موقع پر بتائے گا') : null)
         : (t.minOrder > 0 ? tx('Minimum order ${rs(t.minOrder)}', 'کم از کم آرڈر ${rs(t.minOrder)}') : null);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: t.tint.withValues(alpha: .08), borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        TintIcon(icon: bizIcon(_here?.icon ?? t.icon), color: t.tint, size: 52),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_here?.name ?? t.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-            if (_here == null && t.tagline != null) Text(t.tagline!, style: const TextStyle(color: Colors.black87)),
-            if (_here != null) Text(t.name, style: const TextStyle(color: Colors.black54)),
-            if (extra != null) Text(extra, style: TextStyle(color: t.tint, fontWeight: FontWeight.w700, fontSize: 13)),
-          ]),
-        ),
-      ]),
+    return GradientBanner(
+      color: t.tint,
+      icon: bizIcon(_here?.icon ?? t.icon),
+      title: _here?.name ?? t.name,
+      lines: [
+        if (_here == null && t.tagline != null) t.tagline!,
+        if (_here != null) t.name,
+      ],
+      highlight: extra,
     );
   }
 }
@@ -268,11 +262,7 @@ class _Title extends StatelessWidget {
   final String text;
   final String? note;
   @override
-  Widget build(BuildContext context) => Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 10, children: [
-        Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-        if (note != null)
-          Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(note!, style: const TextStyle(color: Colors.black45, fontSize: 12.5))),
-      ]);
+  Widget build(BuildContext context) => SectionTitle(text, note: note);
 }
 
 class _Loading extends StatelessWidget {

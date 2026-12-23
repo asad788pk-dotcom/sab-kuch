@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/config.dart';
 import '../../../app/providers.dart';
+import '../../../app/theme.dart';
 
 /// Phone number -> password (or 6-digit SMS code, if the server uses codes) -> logged in.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -131,26 +132,48 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
           // Language switch at the top: English is the default, Urdu turns the whole app to Urdu.
-          const Align(alignment: AlignmentDirectional.centerEnd, child: LangButton()),
-          Row(children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                  color: SkColors.brand,
-                  borderRadius: BorderRadius.circular(16)),
-              child: const Icon(Icons.local_pharmacy,
-                  color: Colors.white, size: 30),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              gradient: SkLook.heroGradient,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: const [BoxShadow(color: Color(0x40E8461E), blurRadius: 24, offset: Offset(0, 10))],
             ),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('SAB KUCH',
-                  style: t.headlineMedium!.copyWith(
-                      fontWeight: FontWeight.w900, color: SkColors.brand)),
-              Text(tx('Medicine at your door, in Multan', 'دوائی گھر پر، ملتان میں'),
-                  style: t.titleSmall!.copyWith(color: Colors.black54)),
+            child: Stack(children: [
+              PositionedDirectional(
+                end: -40,
+                top: -40,
+                child: Container(width: 160, height: 160, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .12))),
+              ),
+              PositionedDirectional(
+                start: -30,
+                bottom: -60,
+                child: Container(width: 130, height: 130, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .08))),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 24),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // Language switch at the top: English is the default, Urdu turns the whole app to Urdu.
+                  const Align(alignment: AlignmentDirectional.centerEnd, child: LangButton(color: Colors.white)),
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6))],
+                    ),
+                    child: const Icon(Icons.medical_services_rounded, color: SkColors.brand, size: 34),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('SAB KUCH',
+                      style: t.headlineMedium!.copyWith(fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1)),
+                  Text(tx('Medicine at your door, in Multan', 'دوائی گھر پر، ملتان میں'),
+                      style: t.titleSmall!.copyWith(color: Colors.white.withValues(alpha: .9))),
+                ]),
+              ),
             ]),
-          ]),
+          ),
           const SizedBox(height: 24),
           if (_sentTo == null)
             SkTrustPoints(points: [

@@ -39,3 +39,16 @@ flutter:
     - assets/sounds/sk_bell.wav
     # How to take a prescription photo (light from above, page flat, phone straight above it).
     - assets/images/rx_photo_guide.png
+  # Poppins (SIL Open Font License, assets/fonts/Poppins-OFL.txt): the customer app's font since the Dec 2026 refresh.
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+        - asset: assets/fonts/Poppins-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Poppins-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Poppins-ExtraBold.ttf
+          weight: 800
