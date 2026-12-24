@@ -79,6 +79,8 @@ services:
       - ./local-test/apk:/srv/apk:ro
       - ./local-test/web:/srv/web:ro
       - ./deploy/server/runtime:/srv/runtime:ro
+      # Extra sites on this server (deploy/server/extra/README.txt)
+      - ./deploy/server/extra:/etc/caddy/extra:ro
       - caddy_data:/data
       - caddy_config:/config
     restart: unless-stopped

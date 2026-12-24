@@ -1,0 +1,20 @@
+# Petrol pump software ka waqt wala online demo (SAB KUCH se bilkul alag cheez, isi server par).
+# Apna alag project "pumpdemo": SAB KUCH ki update (--remove-orphans) isay nahi chhedti.
+# Caddy (SAB KUCH wala) demo.<SITE_DOMAIN> ko yahan bhejta hai: deploy/server/extra/pumpdemo.caddy
+name: pumpdemo
+services:
+  web:
+    image: php:8.3-apache
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpdemo/app:/var/www/html:ro
+      - /opt/pumpdemo/data:/data
+      - /opt/pumpdemo/apache.conf:/etc/apache2/conf-enabled/pumpdemo.conf:ro
+    mem_limit: 300m
+    networks:
+      sab:
+        aliases: [pumpdemo]
+networks:
+  sab:
+    external: true
+    name: sabkuch_default

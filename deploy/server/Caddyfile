@@ -68,3 +68,7 @@ admin.{$SITE_DOMAIN} {
 		reverse_proxy admin:3000
 	}
 }
+
+# Other small sites on this same server (for example the petrol pump demo). Their files are written on the
+# server itself into deploy/server/extra/*.caddy (git-ignored); when there are none, nothing changes.
+import /etc/caddy/extra/*.caddy

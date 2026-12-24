@@ -37,6 +37,8 @@ local-test/online/runtime/*
 deploy/server/.env.server
 deploy/server/runtime/*
 !deploy/server/runtime/.gitkeep
+# Extra sites written on the server itself (e.g. the petrol pump demo), never in the code
+deploy/server/extra/*.caddy
 
 # Local Redis snapshot
 dump.rdb
