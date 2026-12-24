@@ -16,13 +16,3 @@
 
 پینل کا پاس ورڈ بھول جائیں:   sudo cat /opt/pumpdemo/OWNER-PASSWORD.txt
 ڈیمو کی حالت دیکھنی ہو:        sudo docker compose -f /opt/pumpdemo/docker-compose.yml ps
-
-اپنا پتہ demo.khawajatraders.pk (اختیاری، ویب سائٹ کی فائلیں نہیں بدلتیں):
-1. khawajatraders.pk کے cPanel میں لاگ اِن کریں۔
-2. Domains والے حصے میں Zone Editor دبائیں۔
-3. khawajatraders.pk کی لائن میں "+ A Record" دبائیں۔
-4. Name میں demo لکھیں اور Address میں 13.237.242.236 لکھیں۔
-5. "Add an A Record" دبائیں۔
-اس کے بعد سرور ہر 5 منٹ میں خود دیکھتا ہے۔ جیسے ہی یہ پتہ اس سرور پر آ جائے، اس کا https خود لگ جاتا ہے
-اور پینل کے واٹس ایپ پیغام اور فارم کا لنک خود https://demo.khawajatraders.pk/ والے ہو جاتے ہیں۔ پرانا لنک بھی چلتا رہتا ہے۔
-کوئی اور پتہ چاہیے ہو تو سرور پر /opt/pumpdemo/domains.txt میں وہ پتہ لکھ دیں۔
