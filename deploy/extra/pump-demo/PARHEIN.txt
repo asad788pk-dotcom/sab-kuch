@@ -1,0 +1,18 @@
+پیٹرول پمپ سافٹ ویئر کا آن لائن ڈیمو (SAB KUCH والے AWS سرور پر)
+==================================================================
+یہ SAB KUCH کا حصہ نہیں۔ یہ صرف اسی سرور پر الگ چلتا ہے:
+• اپنا الگ Docker (pumpdemo)، اپنا الگ ڈیٹا بیس /opt/pumpdemo/data میں۔
+• SAB KUCH کا Caddy صرف https://demo.<SITE_DOMAIN> اس کی طرف بھیجتا ہے۔
+• پمپ سافٹ ویئر کی فائلیں payload.enc میں تالے (encryption) کے ساتھ ہیں۔ چابی صرف سرور پر /opt/pumpdemo/.key میں رہتی ہے۔
+
+ایک بار لگانا (کمپیوٹر سے):
+1. AWS میں EC2 > Instances > sabkuch چنیں > Connect > EC2 Instance Connect > Connect۔
+2. کالی اسکرین میں Claude کی دی ہوئی پوری کمانڈ چپکائیں اور Enter دبائیں:
+   sudo bash /opt/sabkuch/deploy/extra/pump-demo/install.sh CHABI
+3. آخر میں ڈیمو کا لنک، ڈیمو پینل کا لنک اور پینل کا پاس ورڈ لکھا آئے گا۔
+
+اس کے بعد ہر 5 منٹ میں سرور خود دیکھتا ہے: نیا ڈیمو کوڈ آیا ہو تو لگا دیتا ہے، اور ڈیمو بند ہو تو دوبارہ چلا دیتا ہے۔
+گاہکوں کا ڈیمو ڈیٹا کبھی نہیں مٹتا۔
+
+پینل کا پاس ورڈ بھول جائیں:   sudo cat /opt/pumpdemo/OWNER-PASSWORD.txt
+ڈیمو کی حالت دیکھنی ہو:        sudo docker compose -f /opt/pumpdemo/docker-compose.yml ps
