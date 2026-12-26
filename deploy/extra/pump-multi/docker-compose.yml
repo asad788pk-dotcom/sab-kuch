@@ -1,0 +1,20 @@
+# Petrol pump software ka waqt wala online demo (SAB KUCH se bilkul alag cheez, isi server par).
+# Apna alag project "pumpmulti": SAB KUCH ki update (--remove-orphans) isay nahi chhedti.
+# Caddy (SAB KUCH wala) multi.<SITE_DOMAIN> ko yahan bhejta hai: deploy/server/extra/pumpmulti.caddy
+name: pumpmulti
+services:
+  web:
+    image: php:8.3-apache
+    restart: unless-stopped
+    volumes:
+      - /opt/pumpmulti/app:/var/www/html:ro
+      - /opt/pumpmulti/data:/data
+      - /opt/pumpmulti/apache.conf:/etc/apache2/conf-enabled/pumpmulti.conf:ro
+    mem_limit: 300m
+    networks:
+      sab:
+        aliases: [pumpmulti]
+networks:
+  sab:
+    external: true
+    name: sabkuch_default
