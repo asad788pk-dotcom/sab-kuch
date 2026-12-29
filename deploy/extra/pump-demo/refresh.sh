@@ -31,6 +31,10 @@ if docker network inspect sabkuch_default >/dev/null 2>&1; then
   if [ "$CHANGED" = 1 ]; then docker compose -f $D/docker-compose.yml up -d --force-recreate --quiet-pull >/dev/null 2>&1   # nayi files ke sath dobara
   else docker compose -f $D/docker-compose.yml up -d --quiet-pull >/dev/null 2>&1 || docker compose -f $D/docker-compose.yml up -d --force-recreate >/dev/null 2>&1; fi
 fi
+# 2b. Roz ka pura backup (sab gaahakon ka data): din mein ek baar /opt/pumpdemo/data/backups mein, 14 din
+if [ ! -f "$D/data/backups/demo-$(TZ=Asia/Karachi date +%F).sqlite" ] && docker network inspect sabkuch_default >/dev/null 2>&1; then
+  docker compose -f $D/docker-compose.yml exec -T -u www-data web php /var/www/html/api/cli_backup.php 2>&1 | tail -1 || true
+fi
 cp "$SRC/refresh.sh" $D/refresh.sh.new && mv $D/refresh.sh.new $D/refresh.sh   # agli baar naya tareeqa
 
 rm -f $D/data/public_host.txt   # demo sirf isi server ke pate par
