@@ -1,0 +1,82 @@
+# Builds the server's three images (API, pharmacy panel, admin panel) on GitHub's free runners and puts them in the
+# GitHub release "server-images", so the server only downloads a ready image (deploy/server/update.sh) and never
+# builds one itself. Building a panel needs more than 4 GB of memory; downloading one fits a 2 GB server.
+# Each file is named after the code it was made from (deploy/server/images.sh hash), so an image whose code did not
+# change is not built or downloaded again. On a pull request the images are only built, as a check; nothing is published.
+# The release is marked "pre-release", so the phone apps' "latest release" links and update messages are not affected.
+name: Server images
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/api/**', 'apps/admin-panel/**', 'apps/vendor-panel/**', 'apps/panel.Dockerfile', 'packages/shared/**',
+            'packages/db/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.dockerignore',
+            'deploy/server/images.sh', '.github/workflows/server-images.yml']
+  pull_request:
+    paths: ['apps/api/Dockerfile', 'apps/panel.Dockerfile', '.dockerignore', 'pnpm-lock.yaml', 'packages/db/**',
+            'deploy/server/images.sh', '.github/workflows/server-images.yml']
+permissions:
+  contents: read
+concurrency:
+  group: server-images-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RELEASE: server-images
+jobs:
+  release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make sure the release exists (pre-release, never "latest")
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+          gh release create "$RELEASE" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Server images (for the SAB KUCH server, not for phones)" \
+            --notes "Ready-made server images, downloaded by deploy/server/update.sh. Made automatically; do not edit."
+  image:
+    needs: release
+    if: always() && (needs.release.result == 'success' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        svc: [api, pharmacy, admin]
+    steps:
+      - uses: actions/checkout@v4
+      - id: h
+        name: Which code this image is made from
+        run: |
+          echo "hash=$(bash deploy/server/images.sh hash ${{ matrix.svc }})" >> "$GITHUB_OUTPUT"
+          echo "file=$(bash deploy/server/images.sh file ${{ matrix.svc }})" >> "$GITHUB_OUTPUT"
+      - id: have
+        name: Already in the release?
+        if: github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}', FILE: '${{ steps.h.outputs.file }}' }
+        run: |
+          if gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx "$FILE"; then
+            echo "Already there: $FILE"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.have.outputs.skip != 'true'
+        run: bash deploy/server/images.sh build ${{ matrix.svc }} "sabkuch/${{ matrix.svc }}:${{ steps.h.outputs.hash }}"
+      - name: Upload to the release
+        if: steps.have.outputs.skip != 'true' && github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}', FILE: '${{ steps.h.outputs.file }}' }
+        run: |
+          docker save "sabkuch/${{ matrix.svc }}:${{ steps.h.outputs.hash }}" | gzip -6 > "$RUNNER_TEMP/$FILE"
+          ls -lh "$RUNNER_TEMP/$FILE"
+          gh release upload "$RELEASE" "$RUNNER_TEMP/$FILE" -R "$GITHUB_REPOSITORY" --clobber
+      - name: Keep only the newest 3 files of this image
+        if: github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}', SVC: '${{ matrix.svc }}' }
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE" \
+            -q "[.assets[] | select(.name | startswith(\"sabkuch-$SVC-\"))] | sort_by(.created_at) | reverse | .[3:] | .[].id" |
+          while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done

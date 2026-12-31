@@ -35,7 +35,7 @@ if need_docker; then
   systemctl enable --now docker >/dev/null
 fi
 
-# 2. Swap: building the panels needs more memory than a 4 GB server has free.
+# 2. Swap: a safety margin on a small (2 GB) server, and room for building here if GitHub's ready images are not there.
 if ! swapon --show | grep -q .; then
   say "2 GB swap bana rahe hain..."
   fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
@@ -120,8 +120,8 @@ cat > deploy/server/runtime/links.json <<EOT
 }
 EOT
 
-# 5. Build and start (first time 15-25 minutes on a small server)
-say "Server ban raha hai. Pehli baar 15 se 25 minute lag sakte hain..."
+# 5. Download the ready images from GitHub and start (a few minutes; ARM servers build here, 15-25 minutes)
+say "Server ban raha hai. Pehli baar kuch minute lag sakte hain..."
 bash deploy/server/update.sh --force
 
 # 6. Auto-update and daily backup

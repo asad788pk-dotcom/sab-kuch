@@ -35,6 +35,9 @@ local-test/.built/
 local-test/online/runtime/*
 !local-test/online/runtime/.gitkeep
 deploy/server/.env.server
+# Server only: which main commit is running, and the image list of the code it is about to take (update.sh)
+deploy/server/.deployed
+deploy/server/.images-next.sh
 deploy/server/runtime/*
 !deploy/server/runtime/.gitkeep
 # Extra sites written on the server itself (e.g. the petrol pump demo), never in the code
