@@ -7,7 +7,9 @@
 #   - three addresses: SITE_DOMAIN (testers' page, apps for iPhone, server), pharmacy.SITE_DOMAIN, admin.SITE_DOMAIN;
 #   - real random secrets and database password, live login-code limits, no code inbox;
 #   - test numbers log in with TEST_LOGIN_CODE (leave it empty to turn that off before the real launch);
-#   - works on Intel/AMD and on ARM servers (Oracle Cloud free tier: see ORACLE-PARHEIN.txt).
+#   - works on Intel/AMD and on ARM servers (Oracle Cloud free tier: see ORACLE-PARHEIN.txt);
+#   - fits a 2 GB server: the API and panels come ready-made from GitHub (update.sh, images.sh), and every part has a
+#     memory ceiling below. Measured Dec 2026 with both petrol pump demos: about 0.4 GB for all of it (see SERVER-PARHEIN.txt).
 services:
   postgres:
     # Intel/AMD servers use the usual postgis/postgis image. ARM servers (Oracle's free Ampere A1) build
@@ -16,11 +18,24 @@ services:
     ports: !reset []
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/server/setup.sh}
+    # Small-server settings (a 2 GB server is enough until there is real traffic). The API uses at most 20 connections.
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "effective_cache_size=512MB", "-c", "work_mem=4MB",
+              "-c", "maintenance_work_mem=64MB", "-c", "max_connections=50"]
+    shm_size: 256m
+    mem_limit: 512m
   redis:
     ports: !reset []
+    # Job queue only (BullMQ needs noeviction). 64 MB is far more than the queue holds.
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction", "--save", "", "--appendonly", "no"]
+    mem_limit: 128m
   api:
+    # Ready-made image from GitHub (update.sh puts it here); never pulled from Docker Hub, built here only as a fallback.
+    image: sabkuch/api:current
+    pull_policy: never
+    mem_limit: 640m
     ports: !reset []
     environment:
+      NODE_OPTIONS: --max-old-space-size=384
       DATABASE_URL: postgres://sab:${POSTGRES_PASSWORD}@postgres:5432/sab_kuch
       DEV_OTP_INBOX: "false"
       JWT_SECRET: ${JWT_SECRET:?run deploy/server/setup.sh}
@@ -54,10 +69,21 @@ services:
       SUPPORT_HOURS: ${SUPPORT_HOURS:-9am - 11pm}
       SELF_SIGNUP: ${SELF_SIGNUP:-true}
   pharmacy:
+    image: sabkuch/pharmacy:current
+    pull_policy: never
+    mem_limit: 320m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
     ports: !reset []
+    # Same settings as deploy/server/images.sh (used only by an older update.sh that still builds here).
     build:
       args: { APP: vendor-panel, NEXT_PUBLIC_API_URL: "/v1", NEXT_PUBLIC_WS_URL: "/" }
   admin:
+    image: sabkuch/admin:current
+    pull_policy: never
+    mem_limit: 320m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
     ports: !reset []
     build:
       args: { APP: admin-panel, NEXT_PUBLIC_API_URL: "/v1", NEXT_PUBLIC_WS_URL: "/" }
@@ -83,11 +109,12 @@ services:
       - ./deploy/server/extra:/etc/caddy/extra:ro
       - caddy_data:/data
       - caddy_config:/config
+    mem_limit: 192m
     restart: unless-stopped
   # Oracle Cloud free servers only: keeps memory use above Oracle's "idle" line so the server is not taken back.
-  # Does nothing while KEEP_MEMORY_PCT is 0 (setup.sh sets 25 on Oracle). See keep-awake.js.
+  # Started only where KEEP_MEMORY_PCT is above 0 (setup.sh sets 25 on Oracle; update.sh adds --profile oracle).
   keepawake:
-    profiles: ["full"]
+    profiles: ["oracle"]
     image: node:22-alpine
     user: node
     command: ["node", "--expose-gc", "/keep/keep-awake.js"]
