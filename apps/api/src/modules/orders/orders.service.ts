@@ -2,6 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { effectiveDeliveryMode, platformRidersOn } from './delivery-switch';
 import { ORDER_TRANSITIONS, rxDiscount, type OrderStatus, type PaymentMethod, type DeliveryMode } from '@sab/shared';
 import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -190,6 +191,9 @@ export class OrdersService {
       if (!ok) throw new ConflictException({ code: 'OUT_OF_STOCK', variantId: l.variantId, name: l.productName,
         message: tt(`${l.productName} is not in stock in this quantity. Lower the quantity.`, `${l.productName} اتنی تعداد میں موجود نہیں۔ تعداد کم کریں۔`) });
     }
+
+    // SAB KUCH riders switched off (pilot): the shop delivers this order itself.
+    a = { ...a, deliveryMode: await effectiveDeliveryMode(this.db, a.deliveryMode, c) };
 
     // 2. Money
     const subtotal = round2(a.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
@@ -435,7 +439,11 @@ export class OrdersService {
     const o = await this.db.one(
       `SELECT o.delivery_mode, o.rider_id, r.user_id AS rider_user_id FROM orders o LEFT JOIN riders r ON r.id = o.rider_id WHERE o.id = $1`, [orderId]);
     if (o.rider_id) await this.transition(orderId, 'rider_assigned', o.rider_user_id, 'Rider pehle se aa raha tha');
-    else if (o.delivery_mode === 'platform_rider') await this.dispatch.requestPlatformRider(orderId);
+    else if (o.delivery_mode === 'platform_rider') {
+      // SAB KUCH riders switched off after this order was made: the shop delivers it with its own rider.
+      if (await platformRidersOn(this.db)) await this.dispatch.requestPlatformRider(orderId);
+      else await this.db.query(`UPDATE orders SET delivery_mode = 'store_rider', rider_fee = 0 WHERE id = $1 AND rider_id IS NULL`, [orderId]);
+    }
   }
 
   // ------------------------------------------------------------------

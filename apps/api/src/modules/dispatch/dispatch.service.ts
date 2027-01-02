@@ -7,6 +7,7 @@ import { DatabaseService } from '../../database/database.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrdersService } from '../orders/orders.service';
 import { t as tt } from '../../common/i18n';
+import { platformRidersOn } from '../orders/delivery-switch';
 
 const OFFER_TTL_SEC = 30;
 const RADIUS_STEPS_M = [3000, 5000, 8000]; // widen the search if nobody accepts
@@ -47,6 +48,18 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sweep() {
+    // SAB KUCH riders switched off (pilot): packed orders still waiting for one go back to their shop's own rider.
+    if (!(await platformRidersOn(this.db))) {
+      const back = await this.db.query(
+        `UPDATE orders SET delivery_mode = 'store_rider', rider_fee = 0, updated_at = NOW()
+         WHERE status IN ('accepted', 'ready_for_pickup') AND rider_id IS NULL AND delivery_mode = 'platform_rider'
+         RETURNING id, store_id`);
+      for (const o of back.rows) {
+        await this.db.query(`UPDATE dispatch_offers SET status = 'cancelled' WHERE order_id = $1 AND status = 'offered'`, [o.id]);
+        this.rt.toStore(o.store_id, 'dispatch.no_rider', { orderId: o.id });
+      }
+      return;
+    }
     const r = await this.db.query(
       `SELECT o.id FROM orders o
        WHERE o.status = 'ready_for_pickup' AND o.rider_id IS NULL AND o.delivery_mode = 'platform_rider'
@@ -63,6 +76,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
    * offered the same order together.
    */
   async requestPlatformRider(orderId: string, quiet = false) {
+    if (!(await platformRidersOn(this.db))) return; // riders off: the sweep hands the order back to the shop
     const res = await this.db.tx(async (c) => {
       await this.db.query(`SELECT pg_advisory_xact_lock(hashtext('dispatch:' || $1::text))`, [orderId], c);
       return this.offerOneRider(c, orderId, quiet);

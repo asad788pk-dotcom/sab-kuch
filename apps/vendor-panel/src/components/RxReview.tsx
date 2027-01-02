@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RX_DISCOUNT_MAX_PCT, rxBill, rxDiscount, rxIsOtherMedicine, type ExtractedMedicine, type VerifiedLine } from '@sab/shared';
 import { kindLabel, maxUnits, num, perDayFromAi, perUnitFromLabel, rupees, rxApi, rxName, supplyLabel, type CatalogSuggestion, type PriceMemory, type RxDetail } from '@/lib/rx';
 import type { Session } from '@/lib/session';
-import { fileUrl } from '@/lib/api';
+import { api, DEMO, fileUrl } from '@/lib/api';
 import { PhotoViewer } from './PhotoViewer';
 import { tx } from '@/lib/lang';
 
@@ -113,6 +113,14 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
   const [rereadNote, setRereadNote] = useState<string | null>(null);
   const [rereadErr, setRereadErr] = useState<string | null>(null);
   const [mode, setMode] = useState<'platform_rider' | 'store_rider'>('platform_rider');
+  // Shops with their own riders start on "our own rider"; with SAB KUCH riders switched off (pilot) it is the only choice.
+  const [ridersOn, setRidersOn] = useState(true);
+  useEffect(() => {
+    if (DEMO) return;
+    api<{ platformRiders: boolean; ownRiders: boolean | null }>(`/delivery-settings?store=${encodeURIComponent(session.storeId)}`)
+      .then((d) => { setRidersOn(d.platformRiders); if (!d.platformRiders || d.ownRiders) setMode('store_rider'); })
+      .catch(() => {});
+  }, [session.storeId]);
   const [eta, setEta] = useState(35);
   const [note, setNote] = useState('');
   // Discount off the full medicine rate: starts at the minimum agreed with the admin; may go higher, not lower.
@@ -325,7 +333,7 @@ export function RxReview({ rx: first, session, now, onSent, onDeclined }: {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-semibold">{tx('Who delivers', 'ڈیلیوری کون کرے گا')}
               <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="mt-1 h-11 w-full rounded-xl border border-line bg-white px-3 text-base font-normal">
-                <option value="platform_rider">{tx('SAB KUCH rider', 'SAB KUCH رائیڈر')}</option>
+                {ridersOn && <option value="platform_rider">{tx('SAB KUCH rider', 'SAB KUCH رائیڈر')}</option>}
                 <option value="store_rider">{tx('Our own rider', 'ہمارا اپنا رائیڈر')}</option>
               </select>
             </label>
