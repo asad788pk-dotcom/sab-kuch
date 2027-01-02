@@ -8,6 +8,7 @@ import { OrdersService } from './orders.service';
 import { applyCommission, commissionTerms, quoteDelivery, riderShare, round2 } from './pricing';
 import { supplyLabel } from '../prescriptions/supply';
 import { t as tt } from '../../common/i18n';
+import { effectiveDeliveryMode } from './delivery-switch';
 
 const SWEEP_EVERY_MS = 20_000;
 
@@ -74,7 +75,8 @@ export class OrderHandoverService implements OnModuleInit, OnModuleDestroy {
       }
 
       const store = await this.db.one(`SELECT id, has_own_riders FROM stores WHERE id = $1`, [next.store_id], c);
-      const mode = o.delivery_mode === 'store_rider' && !store.has_own_riders ? 'platform_rider' : o.delivery_mode;
+      const mode = await effectiveDeliveryMode(this.db,
+        o.delivery_mode === 'store_rider' && !store.has_own_riders ? 'platform_rider' : o.delivery_mode, c);
       const d = await quoteDelivery(this.db, next.store_id, o.lng, o.lat, mode, c);
       // The new pharmacy's own commission rule, on the bill after discount.
       const terms = await commissionTerms(this.db, next.store_id, c);

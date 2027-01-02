@@ -9,6 +9,7 @@ import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { RidersService } from './riders.service';
 import { t as tt } from '../../common/i18n';
+import { platformRidersOn } from '../orders/delivery-switch';
 
 const LocationBatch = z.object({
   points: z.array(z.object({
@@ -107,6 +108,9 @@ export class RidersController {
     // Only before a rider has the parcel: a picked-up, delivered or cancelled order can't be switched.
     if (!['accepted', 'ready_for_pickup'].includes(o.status) || o.rider_id) {
       throw new BadRequestException(tt('A rider can no longer be requested for this order.', 'اس آرڈر کے لیے اب رائیڈر نہیں منگوایا جا سکتا۔'));
+    }
+    if (!(await platformRidersOn(this.db))) {
+      throw new BadRequestException(tt('SAB KUCH riders are off for now. Deliver this order with your own rider.', 'SAB KUCH رائیڈر ابھی بند ہیں۔ یہ آرڈر اپنے رائیڈر سے بھیجیں۔'));
     }
     await this.db.query(`UPDATE orders SET delivery_mode = 'platform_rider' WHERE id = $1`, [id]);
     await this.dispatch.requestPlatformRider(id);

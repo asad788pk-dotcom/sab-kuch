@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { adminApi, rupees, type RiderRow } from '@/lib/admin';
 import { Panel, Pill, Table, td } from './ui';
 import { tx } from '@/lib/lang';
+import { api, DEMO, hasPerm } from '@/lib/api';
 
 /** "12 sec pehle" from the last GPS point: stays fresh while the phone is locked if background GPS works. */
 function ago(at: string | null): { text: string; fresh: boolean } {
@@ -23,10 +24,41 @@ export function Riders({ city }: { city: number }) {
   };
   const cash = (rows ?? []).reduce((a, r) => a + r.cash_in_hand, 0);
 
+  // Pilot switch: SAB KUCH riders on/off. Off = every shop delivers with its own rider.
+  const [sw, setSw] = useState<{ platformRiders: boolean; waitingForRider: number } | null>(null);
+  const [swBusy, setSwBusy] = useState(false);
+  useEffect(() => { if (!DEMO) api<{ platformRiders: boolean; waitingForRider: number }>('/admin/delivery-settings').then(setSw).catch(() => {}); }, []);
+  const flipRiders = async () => {
+    if (!sw) return;
+    const on = !sw.platformRiders;
+    if (!confirm(on ? tx('Turn SAB KUCH riders ON? New orders will again be offered to SAB KUCH riders.', 'SAB KUCH رائیڈر چالو کریں؟ نئے آرڈر پھر SAB KUCH رائیڈرز کو جائیں گے۔')
+                    : tx('Turn SAB KUCH riders OFF? Every shop will deliver its orders with its own rider.', 'SAB KUCH رائیڈر بند کریں؟ ہر دکان اپنے آرڈر اپنے رائیڈر سے خود پہنچائے گی۔'))) return;
+    setSwBusy(true);
+    try { await api('/admin/delivery-settings', { method: 'PUT', body: JSON.stringify({ platformRiders: on }) }); setSw({ ...sw, platformRiders: on }); }
+    catch (e) { setErr((e as Error).message); } finally { setSwBusy(false); }
+  };
+
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-extrabold tracking-tight">{tx('Riders:', 'رائیڈرز:')} {(rows ?? []).filter((r) => r.is_online).length} {tx('online,', 'آن لائن،')} {rupees(cash)} {tx('cash with them', 'کیش ان کے پاس')}</h1>
       <p className="max-w-[70ch] text-black/60">{tx('Riders with a red bar hold cash near their limit: have them deposit it at the office. Unverified riders get no orders.', 'لال بار والے رائیڈر کی جیب میں کیش حد کے قریب ہے: ان سے دفتر میں جمع کروائیں۔ غیر تصدیق شدہ رائیڈر کو آرڈر نہیں ملتے۔')}</p>
+      {sw && (
+        <div className={`rounded-2xl border p-4 ${sw.platformRiders ? 'border-line bg-white' : 'border-amber-300 bg-amber-50'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-lg font-bold">{sw.platformRiders ? tx('SAB KUCH riders: ON', 'SAB KUCH رائیڈر: چالو') : tx('SAB KUCH riders: OFF (each shop delivers itself)', 'SAB KUCH رائیڈر: بند (ہر دکان اپنی ڈیلیوری خود کرے)')}</div>
+              <p className="max-w-[70ch] text-sm text-black/60">{sw.platformRiders
+                ? tx('Orders from shops without their own riders go to SAB KUCH riders.', 'جن دکانوں کے اپنے رائیڈر نہیں، ان کے آرڈر SAB KUCH رائیڈرز کو جاتے ہیں۔')
+                : tx('No order goes to SAB KUCH riders. The shop packs, sends its own rider, and enters the customer\'s 4-digit code in its panel.', 'کوئی آرڈر SAB KUCH رائیڈر کو نہیں جاتا۔ دکان پیک کر کے اپنا رائیڈر بھیجتی ہے اور کسٹمر کا 4 ہندسوں کا کوڈ اپنے پینل میں لکھتی ہے۔')}</p>
+            </div>
+            {hasPerm('settings.manage') && (
+              <button disabled={swBusy} onClick={flipRiders} className={`h-11 rounded-xl px-4 font-semibold text-white ${sw.platformRiders ? 'bg-amber-600' : 'bg-ok'} disabled:opacity-50`}>
+                {sw.platformRiders ? tx('Turn riders off', 'رائیڈر بند کریں') : tx('Turn riders on', 'رائیڈر چالو کریں')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {err && <p className="rounded-xl bg-red-50 p-3 text-red-700">{err}</p>}
       <Panel>
         {!rows ? <p className="text-black/50">{tx('Loading…', 'لوڈ ہو رہا ہے…')}</p> : (
